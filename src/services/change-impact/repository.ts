@@ -379,10 +379,16 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       changeId: string,
       executor: SqlExecutor = db,
     ): Promise<ChangeRecord | null> {
-      const res = await executor.query<ChangeRecordRow>(
+      let res = await executor.query<ChangeRecordRow>(
         `SELECT ${CHANGE_SELECT} FROM change_record WHERE cloud_id = ? AND id = ? LIMIT 1`,
         [cloudId, changeId],
       );
+      if (res.rows.length === 0) {
+        res = await executor.query<ChangeRecordRow>(
+          `SELECT ${CHANGE_SELECT} FROM change_record WHERE cloud_id = ? AND (jira_issue_key = ? OR jira_issue_key = ?) LIMIT 1`,
+          [cloudId, changeId, changeId.toUpperCase()],
+        );
+      }
       return res.rows[0] ? mapChangeRow(res.rows[0]) : null;
     },
 
