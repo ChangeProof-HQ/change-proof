@@ -491,10 +491,18 @@ export function createChangeImpactRepository(db: SqlDatabase) {
         params,
       );
       const total = Number(countRes.rows[0]?.cnt ?? 0);
+      if (total === 0) {
+        return {
+          items: [],
+          total: 0,
+        };
+      }
 
+      const limitNum = Math.max(1, Math.min(100, Math.floor(filters.limit)));
+      const offsetNum = Math.max(0, Math.floor(filters.offset));
       const rowsRes = await db.query<ChangeRecordRow>(
-        `SELECT ${CHANGE_SELECT} FROM change_record WHERE ${whereSql} ORDER BY updated_at DESC, id ASC LIMIT ? OFFSET ?`,
-        [...params, filters.limit, filters.offset],
+        `SELECT ${CHANGE_SELECT} FROM change_record WHERE ${whereSql} ORDER BY updated_at DESC, id ASC LIMIT ${limitNum} OFFSET ${offsetNum}`,
+        params,
       );
 
       return {
@@ -743,10 +751,18 @@ export function createChangeImpactRepository(db: SqlDatabase) {
         params,
       );
       const total = Number(countRes.rows[0]?.cnt ?? 0);
+      if (total === 0) {
+        return {
+          items: [],
+          total: 0,
+        };
+      }
 
+      const limitNum = Math.max(1, Math.min(100, Math.floor(filters.limit)));
+      const offsetNum = Math.max(0, Math.floor(filters.offset));
       const rowsRes = await db.query<ImpactArtifactRow>(
-        `SELECT ${ARTIFACT_SELECT} FROM impact_artifact WHERE ${whereSql} ORDER BY artifact_type ASC, artifact_ref ASC, id ASC LIMIT ? OFFSET ?`,
-        [...params, filters.limit, filters.offset],
+        `SELECT ${ARTIFACT_SELECT} FROM impact_artifact WHERE ${whereSql} ORDER BY artifact_type ASC, artifact_ref ASC, id ASC LIMIT ${limitNum} OFFSET ${offsetNum}`,
+        params,
       );
 
       return {
