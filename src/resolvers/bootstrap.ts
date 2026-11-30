@@ -510,7 +510,7 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
       let dispatched = false;
       if (queue) {
         try {
-          await queue.push(payload);
+          await queue.push({ body: payload as unknown as Record<string, unknown> });
           dispatched = true;
         } catch (err) {
           console.warn('[AsyncScanDispatcher] Queue push notice (falling back to inline execution):', err);
