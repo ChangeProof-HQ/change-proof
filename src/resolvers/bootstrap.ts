@@ -50,8 +50,8 @@ import { createLogger } from './lib/logger';
 
 const DDL_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS app_config (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
     project_ids TEXT NOT NULL,
     change_issue_type_id VARCHAR(64) NOT NULL,
     part_issue_type_id VARCHAR(64) NOT NULL,
@@ -64,159 +64,159 @@ const DDL_STATEMENTS = [
     mcp_enabled INT NOT NULL DEFAULT 0,
     analytics_enabled INT NOT NULL DEFAULT 1,
     data_retention_days INT NOT NULL DEFAULT 2555,
-    updated_by VARCHAR(255) NOT NULL,
+    updated_by VARCHAR(128) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     created_at VARCHAR(64) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     UNIQUE KEY uq_app_config_cloud_id (cloud_id)
   )`,
   `CREATE TABLE IF NOT EXISTS part_record (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    part_number VARCHAR(255) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    part_number VARCHAR(64) NOT NULL,
     name VARCHAR(255) NOT NULL,
     description TEXT,
-    lifecycle_status VARCHAR(64) NOT NULL,
-    owner_id VARCHAR(255) NOT NULL,
-    jira_issue_key VARCHAR(64),
+    lifecycle_status VARCHAR(32) NOT NULL,
+    owner_id VARCHAR(128) NOT NULL,
+    jira_issue_key VARCHAR(32),
     confluence_page_id VARCHAR(64),
-    created_at VARCHAR(64) NOT NULL,
-    updated_at VARCHAR(64) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     UNIQUE KEY idx_part_record_cloud_part_number (cloud_id, part_number),
     KEY idx_part_record_cloud_status (cloud_id, lifecycle_status)
   )`,
   `CREATE TABLE IF NOT EXISTS supplier_record (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    supplier_code VARCHAR(255) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    supplier_code VARCHAR(64) NOT NULL,
     name VARCHAR(255) NOT NULL,
-    status VARCHAR(64) NOT NULL,
-    risk_tier VARCHAR(64) NOT NULL,
-    owner_id VARCHAR(255) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    risk_tier VARCHAR(32) NOT NULL,
+    owner_id VARCHAR(128) NOT NULL,
     contact_name VARCHAR(255),
     contact_email VARCHAR(255),
-    created_at VARCHAR(64) NOT NULL,
-    updated_at VARCHAR(64) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     UNIQUE KEY idx_supplier_record_cloud_code (cloud_id, supplier_code),
     KEY idx_supplier_record_cloud_status (cloud_id, status, risk_tier)
   )`,
   `CREATE TABLE IF NOT EXISTS part_supplier_link (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    part_id VARCHAR(255) NOT NULL,
-    supplier_id VARCHAR(255) NOT NULL,
-    role VARCHAR(64) NOT NULL,
-    status VARCHAR(64) NOT NULL,
-    created_at VARCHAR(64) NOT NULL,
-    updated_at VARCHAR(64) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    part_id VARCHAR(48) NOT NULL,
+    supplier_id VARCHAR(48) NOT NULL,
+    role VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     UNIQUE KEY idx_part_supplier_link_unique (cloud_id, part_id, supplier_id)
   )`,
   `CREATE TABLE IF NOT EXISTS certification_record (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
     name VARCHAR(255) NOT NULL,
     certification_type VARCHAR(64) NOT NULL,
     scope VARCHAR(64) NOT NULL,
-    part_id VARCHAR(255),
-    supplier_id VARCHAR(255),
+    part_id VARCHAR(64),
+    supplier_id VARCHAR(64),
     issuing_body VARCHAR(255) NOT NULL,
     certificate_number VARCHAR(255),
-    status VARCHAR(64) NOT NULL,
-    effective_date VARCHAR(64) NOT NULL,
-    expires_at VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    effective_date VARCHAR(32) NOT NULL,
+    expires_at VARCHAR(32) NOT NULL,
     evidence_url VARCHAR(1024),
-    verified_by VARCHAR(255),
-    verified_at VARCHAR(64),
-    created_at VARCHAR(64) NOT NULL,
-    updated_at VARCHAR(64) NOT NULL,
+    verified_by VARCHAR(128),
+    verified_at VARCHAR(32),
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id)
   )`,
   `CREATE TABLE IF NOT EXISTS change_record (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    jira_issue_key VARCHAR(64) NOT NULL,
-    project_id VARCHAR(64) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    jira_issue_key VARCHAR(32) NOT NULL,
+    project_id VARCHAR(32) NOT NULL,
     title VARCHAR(512) NOT NULL,
     description TEXT,
-    change_type VARCHAR(64) NOT NULL,
-    part_id VARCHAR(255),
+    change_type VARCHAR(32) NOT NULL,
+    part_id VARCHAR(64),
     reason TEXT NOT NULL,
-    disposition VARCHAR(64) NOT NULL,
-    status VARCHAR(64) NOT NULL,
-    owner_id VARCHAR(255) NOT NULL,
-    created_by VARCHAR(255) NOT NULL,
-    implementation_date VARCHAR(64),
-    risk_level VARCHAR(64) NOT NULL,
+    disposition VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    owner_id VARCHAR(128) NOT NULL,
+    created_by VARCHAR(128) NOT NULL,
+    implementation_date VARCHAR(32),
+    risk_level VARCHAR(32) NOT NULL,
     coverage_percent DOUBLE,
-    coverage_status VARCHAR(64) NOT NULL,
-    last_scan_at VARCHAR(64),
-    created_at VARCHAR(64) NOT NULL,
-    updated_at VARCHAR(64) NOT NULL,
+    coverage_status VARCHAR(32) NOT NULL,
+    last_scan_at VARCHAR(32),
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     UNIQUE KEY idx_change_record_cloud_issue_key (cloud_id, jira_issue_key),
     KEY idx_change_record_cloud_project_status (cloud_id, project_id, status, updated_at),
     KEY idx_change_record_cloud_part (cloud_id, part_id)
   )`,
   `CREATE TABLE IF NOT EXISTS impact_artifact (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    change_id VARCHAR(255) NOT NULL,
-    artifact_type VARCHAR(64) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    change_id VARCHAR(64) NOT NULL,
+    artifact_type VARCHAR(32) NOT NULL,
     artifact_ref VARCHAR(255) NOT NULL,
     title VARCHAR(512),
     relationships TEXT NOT NULL,
-    access_status VARCHAR(64) NOT NULL,
-    access_status_checked_at VARCHAR(64) NOT NULL,
-    access_status_source VARCHAR(64) NOT NULL,
-    access_status_context VARCHAR(64) NOT NULL,
-    disposition VARCHAR(64) NOT NULL,
-    severity VARCHAR(64) NOT NULL,
-    owner_id VARCHAR(255),
+    access_status VARCHAR(32) NOT NULL,
+    access_status_checked_at VARCHAR(32) NOT NULL,
+    access_status_source VARCHAR(32) NOT NULL,
+    access_status_context VARCHAR(32) NOT NULL,
+    disposition VARCHAR(32) NOT NULL,
+    severity VARCHAR(32) NOT NULL,
+    owner_id VARCHAR(128),
     required_action TEXT,
     evidence_url VARCHAR(1024),
     rationale TEXT,
-    decided_by VARCHAR(255),
-    decided_at VARCHAR(64),
-    last_verified_at VARCHAR(64),
-    source VARCHAR(64) NOT NULL,
-    created_at VARCHAR(64) NOT NULL,
-    updated_at VARCHAR(64) NOT NULL,
+    decided_by VARCHAR(128),
+    decided_at VARCHAR(32),
+    last_verified_at VARCHAR(32),
+    source VARCHAR(32) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     KEY idx_impact_artifact_cloud_change_disp (cloud_id, change_id, disposition),
     KEY idx_impact_artifact_cloud_change_access (cloud_id, change_id, access_status)
   )`,
   `CREATE TABLE IF NOT EXISTS coverage_run (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    change_id VARCHAR(255) NOT NULL,
-    status VARCHAR(64) NOT NULL,
-    scanner_version VARCHAR(64) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    change_id VARCHAR(64) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    scanner_version VARCHAR(32) NOT NULL,
     artifact_count INT NOT NULL DEFAULT 0,
     decided_count INT NOT NULL DEFAULT 0,
     gap_count INT NOT NULL DEFAULT 0,
     coverage_percent DOUBLE NOT NULL DEFAULT 0,
-    triggered_by VARCHAR(255) NOT NULL,
-    created_at VARCHAR(64) NOT NULL,
+    triggered_by VARCHAR(128) NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     KEY idx_coverage_run_cloud_change_created (cloud_id, change_id, created_at)
   )`,
   `CREATE TABLE IF NOT EXISTS coverage_gap (
-    cloud_id VARCHAR(255) NOT NULL,
-    id VARCHAR(255) NOT NULL,
-    run_id VARCHAR(255) NOT NULL,
-    change_id VARCHAR(255) NOT NULL,
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    run_id VARCHAR(64) NOT NULL,
+    change_id VARCHAR(48) NOT NULL,
     artifact_ref VARCHAR(255),
-    gap_type VARCHAR(64) NOT NULL,
+    gap_type VARCHAR(32) NOT NULL,
     description TEXT NOT NULL,
-    severity VARCHAR(64) NOT NULL,
-    status VARCHAR(64) NOT NULL,
+    severity VARCHAR(24) NOT NULL,
+    status VARCHAR(24) NOT NULL,
     resolution_note TEXT,
-    resolved_by VARCHAR(255),
-    resolved_at VARCHAR(64),
-    created_at VARCHAR(64) NOT NULL,
+    resolved_by VARCHAR(128),
+    resolved_at VARCHAR(32),
+    created_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     KEY idx_coverage_gap_cloud_change_status (cloud_id, change_id, status, severity),
     KEY idx_coverage_gap_cloud_run (cloud_id, run_id)
@@ -263,6 +263,7 @@ export function createProductionSqlDatabase(): SqlDatabase {
           try {
             await sql.executeDDL(statement);
           } catch (err) {
+            console.warn('[ForgeSqlDatabase] DDL execution notice:', statement.slice(0, 45).trim(), err);
             logger.warn('Table DDL statement warning (may already exist)', {
               err: err instanceof Error ? err.message : String(err),
             });
@@ -284,9 +285,30 @@ export function createProductionSqlDatabase(): SqlDatabase {
       if (params && params.length > 0) {
         statement.bindParams(...params);
       }
-      const result = await statement.execute();
-      const rows = Array.isArray(result?.rows) ? (result.rows as Row[]) : [];
-      return { rows };
+      try {
+        const result = await statement.execute();
+        const rows = Array.isArray(result?.rows) ? (result.rows as Row[]) : [];
+        return { rows };
+      } catch (err) {
+        console.error('[ForgeSqlDatabase] Query execution error:', queryStr, params, err);
+        const errMsg = err instanceof Error ? err.message : String(err);
+        if (
+          errMsg.toLowerCase().includes("doesn't exist") ||
+          errMsg.toLowerCase().includes('unknown table')
+        ) {
+          initialized = false;
+          initPromise = null;
+          await ensureTables();
+          const retryStmt = sql.prepare(queryStr);
+          if (params && params.length > 0) {
+            retryStmt.bindParams(...params);
+          }
+          const retryRes = await retryStmt.execute();
+          const retryRows = Array.isArray(retryRes?.rows) ? (retryRes.rows as Row[]) : [];
+          return { rows: retryRows };
+        }
+        throw err;
+      }
     },
 
     async execute(
@@ -298,12 +320,17 @@ export function createProductionSqlDatabase(): SqlDatabase {
       if (params && params.length > 0) {
         statement.bindParams(...params);
       }
-      const result = await statement.execute();
-      const changes =
-        result?.rows && typeof result.rows === 'object' && 'affectedRows' in result.rows
-          ? Number((result.rows as { affectedRows: number }).affectedRows) || 1
-          : 1;
-      return { changes };
+      try {
+        const result = await statement.execute();
+        const changes =
+          result?.rows && typeof result.rows === 'object' && 'affectedRows' in result.rows
+            ? Number((result.rows as { affectedRows: number }).affectedRows) || 1
+            : 1;
+        return { changes };
+      } catch (err) {
+        console.error('[ForgeSqlDatabase] Statement execute error:', queryStr, params, err);
+        throw err;
+      }
     },
   };
 

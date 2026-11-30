@@ -187,7 +187,7 @@ export function createChangeImpactService(
         });
 
         return { ok: true, value: record };
-      } catch {
+      } catch (err) {
         deps.logger?.error('Failed to create change record', {
           correlationId: data.correlationId,
           cloudId: data.cloudId,
@@ -197,7 +197,8 @@ export function createChangeImpactService(
           errorCode: 'INTERNAL_ERROR',
           durationMs: Date.now() - startedMs,
         });
-        return errorResult('INTERNAL_ERROR', 'Unable to create change record.');
+        const msg = err instanceof Error ? err.message : String(err);
+        return errorResult('INTERNAL_ERROR', `Unable to create change record: ${msg}`);
       }
     },
 
@@ -229,8 +230,9 @@ export function createChangeImpactService(
             offset: data.offset,
           },
         };
-      } catch {
-        return errorResult('INTERNAL_ERROR', 'Unable to list change records.');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return errorResult('INTERNAL_ERROR', `Unable to list change records: ${msg}`);
       }
     },
 
@@ -498,8 +500,9 @@ export function createChangeImpactService(
             offset: data.offset,
           },
         };
-      } catch {
-        return errorResult('INTERNAL_ERROR', 'Unable to list impact artifacts.');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return errorResult('INTERNAL_ERROR', `Unable to list impact artifacts: ${msg}`);
       }
     },
 
