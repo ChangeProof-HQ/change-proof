@@ -53,9 +53,19 @@ const SAMPLE_CHANGES: ChangeRecord[] = [
 ];
 
 function renderImpactWorkspace(
-  apiClient: ImpactWorkspaceApiClient,
+  apiClient: Partial<ImpactWorkspaceApiClient> & Pick<ImpactWorkspaceApiClient, 'listChanges' | 'createChange'>,
   initialEntries: string[] = ['/'],
 ) {
+  const fullClient: ImpactWorkspaceApiClient = {
+    lookupJiraIssue: vi.fn(async (params) => ({
+      id: 'issue-1',
+      key: params.jiraIssueKey,
+      title: 'Sample Issue Title',
+      description: 'Sample description from Jira',
+    })),
+    ...apiClient,
+  };
+
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -67,7 +77,7 @@ function renderImpactWorkspace(
       <ThemeProvider initialTheme="light">
         <MemoryRouter initialEntries={initialEntries}>
           <Routes>
-            <Route path="/" element={<ImpactWorkspace apiClient={apiClient} />} />
+            <Route path="/" element={<ImpactWorkspace apiClient={fullClient} />} />
             <Route path="/changes/:issueKey" element={<div>Change Workspace Route Target</div>} />
           </Routes>
         </MemoryRouter>
@@ -95,7 +105,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
   });
 
   it('renders loading skeleton while fetching changes', () => {
-    const apiClient: ImpactWorkspaceApiClient = {
+    const apiClient = {
       listChanges: () => new Promise<ListChangesResponse>(() => {}),
       createChange: vi.fn(),
     };
@@ -105,7 +115,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
   });
 
   it('renders empty state with empty-workbench illustration when no changes are in scope', async () => {
-    const apiClient: ImpactWorkspaceApiClient = {
+    const apiClient = {
       listChanges: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
       createChange: vi.fn(),
     };
@@ -244,5 +254,29 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
 
     fireEvent(window, new Event('offline'));
     expect(await screen.findByText('You are offline')).toBeInTheDocument();
+  });
+
+  it('autofills title and description when Jira issue key is blurred or autofill button clicked', async () => {
+    const user = userEvent.setup();
+    const listChanges = vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
+    const lookupJiraIssue = vi.fn().mockResolvedValue({
+      id: 'issue-30',
+      key: 'ENGS-30',
+      title: 'Redesign wire clips for metal exhaustion',
+      description: 'Fatigue testing showed microfractures',
+    });
+
+    renderImpactWorkspace({ listChanges, createChange: vi.fn(), lookupJiraIssue });
+
+    await user.click(await screen.findByRole('button', { name: 'Create change' }));
+    const issueKeyInput = screen.getByLabelText('Jira issue key');
+    await user.type(issueKeyInput, 'ENGS-30');
+    await user.click(screen.getByRole('button', { name: 'Autofill from Jira' }));
+
+    await waitFor(() => {
+      expect(lookupJiraIssue).toHaveBeenCalledWith({ jiraIssueKey: 'ENGS-30' });
+      expect(screen.getByLabelText('Title')).toHaveValue('Redesign wire clips for metal exhaustion');
+      expect(screen.getByLabelText('Description')).toHaveValue('Fatigue testing showed microfractures');
+    });
   });
 });

@@ -4,10 +4,12 @@ import {
   CreateChangeInputSchema,
   ListChangesParamsSchema,
   ListChangesResponseSchema,
+  LookupJiraIssueResponseSchema,
   type ChangeRecord,
   type CreateChangeInput,
   type ListChangesParams,
   type ListChangesResponse,
+  type LookupJiraIssueResponse,
 } from './impactWorkspaceSchema';
 
 export const IMPACT_WORKSPACE_QUERY_KEY = ['changes', 'list'] as const;
@@ -15,6 +17,7 @@ export const IMPACT_WORKSPACE_QUERY_KEY = ['changes', 'list'] as const;
 export interface ImpactWorkspaceApiClient {
   listChanges: (params: Partial<ListChangesParams>) => Promise<ListChangesResponse>;
   createChange: (input: CreateChangeInput) => Promise<ChangeRecord>;
+  lookupJiraIssue: (params: { jiraIssueKey: string }) => Promise<LookupJiraIssueResponse>;
 }
 
 /**
@@ -31,6 +34,10 @@ export function createBridgeImpactWorkspaceClient(): ImpactWorkspaceApiClient {
       const validated = CreateChangeInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('createChange', validated);
       return ChangeRecordSchema.parse(raw);
+    },
+    async lookupJiraIssue(params: { jiraIssueKey: string }): Promise<LookupJiraIssueResponse> {
+      const raw = await invokeBridge<unknown>('lookupJiraIssue', params);
+      return LookupJiraIssueResponseSchema.parse(raw);
     },
   };
 }

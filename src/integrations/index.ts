@@ -47,6 +47,7 @@ export type {
   TeamworkGraphResult,
 } from './teamwork-graph';
 export {
+  extractConfluencePageId,
   redactNonAvailableArtifact,
   type AccessStatus,
   type AccessStatusContext,

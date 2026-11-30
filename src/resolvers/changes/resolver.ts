@@ -17,6 +17,7 @@ import {
   ListImpactArtifactsOutputSchema,
   ListImpactArtifactsRequestSchema,
   RecheckArtifactReadabilityRequestSchema,
+  LookupJiraIssueRequestSchema,
   StartScanOutputSchema,
   StartScanRequestSchema,
   UpdateArtifactDispositionRequestSchema,
@@ -25,6 +26,7 @@ import {
   type ImpactArtifactOutput,
   type ListChangesOutput,
   type ListImpactArtifactsOutput,
+  type LookupJiraIssueOutput,
   type StartScanOutput,
 } from './schema';
 
@@ -40,6 +42,16 @@ export interface ChangeResolverDependencies {
     listProjects(ctx: { correlationId: string; authContext?: 'user' | 'app' }): Promise<
       Array<{ id: string; key: string }>
     >;
+    getIssue?(
+      ctx: { correlationId: string; authContext?: 'user' | 'app' },
+      issueIdOrKey: string,
+    ): Promise<{
+      id: string;
+      key: string;
+      title: string;
+      description?: string;
+      assigneeAccountId?: string;
+    }>;
   };
 }
 
@@ -388,6 +400,40 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
       }
 
       return ImpactArtifactOutputSchema.parse(result.value);
+    },
+
+    async lookupJiraIssue(req: ResolverRequest): Promise<LookupJiraIssueOutput> {
+      const parsed = LookupJiraIssueRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({ correlationId: ctx.correlationId, resolver: 'lookupJiraIssue' });
+
+      if (!deps.jira?.getIssue) {
+        throw new AppError(ERROR_CODES.DEPENDENCY_UNAVAILABLE, 'Jira integration is not available.');
+      }
+
+      try {
+        const issue = await deps.jira.getIssue(
+          { correlationId: ctx.correlationId, authContext: 'user' },
+          parsed.jiraIssueKey,
+        );
+        logger.info('Looked up Jira issue for autofill', { key: issue.key });
+        return {
+          id: issue.id,
+          key: issue.key,
+          title: issue.title,
+          description: issue.description ?? '',
+          ...(issue.assigneeAccountId ? { assigneeAccountId: issue.assigneeAccountId } : {}),
+        };
+      } catch (err) {
+        logger.warn('Failed to lookup Jira issue for autofill', {
+          key: parsed.jiraIssueKey,
+          error: err instanceof Error ? err.message : String(err),
+        });
+        throw new AppError(
+          ERROR_CODES.NOT_FOUND,
+          `Jira issue ${parsed.jiraIssueKey} not found or inaccessible.`,
+        );
+      }
     },
   };
 }

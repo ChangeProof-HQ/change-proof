@@ -1,5 +1,6 @@
 export {
   createReadabilityClassifier,
+  extractConfluencePageId,
   redactNonAvailableArtifact,
   type AccessStatus,
   type AccessStatusContext,

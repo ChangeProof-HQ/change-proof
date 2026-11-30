@@ -54,6 +54,7 @@ export interface RegisteredResolvers {
   getCoverageSummary?: ResolverFn;
   calculateCoverage?: ResolverFn;
   resolveCoverageGap?: ResolverFn;
+  lookupJiraIssue?: ResolverFn;
 }
 
 let activeResolvers: RegisteredResolvers = {};
@@ -130,6 +131,10 @@ resolver.define(
 resolver.define(
   'resolveCoverageGap',
   withErrorBoundary('resolveCoverageGap', dispatch('resolveCoverageGap')),
+);
+resolver.define(
+  'lookupJiraIssue',
+  withErrorBoundary('lookupJiraIssue', dispatch('lookupJiraIssue')),
 );
 
 export const handler = resolver.getDefinitions();
