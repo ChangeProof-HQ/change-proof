@@ -68,10 +68,7 @@ function renderImpactWorkspace(
         <MemoryRouter initialEntries={initialEntries}>
           <Routes>
             <Route path="/" element={<ImpactWorkspace apiClient={apiClient} />} />
-            <Route
-              path="/changes/:issueKey"
-              element={<div>Change Workspace Route Target</div>}
-            />
+            <Route path="/changes/:issueKey" element={<div>Change Workspace Route Target</div>} />
           </Routes>
         </MemoryRouter>
       </ThemeProvider>
@@ -168,7 +165,9 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
   it('navigates to Change Workspace when Open change is clicked', async () => {
     const user = userEvent.setup();
     renderImpactWorkspace({
-      listChanges: vi.fn().mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      listChanges: vi
+        .fn()
+        .mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
       createChange: vi.fn(),
     });
 
@@ -189,21 +188,29 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     );
 
     renderImpactWorkspace({
-      listChanges: vi.fn().mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      listChanges: vi
+        .fn()
+        .mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
       createChange,
     });
 
     await user.click(await screen.findByRole('button', { name: 'Create change' }));
     await user.click(screen.getByRole('button', { name: 'Save change' }));
 
-    expect(screen.getByText('A linked part is required before saving a change.')).toBeInTheDocument();
+    expect(
+      screen.getByText('A linked part is required before saving a change.'),
+    ).toBeInTheDocument();
     expect(createChange).not.toHaveBeenCalled();
 
-    await user.type(screen.getByLabelText('Jira issue key'), 'ENG-205');
-    await user.type(screen.getByLabelText('Linked part'), 'PART-777');
-    await user.type(screen.getByLabelText('Title'), 'Replace housing gasket');
-    await user.type(screen.getByLabelText('Owner'), 'acc-maya');
-    await user.type(screen.getByLabelText('Reason for change'), 'Thermal seal improvement');
+    fireEvent.change(screen.getByLabelText('Jira issue key'), { target: { value: 'ENG-205' } });
+    fireEvent.change(screen.getByLabelText('Linked part'), { target: { value: 'PART-777' } });
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Replace housing gasket' },
+    });
+    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'acc-maya' } });
+    fireEvent.change(screen.getByLabelText('Reason for change'), {
+      target: { value: 'Thermal seal improvement' },
+    });
 
     await user.click(screen.getByRole('button', { name: 'Save change' }));
     expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled();

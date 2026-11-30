@@ -21,13 +21,7 @@ export type {
 };
 
 export type ChangeType =
-  | 'design'
-  | 'material'
-  | 'process'
-  | 'supplier'
-  | 'software'
-  | 'documentation'
-  | 'other';
+  'design' | 'material' | 'process' | 'supplier' | 'software' | 'documentation' | 'other';
 
 export type ChangeDisposition = 'pending' | 'approved' | 'rejected' | 'on_hold';
 

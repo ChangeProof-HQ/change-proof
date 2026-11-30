@@ -1,8 +1,5 @@
 import { z } from 'zod';
-import {
-  ChangeRecordSchema,
-  RiskLevelSchema,
-} from '../impact-workspace/impactWorkspaceSchema';
+import { ChangeRecordSchema, RiskLevelSchema } from '../impact-workspace/impactWorkspaceSchema';
 
 export { ChangeRecordSchema, RiskLevelSchema };
 
@@ -231,9 +228,7 @@ export const AddManualArtifactInputSchema = z.object({
   changeId: z.string().min(1),
   artifactType: ArtifactTypeSchema,
   artifactRef: z.string().trim().min(1, 'Artifact reference is required.').max(2048),
-  relationships: z
-    .array(ArtifactRelationshipSchema)
-    .min(1, 'Select at least one relationship.'),
+  relationships: z.array(ArtifactRelationshipSchema).min(1, 'Select at least one relationship.'),
   severity: RiskLevelSchema.default('medium'),
   ownerId: z.string().trim().min(1).optional(),
   requiredAction: z.string().trim().max(2000).optional(),

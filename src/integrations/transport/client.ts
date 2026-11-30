@@ -1,9 +1,5 @@
 import { z } from 'zod';
-import {
-  INTEGRATION_ERROR_CODES,
-  IntegrationError,
-  type IntegrationErrorCode,
-} from './errors';
+import { INTEGRATION_ERROR_CODES, IntegrationError, type IntegrationErrorCode } from './errors';
 import {
   computeBackoffMs,
   DEFAULT_RETRY_POLICY,
@@ -294,7 +290,9 @@ export function createTransportClient(options: TransportClientOptions): Transpor
         authContext: req.authContext,
         status: response.status,
         attempt,
-        message: retryable ? 'Retryable upstream status received.' : 'Non-retryable upstream status received.',
+        message: retryable
+          ? 'Retryable upstream status received.'
+          : 'Non-retryable upstream status received.',
       });
 
       if (!retryable || attempt >= policy.maxAttempts) {
@@ -324,7 +322,10 @@ export function createTransportClient(options: TransportClientOptions): Transpor
     const maxPages = options.maxPages ?? defaultMaxPages;
     const items: TItem[] = [];
 
-    let next: { path: string; query?: Record<string, string | number | boolean | undefined> } | null = {
+    let next: {
+      path: string;
+      query?: Record<string, string | number | boolean | undefined>;
+    } | null = {
       path: options.initialPath,
       query: options.initialQuery,
     };

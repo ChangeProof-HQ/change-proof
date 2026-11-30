@@ -1,4 +1,4 @@
-import { invoke } from '@forge/bridge';
+import { invokeBridge } from '../../bootstrap/forge';
 import type { ChangeRecord } from '../impact-workspace/impactWorkspaceSchema';
 import {
   AddManualArtifactInputSchema,
@@ -53,60 +53,61 @@ export interface ChangeWorkspaceApiClient {
 export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
   return {
     async getChange(changeId: string): Promise<ChangeRecord> {
-      const raw = await invoke<unknown>('getChange', { changeId });
+      const raw = await invokeBridge<unknown>('getChange', { changeId });
       return ChangeRecordSchema.parse(raw);
     },
     async startScan(changeId: string): Promise<StartScanResponse> {
-      const raw = await invoke<unknown>('startScan', { changeId });
+      const raw = await invokeBridge<unknown>('startScan', { changeId });
       return StartScanResponseSchema.parse(raw);
     },
     async getScanStatus(changeId: string, runId?: string): Promise<GetScanStatusResponse> {
-      const raw = await invoke<unknown>('getScanStatus', {
+      const raw = await invokeBridge<unknown>('getScanStatus', {
         changeId,
         ...(runId ? { runId } : {}),
       });
       return GetScanStatusResponseSchema.parse(raw);
     },
     async listImpactArtifacts(params: ListArtifactsParams): Promise<ListImpactArtifactsResponse> {
-      const raw = await invoke<unknown>('listImpactArtifacts', params);
+      const raw = await invokeBridge<unknown>('listImpactArtifacts', params);
       return ListImpactArtifactsResponseSchema.parse(raw);
     },
     async addManualArtifact(input: AddManualArtifactInput): Promise<ImpactArtifact> {
       const validated = AddManualArtifactInputSchema.parse(input);
-      const raw = await invoke<unknown>('addManualArtifact', validated);
+      const raw = await invokeBridge<unknown>('addManualArtifact', validated);
       return ImpactArtifactSchema.parse(raw);
     },
     async updateArtifactDisposition(
       input: UpdateArtifactDispositionInput,
     ): Promise<ImpactArtifact> {
       const validated = UpdateArtifactDispositionInputSchema.parse(input);
-      const raw = await invoke<unknown>('updateArtifactDisposition', validated);
+      const raw = await invokeBridge<unknown>('updateArtifactDisposition', validated);
       return ImpactArtifactSchema.parse(raw);
     },
     async recheckArtifactReadability(
       changeId: string,
       artifactId: string,
     ): Promise<ImpactArtifact> {
-      const raw = await invoke<unknown>('recheckArtifactReadability', { changeId, artifactId });
+      const raw = await invokeBridge<unknown>('recheckArtifactReadability', {
+        changeId,
+        artifactId,
+      });
       return ImpactArtifactSchema.parse(raw);
     },
     async getCoverageSummary(changeId: string): Promise<CoverageSummary> {
-      const raw = await invoke<unknown>('getCoverageSummary', { changeId });
+      const raw = await invokeBridge<unknown>('getCoverageSummary', { changeId });
       return CoverageSummarySchema.parse(raw);
     },
     async calculateCoverage(changeId: string, runId?: string): Promise<CalculateCoverageResponse> {
-      const raw = await invoke<unknown>('calculateCoverage', {
+      const raw = await invokeBridge<unknown>('calculateCoverage', {
         changeId,
         ...(runId ? { runId } : {}),
         idempotencyKey: `calc-${changeId}-${Date.now()}`,
       });
       return CalculateCoverageResponseSchema.parse(raw);
     },
-    async resolveCoverageGap(
-      input: ResolveCoverageGapInput,
-    ): Promise<ResolveCoverageGapResponse> {
+    async resolveCoverageGap(input: ResolveCoverageGapInput): Promise<ResolveCoverageGapResponse> {
       const validated = ResolveCoverageGapInputSchema.parse(input);
-      const raw = await invoke<unknown>('resolveCoverageGap', validated);
+      const raw = await invokeBridge<unknown>('resolveCoverageGap', validated);
       return ResolveCoverageGapResponseSchema.parse(raw);
     },
   };

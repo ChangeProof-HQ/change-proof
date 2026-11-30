@@ -637,7 +637,11 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                   headline="No matching changes"
                   body="No engineering changes match your current search or filter criteria."
                   action={
-                    <button type="button" className="cp-btn cp-btn-secondary" onClick={clearFilters}>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      onClick={clearFilters}
+                    >
                       Clear filters
                     </button>
                   }

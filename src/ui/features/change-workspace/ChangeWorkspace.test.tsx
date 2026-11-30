@@ -199,10 +199,7 @@ function renderChangeWorkspace(apiClient: ChangeWorkspaceApiClient) {
       <ThemeProvider initialTheme="light">
         <MemoryRouter initialEntries={['/changes/ENG-101']}>
           <Routes>
-            <Route
-              path="/changes/:issueKey"
-              element={<ChangeWorkspace apiClient={apiClient} />}
-            />
+            <Route path="/changes/:issueKey" element={<ChangeWorkspace apiClient={apiClient} />} />
           </Routes>
         </MemoryRouter>
       </ThemeProvider>
@@ -374,9 +371,12 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
   it('renders empty register state when no artifacts exist', async () => {
     renderChangeWorkspace(
       createMockClient({
-        listImpactArtifacts: vi
-          .fn()
-          .mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 } as ListImpactArtifactsResponse),
+        listImpactArtifacts: vi.fn().mockResolvedValue({
+          items: [],
+          total: 0,
+          limit: 100,
+          offset: 0,
+        } as ListImpactArtifactsResponse),
       }),
     );
 

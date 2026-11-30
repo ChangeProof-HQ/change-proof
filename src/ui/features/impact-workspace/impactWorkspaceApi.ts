@@ -1,4 +1,4 @@
-import { invoke } from '@forge/bridge';
+import { invokeBridge } from '../../bootstrap/forge';
 import {
   ChangeRecordSchema,
   CreateChangeInputSchema,
@@ -24,12 +24,12 @@ export function createBridgeImpactWorkspaceClient(): ImpactWorkspaceApiClient {
   return {
     async listChanges(params: Partial<ListChangesParams>): Promise<ListChangesResponse> {
       const validated = ListChangesParamsSchema.parse(params);
-      const raw = await invoke<unknown>('listChanges', validated);
+      const raw = await invokeBridge<unknown>('listChanges', validated);
       return ListChangesResponseSchema.parse(raw);
     },
     async createChange(input: CreateChangeInput): Promise<ChangeRecord> {
       const validated = CreateChangeInputSchema.parse(input);
-      const raw = await invoke<unknown>('createChange', validated);
+      const raw = await invokeBridge<unknown>('createChange', validated);
       return ChangeRecordSchema.parse(raw);
     },
   };

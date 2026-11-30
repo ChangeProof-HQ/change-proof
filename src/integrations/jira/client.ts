@@ -31,7 +31,10 @@ export interface IssueTypeValidationResult {
 }
 
 export interface JiraClient {
-  listProjects(ctx: RequestContext, options?: { query?: string; maxPages?: number }): Promise<JiraProject[]>;
+  listProjects(
+    ctx: RequestContext,
+    options?: { query?: string; maxPages?: number },
+  ): Promise<JiraProject[]>;
   validateProjects(ctx: RequestContext, projectKeys: string[]): Promise<ProjectValidationResult>;
   listIssueTypesForProject(ctx: RequestContext, projectId?: string): Promise<JiraIssueType[]>;
   validateIssueTypes(

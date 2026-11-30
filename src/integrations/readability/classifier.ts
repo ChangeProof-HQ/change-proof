@@ -16,12 +16,7 @@ export type ArtifactType =
   | 'external_link';
 
 export type AccessStatus =
-  | 'available'
-  | 'restricted'
-  | 'missing'
-  | 'unavailable'
-  | 'unverified'
-  | 'unknown';
+  'available' | 'restricted' | 'missing' | 'unavailable' | 'unverified' | 'unknown';
 
 export type AccessStatusSource = 'scan' | 'drift_check' | 'manual';
 
@@ -100,7 +95,13 @@ function isTransientAvailabilityError(err: unknown): err is IntegrationError {
  * Strips title and content fields whenever accessStatus is not 'available' (NFR-034).
  */
 export function redactNonAvailableArtifact<
-  T extends { accessStatus: AccessStatus; title?: string; content?: string; excerpt?: string; body?: string },
+  T extends {
+    accessStatus: AccessStatus;
+    title?: string;
+    content?: string;
+    excerpt?: string;
+    body?: string;
+  },
 >(artifact: T): T {
   if (artifact.accessStatus === 'available') {
     return artifact;
@@ -126,7 +127,9 @@ export interface ReadabilityClassifier {
  *
  * Non-available artifacts never expose title or content (NFR-034).
  */
-export function createReadabilityClassifier(deps: ReadabilityClassifierDeps): ReadabilityClassifier {
+export function createReadabilityClassifier(
+  deps: ReadabilityClassifierDeps,
+): ReadabilityClassifier {
   const now = deps.now ?? (() => new Date().toISOString());
 
   async function runMetadataProbe(
@@ -205,7 +208,11 @@ export function createReadabilityClassifier(deps: ReadabilityClassifierDeps): Re
       }
 
       if (!isJiraBackedArtifact(input.artifactType) && input.artifactType !== 'confluence_page') {
-        return buildNonAvailableResult('unknown', 'user', 'Unknown artifact type cannot be probed.');
+        return buildNonAvailableResult(
+          'unknown',
+          'user',
+          'Unknown artifact type cannot be probed.',
+        );
       }
 
       // Step 1: Probe as the current user (NFR-017). Never silently fall back to app.

@@ -136,7 +136,9 @@ export async function executeScanBatch(
             `Teamwork Graph missing scopes: ${graphResult.missingScopes.join(', ')}`,
           );
         } else {
-          partialReasons.push(graphResult.errorReason ?? 'Teamwork Graph returned partial results.');
+          partialReasons.push(
+            graphResult.errorReason ?? 'Teamwork Graph returned partial results.',
+          );
         }
       }
 

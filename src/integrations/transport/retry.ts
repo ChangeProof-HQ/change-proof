@@ -33,7 +33,10 @@ export function isRetryableStatus(status: number): boolean {
 /**
  * Parses a standard HTTP Retry-After header (delta-seconds or HTTP-date) into milliseconds.
  */
-export function parseRetryAfterMs(headers: TransportHeaders, nowMs = Date.now()): number | undefined {
+export function parseRetryAfterMs(
+  headers: TransportHeaders,
+  nowMs = Date.now(),
+): number | undefined {
   const raw = headers.get('retry-after') ?? headers.get('Retry-After');
   if (!raw) {
     return undefined;

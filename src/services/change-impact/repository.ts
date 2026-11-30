@@ -333,7 +333,11 @@ export interface CoverageMetricsSnapshot {
 
 export function createChangeImpactRepository(db: SqlDatabase) {
   return {
-    async partExists(cloudId: string, partId: string, executor: SqlExecutor = db): Promise<boolean> {
+    async partExists(
+      cloudId: string,
+      partId: string,
+      executor: SqlExecutor = db,
+    ): Promise<boolean> {
       const res = await executor.query<{ id: string }>(
         'SELECT id FROM part_record WHERE cloud_id = ? AND id = ? LIMIT 1',
         [cloudId, partId],

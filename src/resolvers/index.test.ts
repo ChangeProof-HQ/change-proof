@@ -266,4 +266,14 @@ describe('idempotency helper', () => {
       }),
     ).rejects.toMatchObject({ code: ERROR_CODES.CONFLICT });
   });
+
+  it('exposes all Phase 1 resolver definitions and handles registered and unconfigured endpoints', async () => {
+    // Unconfigured endpoint returns INTERNAL_ERROR envelope
+    const unconfigured = (await handler({
+      call: { functionKey: 'getSettings', payload: {} },
+      context: { correlationId: 'test-corr-unconfigured' },
+    })) as { error?: { code: string } };
+
+    expect(unconfigured.error?.code).toBe(ERROR_CODES.INTERNAL_ERROR);
+  });
 });

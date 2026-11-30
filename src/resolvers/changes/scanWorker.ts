@@ -1,3 +1,4 @@
+import Resolver from '@forge/resolver';
 import {
   ScanBatchEventPayloadSchema,
   type ChangeImpactService,
@@ -48,3 +49,27 @@ export function createScanWorkerHandler(deps: ScanWorkerDependencies) {
     return result.value;
   };
 }
+
+let globalScanWorkerHandler: ((event: AsyncQueueEvent) => Promise<CoverageRun>) | null = null;
+
+export function registerScanWorkerHandler(fn: (event: AsyncQueueEvent) => Promise<CoverageRun>) {
+  globalScanWorkerHandler = fn;
+}
+
+export async function processScanBatch(event: AsyncQueueEvent): Promise<CoverageRun> {
+  if (globalScanWorkerHandler) {
+    return await globalScanWorkerHandler(event);
+  }
+  const parsed = ScanBatchEventPayloadSchema.parse(event.body);
+  throw new AppError(
+    ERROR_CODES.INTERNAL_ERROR,
+    `Scan worker handler is not configured for run ${parsed.runId}`,
+  );
+}
+
+const scanWorkerResolver = new Resolver();
+scanWorkerResolver.define('processScanBatch', async (req) => {
+  return await processScanBatch(req as unknown as AsyncQueueEvent);
+});
+
+export const handler = scanWorkerResolver.getDefinitions();

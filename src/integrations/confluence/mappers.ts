@@ -83,7 +83,9 @@ export function mapConfluenceLabel(raw: RawConfluenceLabel): ConfluenceLabel {
   };
 }
 
-export function mapConfluenceMetadataProbe(raw: RawConfluenceMetadataProbe): ConfluenceMetadataProbe {
+export function mapConfluenceMetadataProbe(
+  raw: RawConfluenceMetadataProbe,
+): ConfluenceMetadataProbe {
   return {
     id: raw.id,
     status: raw.status,
