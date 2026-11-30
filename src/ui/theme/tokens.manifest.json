@@ -1,0 +1,409 @@
+{
+  "source": "docs/ChangeProof/branding.md",
+  "colors": {
+    "primary-900": {
+      "light": "#09326C",
+      "dark": "#CCE0FF",
+      "role": "Darkest, primary text on light surfaces"
+    },
+    "primary-800": {
+      "light": "#05449C",
+      "dark": "#A9CCFF",
+      "role": "Generated intermediate shade between primary-900 and primary-700"
+    },
+    "primary-700": {
+      "light": "#0055CC",
+      "dark": "#85B8FF",
+      "role": "Hover and pressed backgrounds, solid fills with light labels"
+    },
+    "primary-600": {
+      "light": "#065ED8",
+      "dark": "#6EABFF",
+      "role": "Generated intermediate shade between primary-700 and primary-500"
+    },
+    "primary-500": {
+      "light": "#0C66E4",
+      "dark": "#579DFF",
+      "role": "Base, links, active states"
+    },
+    "primary-400": {
+      "light": "#498FF2",
+      "dark": "#3A8CFE",
+      "role": "Generated intermediate shade between primary-500 and primary-300"
+    },
+    "primary-300": {
+      "light": "#85B8FF",
+      "dark": "#1D7AFC",
+      "role": "Selected backgrounds, focus rings"
+    },
+    "primary-200": {
+      "light": "#B7D5FF",
+      "dark": "#1356B4",
+      "role": "Generated intermediate shade between primary-300 and primary-100"
+    },
+    "primary-100": {
+      "light": "#E9F2FF",
+      "dark": "#09326C",
+      "role": "Lightest, tinted backgrounds and labels on solid primary"
+    },
+    "neutral-900": {
+      "light": "#172B4D",
+      "dark": "#F7F8F9",
+      "role": "Primary text on light surfaces"
+    },
+    "neutral-800": {
+      "light": "#2E405E",
+      "dark": "#EAECEF",
+      "role": "Generated intermediate shade between neutral-900 and neutral-700"
+    },
+    "neutral-700": {
+      "light": "#44546F",
+      "dark": "#DCDFE4",
+      "role": "Secondary text, icons"
+    },
+    "neutral-600": {
+      "light": "#5D6B82",
+      "dark": "#C8CCD4",
+      "role": "Generated intermediate shade between neutral-700 and neutral-500"
+    },
+    "neutral-500": {
+      "light": "#758195",
+      "dark": "#B3B9C4",
+      "role": "Muted text, disabled icons"
+    },
+    "neutral-400": {
+      "light": "#949DAD",
+      "dark": "#949DAD",
+      "role": "Generated intermediate shade between neutral-500 and neutral-300"
+    },
+    "neutral-300": {
+      "light": "#B3B9C4",
+      "dark": "#758195",
+      "role": "Borders, dividers"
+    },
+    "neutral-200": {
+      "light": "#DCDFE4",
+      "dark": "#1D2B45",
+      "role": "Secondary surfaces, table headers"
+    },
+    "neutral-100": {
+      "light": "#F1F2F4",
+      "dark": "#2C3E5D",
+      "role": "Primary surfaces, tinted backgrounds"
+    },
+    "accent-900": {
+      "light": "#043B36",
+      "dark": "#CCFBF1",
+      "role": "Darkest accent text"
+    },
+    "accent-700": {
+      "light": "#0B5E56",
+      "dark": "#5EEAD4",
+      "role": "Hover and pressed accent"
+    },
+    "accent-500": {
+      "light": "#0F766E",
+      "dark": "#2DD4BF",
+      "role": "Base, coverage fill"
+    },
+    "accent-300": {
+      "light": "#5EEAD4",
+      "dark": "#0F766E",
+      "role": "Selected accent, focus"
+    },
+    "accent-100": {
+      "light": "#E6F4F1",
+      "dark": "#043B36",
+      "role": "Tinted accent background"
+    },
+    "success-900": {
+      "light": "#164B35",
+      "dark": "#BAF3DB",
+      "role": "Success text"
+    },
+    "success-700": {
+      "light": "#216E4E",
+      "dark": "#7EE2B8",
+      "role": "Success hover and pressed"
+    },
+    "success-500": {
+      "light": "#22A06B",
+      "dark": "#4BCE97",
+      "role": "Success element"
+    },
+    "success-300": {
+      "light": "#7EE2B8",
+      "dark": "#216E4E",
+      "role": "Success selected"
+    },
+    "success-100": {
+      "light": "#DCFFF1",
+      "dark": "#164B35",
+      "role": "Success tint"
+    },
+    "warning-900": {
+      "light": "#5F3811",
+      "dark": "#FFE2BD",
+      "role": "Warning text"
+    },
+    "warning-700": {
+      "light": "#974F0C",
+      "dark": "#F8C195",
+      "role": "Warning hover and pressed"
+    },
+    "warning-500": {
+      "light": "#E56910",
+      "dark": "#F5A623",
+      "role": "Warning element"
+    },
+    "warning-300": {
+      "light": "#F8C195",
+      "dark": "#974F0C",
+      "role": "Warning selected"
+    },
+    "warning-100": {
+      "light": "#FFF4E5",
+      "dark": "#5F3811",
+      "role": "Warning tint"
+    },
+    "error-900": {
+      "light": "#5D1F1A",
+      "dark": "#FFD5D2",
+      "role": "Error text"
+    },
+    "error-700": {
+      "light": "#AE2E24",
+      "dark": "#FD9891",
+      "role": "Error hover and pressed"
+    },
+    "error-500": {
+      "light": "#C9372C",
+      "dark": "#F87168",
+      "role": "Error element"
+    },
+    "error-300": {
+      "light": "#FD9891",
+      "dark": "#AE2E24",
+      "role": "Error selected"
+    },
+    "error-100": {
+      "light": "#FFECEB",
+      "dark": "#5D1F1A",
+      "role": "Error tint"
+    }
+  },
+  "structural": {
+    "surface": "neutral-100",
+    "surface-secondary": "neutral-200",
+    "text-primary": "neutral-900",
+    "text-secondary": "neutral-700",
+    "border": "neutral-300",
+    "theme-color": "primary-500"
+  },
+  "typography": {
+    "fonts": {
+      "display-headings": "Inter, system-ui, sans-serif",
+      "body": "Inter, system-ui, sans-serif",
+      "monospace": "JetBrains Mono, ui-monospace, monospace"
+    },
+    "scale": {
+      "display": {
+        "size": "32px",
+        "weight": 700,
+        "lineHeight": 1.2
+      },
+      "h1": {
+        "size": "24px",
+        "weight": 700,
+        "lineHeight": 1.3
+      },
+      "h2": {
+        "size": "20px",
+        "weight": 600,
+        "lineHeight": 1.35
+      },
+      "h3": {
+        "size": "16px",
+        "weight": 600,
+        "lineHeight": 1.4
+      },
+      "body": {
+        "size": "14px",
+        "weight": 400,
+        "lineHeight": 1.5
+      },
+      "body-strong": {
+        "size": "14px",
+        "weight": 600,
+        "lineHeight": 1.5
+      },
+      "caption": {
+        "size": "12px",
+        "weight": 500,
+        "lineHeight": 1.4
+      },
+      "mono": {
+        "size": "13px",
+        "weight": 400,
+        "lineHeight": 1.4
+      }
+    }
+  },
+  "spacing": {
+    "space-xs": "4px",
+    "space-sm": "8px",
+    "space-md": "16px",
+    "space-lg": "24px",
+    "space-xl": "32px",
+    "space-2xl": "48px"
+  },
+  "sizing": {
+    "layout": {
+      "button-height": "36px",
+      "table-row-height": "44px",
+      "icon-sm": "16px",
+      "icon-md": "20px",
+      "sidebar-width": "240px"
+    },
+    "fixed": {
+      "radius-sm": "4px",
+      "radius-md": "8px",
+      "radius-lg": "12px",
+      "radius-full": "9999px"
+    }
+  },
+  "shadows": {
+    "shadow-sm": {
+      "light": "0 1px 2px rgba(9,50,108,0.08)",
+      "dark": "0 1px 2px rgba(0,0,0,0.5)"
+    },
+    "shadow-md": {
+      "light": "0 4px 12px rgba(9,50,108,0.12)",
+      "dark": "0 4px 16px rgba(0,0,0,0.6)"
+    },
+    "shadow-lg": {
+      "light": "0 12px 32px rgba(9,50,108,0.18)",
+      "dark": "0 12px 40px rgba(0,0,0,0.7)"
+    }
+  },
+  "components": {
+    "buttons": {
+      "primary": {
+        "background": "primary-700",
+        "text": "primary-100",
+        "border": "none",
+        "radius": "radius-md",
+        "height": "button-height",
+        "padding": "space-md space-lg"
+      },
+      "secondary": {
+        "background": "primary-100",
+        "text": "primary-700",
+        "border": "none",
+        "radius": "radius-md",
+        "height": "button-height",
+        "padding": "space-md space-lg"
+      },
+      "ghost": {
+        "background": "transparent",
+        "text": "text-secondary",
+        "border": "none",
+        "radius": "radius-md",
+        "height": "button-height",
+        "padding": "space-md space-lg"
+      },
+      "destructive": {
+        "background": "error-700",
+        "text": "error-100",
+        "border": "none",
+        "radius": "radius-md",
+        "height": "button-height",
+        "padding": "space-md space-lg"
+      }
+    },
+    "inputs": {
+      "default": {
+        "border": "border",
+        "background": "surface",
+        "text": "text-primary"
+      },
+      "focus": {
+        "border": "primary-500",
+        "background": "surface",
+        "text": "text-primary"
+      },
+      "error": {
+        "border": "error-500",
+        "background": "surface",
+        "text": "text-primary"
+      },
+      "disabled": {
+        "border": "border",
+        "background": "surface-secondary",
+        "text": "text-secondary` opacity 0.5"
+      }
+    },
+    "statusBadges": {
+      "affected": {
+        "background": "error-100",
+        "text": "error-700",
+        "icon": "Alert"
+      },
+      "not-affected": {
+        "background": "success-100",
+        "text": "success-700",
+        "icon": "Check"
+      },
+      "unknown": {
+        "background": "neutral-200",
+        "text": "neutral-700",
+        "icon": "Question"
+      },
+      "deferred": {
+        "background": "warning-100",
+        "text": "warning-700",
+        "icon": "Clock"
+      },
+      "complete": {
+        "background": "success-100",
+        "text": "success-700",
+        "icon": "Check"
+      },
+      "incomplete": {
+        "background": "error-100",
+        "text": "error-700",
+        "icon": "Alert"
+      },
+      "stale": {
+        "background": "warning-100",
+        "text": "warning-700",
+        "icon": "Clock"
+      },
+      "restricted": {
+        "background": "neutral-200",
+        "text": "neutral-700",
+        "icon": "Lock"
+      },
+      "missing": {
+        "background": "error-100",
+        "text": "error-700",
+        "icon": "Alert"
+      },
+      "unavailable": {
+        "background": "warning-100",
+        "text": "warning-700",
+        "icon": "Clock"
+      },
+      "unverified": {
+        "background": "warning-100",
+        "text": "warning-700",
+        "icon": "Question"
+      },
+      "access-unknown": {
+        "background": "neutral-200",
+        "text": "neutral-700",
+        "icon": "Question"
+      }
+    }
+  }
+}
