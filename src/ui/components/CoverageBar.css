@@ -1,0 +1,60 @@
+.cp-coverage-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  width: 100%;
+}
+
+.cp-coverage-bar-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.cp-coverage-label {
+  font-family: var(--font-body);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--text-caption-line-height);
+  color: var(--coverage-label-text);
+}
+
+.cp-coverage-threshold-text {
+  font-family: var(--font-body);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  line-height: var(--text-caption-line-height);
+  color: var(--text-secondary);
+}
+
+.cp-coverage-track {
+  position: relative;
+  width: 100%;
+  height: var(--space-sm);
+  background-color: var(--coverage-track-bg);
+  border-radius: var(--radius-full);
+  overflow: visible;
+}
+
+.cp-coverage-fill {
+  height: 100%;
+  border-radius: var(--radius-full);
+  background-color: var(--coverage-fill-bg);
+  transition: width var(--transition-fast);
+}
+
+.cp-coverage-fill--below {
+  background-color: var(--coverage-fill-below-bg);
+}
+
+.cp-coverage-threshold-marker {
+  position: absolute;
+  top: calc(var(--space-xs) * -1);
+  bottom: calc(var(--space-xs) * -1);
+  width: var(--focus-ring-width);
+  background-color: var(--coverage-threshold-color);
+  border-radius: var(--radius-full);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
