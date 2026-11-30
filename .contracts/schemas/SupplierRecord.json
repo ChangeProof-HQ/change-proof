@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/supplier-record.schema.json",
+  "title": "SupplierRecord",
+  "description": "A supplier that provides parts or services.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the supplier."
+    },
+    "supplierCode": {
+      "type": "string",
+      "description": "Internal supplier code.",
+      "maxLength": 50
+    },
+    "name": {
+      "type": "string",
+      "description": "Supplier name.",
+      "maxLength": 200
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "conditional",
+        "suspended",
+        "disqualified"
+      ],
+      "description": "Supplier approval state."
+    },
+    "riskTier": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "description": "Supplier risk tier."
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Atlassian account ID of the supplier owner. Personal data."
+    },
+    "contactName": {
+      "type": "string",
+      "description": "Supplier contact name. Personal data.",
+      "maxLength": 200
+    },
+    "contactEmail": {
+      "type": "string",
+      "format": "email",
+      "description": "Supplier contact email. Personal data.",
+      "maxLength": 254
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "supplierCode",
+    "name",
+    "status",
+    "riskTier",
+    "ownerId",
+    "createdAt",
+    "updatedAt"
+  ]
+}

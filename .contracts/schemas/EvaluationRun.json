@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/evaluation-run.schema.json",
+  "title": "EvaluationRun",
+  "description": "An internal record of a model quality evaluation against the judged bar.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the evaluation."
+    },
+    "modelId": {
+      "type": "string",
+      "description": "Pinned model identifier used for the evaluation.",
+      "maxLength": 100
+    },
+    "capability": {
+      "type": "string",
+      "enum": [
+        "assessment_drafting",
+        "agent_qa",
+        "gap_explanation"
+      ],
+      "description": "Capability being evaluated."
+    },
+    "datasetVersion": {
+      "type": "string",
+      "description": "Golden-set version.",
+      "maxLength": 50
+    },
+    "caseCount": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Number of cases in the evaluation."
+    },
+    "passCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of cases that met the threshold."
+    },
+    "metricName": {
+      "type": "string",
+      "description": "Metric used for the evaluation.",
+      "maxLength": 100
+    },
+    "metricValue": {
+      "type": "number",
+      "description": "Measured metric value."
+    },
+    "threshold": {
+      "type": "number",
+      "description": "Threshold the metric had to meet."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail"
+      ],
+      "description": "Whether the evaluation passed."
+    },
+    "runBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the evaluator. Personal data."
+    },
+    "runAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the evaluation ran in UTC."
+    },
+    "notes": {
+      "type": "string",
+      "description": "Evaluation notes.",
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "id",
+    "modelId",
+    "capability",
+    "datasetVersion",
+    "caseCount",
+    "passCount",
+    "metricName",
+    "metricValue",
+    "threshold",
+    "status",
+    "runBy",
+    "runAt"
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/audit-event.schema.json",
+  "title": "AuditEvent",
+  "description": "An append-only record of a privileged or material action.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the event."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord when the event belongs to a change."
+    },
+    "actorId": {
+      "type": "string",
+      "description": "Atlassian account ID of the actor. Personal data."
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "change_created",
+        "change_updated",
+        "scan_started",
+        "scan_completed",
+        "scan_failed",
+        "disposition_set",
+        "gap_resolved",
+        "gap_accepted",
+        "packet_generated",
+        "packet_issued",
+        "approval_recorded",
+        "config_changed",
+        "export_generated",
+        "permission_denied",
+        "model_fallback",
+        "access_status_changed"
+      ],
+      "description": "Action that produced the event."
+    },
+    "targetType": {
+      "type": "string",
+      "enum": [
+        "change",
+        "artifact",
+        "gap",
+        "packet",
+        "config",
+        "certification"
+      ],
+      "description": "Type of target the action changed."
+    },
+    "targetId": {
+      "type": "string",
+      "description": "Identifier of the target."
+    },
+    "beforeValue": {
+      "type": "string",
+      "description": "Serialized value before the action.",
+      "maxLength": 5000
+    },
+    "afterValue": {
+      "type": "string",
+      "description": "Serialized value after the action.",
+      "maxLength": 5000
+    },
+    "reason": {
+      "type": "string",
+      "description": "Reason supplied by the actor.",
+      "maxLength": 2000
+    },
+    "correlationId": {
+      "type": "string",
+      "description": "Identifier that ties the event to a request or scan.",
+      "maxLength": 100
+    },
+    "occurredAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the event occurred in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "actorId",
+    "action",
+    "targetType",
+    "targetId",
+    "correlationId",
+    "occurredAt"
+  ]
+}

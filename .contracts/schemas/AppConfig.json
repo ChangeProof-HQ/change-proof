@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/app-config.schema.json",
+  "title": "AppConfig",
+  "description": "The singleton installation configuration.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Singleton identifier for the installation."
+    },
+    "projectIds": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "Jira projects in scope."
+    },
+    "changeIssueTypeId": {
+      "type": "string",
+      "description": "Issue type used for change records."
+    },
+    "partIssueTypeId": {
+      "type": "string",
+      "description": "Issue type used for part records."
+    },
+    "supplierIssueTypeId": {
+      "type": "string",
+      "description": "Issue type used for supplier records."
+    },
+    "certificationIssueTypeId": {
+      "type": "string",
+      "description": "Issue type used for certification records."
+    },
+    "coverageThreshold": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Coverage percentage required before a packet can be issued."
+    },
+    "staleDocumentDays": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 365,
+      "description": "Days after which an unverified document is considered stale."
+    },
+    "notificationRecipients": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Atlassian account IDs that receive escalation notices. Personal data."
+    },
+    "agentEnabled": {
+      "type": "boolean",
+      "description": "Whether the Rovo agent and drafting are available."
+    },
+    "mcpEnabled": {
+      "type": "boolean",
+      "description": "Whether MCP tools are available."
+    },
+    "analyticsEnabled": {
+      "type": "boolean",
+      "description": "Whether product analytics events are emitted."
+    },
+    "dataRetentionDays": {
+      "type": "integer",
+      "minimum": 365,
+      "maximum": 3650,
+      "description": "Retention period for change, approval, and audit records."
+    },
+    "updatedBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the last administrator to update the configuration. Personal data."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "projectIds",
+    "changeIssueTypeId",
+    "partIssueTypeId",
+    "supplierIssueTypeId",
+    "certificationIssueTypeId",
+    "coverageThreshold",
+    "staleDocumentDays",
+    "notificationRecipients",
+    "agentEnabled",
+    "mcpEnabled",
+    "analyticsEnabled",
+    "dataRetentionDays",
+    "updatedBy",
+    "updatedAt",
+    "createdAt"
+  ]
+}

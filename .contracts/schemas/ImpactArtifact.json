@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/impact-artifact.schema.json",
+  "title": "ImpactArtifact",
+  "description": "A work item, page, part, supplier, or certification linked to a change and assessed by a person when readable.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the artifact row."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord."
+    },
+    "artifactType": {
+      "type": "string",
+      "enum": [
+        "jira_work_item",
+        "confluence_page",
+        "part_record",
+        "supplier_record",
+        "certification_record",
+        "external_link"
+      ],
+      "description": "Type of linked artifact."
+    },
+    "artifactRef": {
+      "type": "string",
+      "description": "Atlassian resource identifier or URL for the artifact.",
+      "maxLength": 2048
+    },
+    "title": {
+      "type": "string",
+      "description": "Artifact title when readable. Omitted when accessStatus is not available.",
+      "maxLength": 500
+    },
+    "relationships": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "implements",
+          "tests",
+          "documents",
+          "specifies",
+          "supplies",
+          "certifies",
+          "references",
+          "unknown"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Every way the artifact relates to the change, in canonical order. Use unknown only when no other relationship is known."
+    },
+    "accessStatus": {
+      "type": "string",
+      "enum": [
+        "available",
+        "restricted",
+        "missing",
+        "unavailable",
+        "unverified",
+        "unknown"
+      ],
+      "description": "Readability observed at check time. A snapshot, not an authorization gate."
+    },
+    "accessStatusCheckedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the readability check ran in UTC."
+    },
+    "accessStatusSource": {
+      "type": "string",
+      "enum": [
+        "scan",
+        "drift_check",
+        "manual"
+      ],
+      "description": "Process that last set the readability state."
+    },
+    "accessStatusContext": {
+      "type": "string",
+      "enum": [
+        "user",
+        "app"
+      ],
+      "description": "Identity used for the check. User means the scan user. App means the app account."
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "affected",
+        "not_affected",
+        "unknown",
+        "deferred"
+      ],
+      "description": "Decision about whether the change affects the artifact."
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Severity if the artifact is affected."
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Atlassian account ID of the artifact owner. Personal data."
+    },
+    "requiredAction": {
+      "type": "string",
+      "description": "Action required to close the artifact.",
+      "maxLength": 2000
+    },
+    "evidenceUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "Link to evidence that the action is complete.",
+      "maxLength": 2048
+    },
+    "rationale": {
+      "type": "string",
+      "description": "Reason for the disposition.",
+      "maxLength": 2000
+    },
+    "decidedBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the person who set the disposition. Personal data."
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the disposition was set in UTC."
+    },
+    "lastVerifiedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the artifact was last checked for drift."
+    },
+    "source": {
+      "type": "string",
+      "enum": [
+        "manual",
+        "graph_scan",
+        "link_scan",
+        "imported"
+      ],
+      "description": "How the artifact entered the register."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "changeId",
+    "artifactType",
+    "artifactRef",
+    "relationships",
+    "accessStatus",
+    "accessStatusCheckedAt",
+    "accessStatusSource",
+    "accessStatusContext",
+    "disposition",
+    "severity",
+    "source",
+    "createdAt",
+    "updatedAt"
+  ]
+}

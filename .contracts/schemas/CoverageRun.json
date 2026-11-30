@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/coverage-run.schema.json",
+  "title": "CoverageRun",
+  "description": "One execution of the impact scan for a change.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the run."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "complete",
+        "partial",
+        "failed"
+      ],
+      "description": "State of the run."
+    },
+    "startedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the run started in UTC."
+    },
+    "completedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the run completed in UTC."
+    },
+    "scannerVersion": {
+      "type": "string",
+      "description": "Version of the scan logic.",
+      "maxLength": 50
+    },
+    "artifactCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of artifacts discovered."
+    },
+    "decidedCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of artifacts with an explicit disposition."
+    },
+    "gapCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of open gaps."
+    },
+    "coveragePercent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Coverage percentage for the run."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Short run summary.",
+      "maxLength": 5000
+    },
+    "errorCode": {
+      "type": "string",
+      "description": "Machine-readable error code when the run fails.",
+      "maxLength": 100
+    },
+    "errorMessage": {
+      "type": "string",
+      "description": "Human-readable error message when the run fails.",
+      "maxLength": 2000
+    },
+    "triggeredBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the person who started the run. Personal data."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "changeId",
+    "status",
+    "scannerVersion",
+    "artifactCount",
+    "decidedCount",
+    "gapCount",
+    "coveragePercent",
+    "triggeredBy",
+    "createdAt"
+  ]
+}

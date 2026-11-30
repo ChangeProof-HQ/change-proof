@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/part-record.schema.json",
+  "title": "PartRecord",
+  "description": "A part or assembly affected by engineering changes.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the part."
+    },
+    "partNumber": {
+      "type": "string",
+      "description": "Manufacturer part number.",
+      "maxLength": 100
+    },
+    "name": {
+      "type": "string",
+      "description": "Part name.",
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "description": "Part description.",
+      "maxLength": 5000
+    },
+    "lifecycleStatus": {
+      "type": "string",
+      "enum": [
+        "active",
+        "phase_out",
+        "obsolete",
+        "prototype"
+      ],
+      "description": "Lifecycle state of the part."
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Atlassian account ID of the part owner. Personal data."
+    },
+    "jiraIssueKey": {
+      "type": "string",
+      "description": "Jira issue key for the part record, when one exists.",
+      "maxLength": 50
+    },
+    "confluencePageId": {
+      "type": "string",
+      "description": "Confluence page identifier for the part record, when one exists.",
+      "maxLength": 100
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "partNumber",
+    "name",
+    "lifecycleStatus",
+    "ownerId",
+    "createdAt",
+    "updatedAt"
+  ]
+}

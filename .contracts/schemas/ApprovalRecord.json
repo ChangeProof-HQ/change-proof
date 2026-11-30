@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/approval-record.schema.json",
+  "title": "ApprovalRecord",
+  "description": "A board decision on a change packet.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the approval."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord."
+    },
+    "packetId": {
+      "type": "string",
+      "description": "References the Packet that was approved, when one exists."
+    },
+    "approverId": {
+      "type": "string",
+      "description": "Atlassian account ID of the approver. Personal data."
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "change_owner",
+        "quality",
+        "manufacturing_engineering",
+        "supplier_quality",
+        "document_control",
+        "plant_operations",
+        "compliance"
+      ],
+      "description": "Role the approver acted in."
+    },
+    "decision": {
+      "type": "string",
+      "enum": [
+        "approved",
+        "rejected",
+        "abstained"
+      ],
+      "description": "Approval decision."
+    },
+    "comment": {
+      "type": "string",
+      "description": "Approver comment or condition.",
+      "maxLength": 2000
+    },
+    "decidedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the decision was recorded in UTC."
+    },
+    "packetVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Packet version the decision applies to."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "changeId",
+    "approverId",
+    "role",
+    "decision",
+    "decidedAt",
+    "packetVersion",
+    "createdAt"
+  ]
+}

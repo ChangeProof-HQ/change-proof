@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/packet.schema.json",
+  "title": "Packet",
+  "description": "A versioned change control board packet with a coverage statement.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the packet."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord."
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Packet version number."
+    },
+    "confluencePageId": {
+      "type": "string",
+      "description": "Confluence page identifier for the generated packet.",
+      "maxLength": 100
+    },
+    "coverageRunId": {
+      "type": "string",
+      "description": "References the CoverageRun used to build the packet."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "issued",
+        "superseded"
+      ],
+      "description": "Packet state."
+    },
+    "generatedBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the person who generated the packet. Personal data."
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the packet was generated in UTC."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Packet summary and coverage statement.",
+      "maxLength": 5000
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "changeId",
+    "version",
+    "coverageRunId",
+    "status",
+    "generatedBy",
+    "generatedAt",
+    "summary",
+    "createdAt"
+  ]
+}

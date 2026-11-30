@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build and bundle output
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
+# Test output
+playwright-report/
+test-results/
+blob-report/
+.vitest/
+
+# Forge local state and secrets
+.env
+.env.*
+!.env.example
+.forge/
+*.pem
+*.key
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+
+# Logs
+*.log
+npm-debug.log*

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/certification-record.schema.json",
+  "title": "CertificationRecord",
+  "description": "A supplier, part, or process certification with an expiry date.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the certification."
+    },
+    "certificationType": {
+      "type": "string",
+      "enum": [
+        "iso_9001",
+        "iatf_16949",
+        "as9100",
+        "iso_13485",
+        "ul",
+        "ce",
+        "rohs",
+        "reach",
+        "insurance",
+        "cybersecurity",
+        "other"
+      ],
+      "description": "Type of certification."
+    },
+    "certificateNumber": {
+      "type": "string",
+      "description": "Certificate number.",
+      "maxLength": 100
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "part",
+        "supplier",
+        "process"
+      ],
+      "description": "What the certificate covers."
+    },
+    "partId": {
+      "type": "string",
+      "description": "References the PartRecord when the certificate covers a part."
+    },
+    "supplierId": {
+      "type": "string",
+      "description": "References the SupplierRecord when the certificate covers a supplier."
+    },
+    "issuedAt": {
+      "type": "string",
+      "format": "date",
+      "description": "Issue date."
+    },
+    "expiresAt": {
+      "type": "string",
+      "format": "date",
+      "description": "Expiry date."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "valid",
+        "expiring",
+        "expired",
+        "revoked",
+        "unverified",
+        "superseded"
+      ],
+      "description": "Current certificate state."
+    },
+    "evidenceUrl": {
+      "type": "string",
+      "format": "uri",
+      "description": "Link to the certificate evidence.",
+      "maxLength": 2048
+    },
+    "verifiedBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the verifier. Personal data."
+    },
+    "verifiedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the certificate was verified in UTC."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "certificationType",
+    "certificateNumber",
+    "scope",
+    "issuedAt",
+    "expiresAt",
+    "status",
+    "createdAt",
+    "updatedAt"
+  ]
+}

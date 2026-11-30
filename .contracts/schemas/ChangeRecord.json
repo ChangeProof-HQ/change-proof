@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/change-record.schema.json",
+  "title": "ChangeRecord",
+  "description": "An engineering change under assessment.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the change."
+    },
+    "jiraIssueKey": {
+      "type": "string",
+      "description": "Jira issue key for the change.",
+      "pattern": "^[A-Z][A-Z0-9_]*-[0-9]+$",
+      "maxLength": 50
+    },
+    "projectId": {
+      "type": "string",
+      "description": "Jira project identifier that owns the change."
+    },
+    "title": {
+      "type": "string",
+      "description": "Change title.",
+      "maxLength": 200
+    },
+    "description": {
+      "type": "string",
+      "description": "What is changing and why.",
+      "maxLength": 10000
+    },
+    "changeType": {
+      "type": "string",
+      "enum": [
+        "design",
+        "material",
+        "process",
+        "supplier",
+        "software",
+        "documentation",
+        "other"
+      ],
+      "description": "Category of the change."
+    },
+    "partId": {
+      "type": "string",
+      "description": "References the PartRecord affected by the change."
+    },
+    "reason": {
+      "type": "string",
+      "description": "Reason for the change.",
+      "maxLength": 2000
+    },
+    "disposition": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "approved",
+        "rejected",
+        "on_hold"
+      ],
+      "description": "Current disposition of the change."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "scanning",
+        "assessing",
+        "in_review",
+        "approved",
+        "implementing",
+        "closed",
+        "orphaned"
+      ],
+      "description": "Workflow state of the change."
+    },
+    "ownerId": {
+      "type": "string",
+      "description": "Atlassian account ID of the change owner. Personal data."
+    },
+    "createdBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the creator. Personal data."
+    },
+    "implementationDate": {
+      "type": "string",
+      "format": "date",
+      "description": "Planned production effective date. Optional until the packet is generated."
+    },
+    "riskLevel": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Risk level assigned to the change."
+    },
+    "coveragePercent": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100,
+      "description": "Latest coverage percentage."
+    },
+    "coverageStatus": {
+      "type": "string",
+      "enum": [
+        "not_started",
+        "incomplete",
+        "complete",
+        "stale"
+      ],
+      "description": "Latest coverage state."
+    },
+    "lastScanAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time of the latest completed scan."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "jiraIssueKey",
+    "projectId",
+    "title",
+    "description",
+    "changeType",
+    "partId",
+    "reason",
+    "disposition",
+    "status",
+    "ownerId",
+    "createdBy",
+    "riskLevel",
+    "coverageStatus",
+    "createdAt",
+    "updatedAt"
+  ]
+}

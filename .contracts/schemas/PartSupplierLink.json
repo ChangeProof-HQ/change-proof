@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/part-supplier-link.schema.json",
+  "title": "PartSupplierLink",
+  "description": "A link between a part and a supplier.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the link."
+    },
+    "partId": {
+      "type": "string",
+      "description": "References the PartRecord."
+    },
+    "supplierId": {
+      "type": "string",
+      "description": "References the SupplierRecord."
+    },
+    "role": {
+      "type": "string",
+      "enum": [
+        "primary",
+        "secondary",
+        "alternate"
+      ],
+      "description": "Role of the supplier for this part."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "inactive"
+      ],
+      "description": "Whether the link is active."
+    },
+    "approvedAt": {
+      "type": "string",
+      "format": "date",
+      "description": "Date the link was approved."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "partId",
+    "supplierId",
+    "role",
+    "status",
+    "createdAt"
+  ]
+}

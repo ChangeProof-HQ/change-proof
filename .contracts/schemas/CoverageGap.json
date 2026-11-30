@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/coverage-gap.schema.json",
+  "title": "CoverageGap",
+  "description": "A missing disposition, owner, evidence, or certificate that weakens the coverage statement.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the gap."
+    },
+    "runId": {
+      "type": "string",
+      "description": "References the CoverageRun that produced the gap."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord."
+    },
+    "gapType": {
+      "type": "string",
+      "enum": [
+        "unlinked_artifact",
+        "missing_owner",
+        "missing_evidence",
+        "expiring_certification",
+        "stale_document",
+        "orphan_page",
+        "ambiguous_link",
+        "missing_disposition",
+        "missing_part",
+        "missing_supplier",
+        "unreadable_artifact"
+      ],
+      "description": "Category of the gap."
+    },
+    "artifactRef": {
+      "type": "string",
+      "description": "Artifact the gap applies to, when one exists.",
+      "maxLength": 2048
+    },
+    "description": {
+      "type": "string",
+      "description": "What is missing and why it matters.",
+      "maxLength": 2000
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ],
+      "description": "Severity of the gap."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "open",
+        "resolved",
+        "accepted"
+      ],
+      "description": "Current gap state."
+    },
+    "resolvedBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the person who resolved or accepted the gap. Personal data."
+    },
+    "resolvedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the gap was resolved in UTC."
+    },
+    "resolutionNote": {
+      "type": "string",
+      "description": "Reason or evidence for resolving or accepting the gap.",
+      "maxLength": 2000
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "runId",
+    "changeId",
+    "gapType",
+    "description",
+    "severity",
+    "status",
+    "createdAt"
+  ]
+}
