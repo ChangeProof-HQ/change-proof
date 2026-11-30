@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import Resolver from '@forge/resolver';
-import { contextResolver } from './context/resolver.ts';
-import { healthResolver, type ResolverRequest } from './health/resolver.ts';
-import { toErrorEnvelope, type ErrorEnvelope } from './lib/errors.ts';
-import { createLogger } from './lib/logger.ts';
+import { contextResolver } from './context/resolver';
+import { healthResolver, type ResolverRequest } from './health/resolver';
+import { toErrorEnvelope, type ErrorEnvelope } from './lib/errors';
+import { createLogger } from './lib/logger';
 
 type ResolverFn<T> = (req: ResolverRequest) => Promise<T>;
 

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { createLogger } from '../lib/logger.ts';
-import { HealthInputSchema, HealthOutputSchema, type HealthOutput } from './schema.ts';
+import { createLogger } from '../lib/logger';
+import { HealthInputSchema, HealthOutputSchema, type HealthOutput } from './schema';
 
 export const APP_VERSION = '0.1.0';
 

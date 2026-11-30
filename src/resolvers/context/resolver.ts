@@ -1,7 +1,7 @@
-import { extractRequestContext } from '../lib/context.ts';
-import { createLogger } from '../lib/logger.ts';
-import type { ResolverRequest } from '../health/resolver.ts';
-import { ContextInputSchema, ContextOutputSchema, type ContextOutput } from './schema.ts';
+import { extractRequestContext } from '../lib/context';
+import { createLogger } from '../lib/logger';
+import type { ResolverRequest } from '../health/resolver';
+import { ContextInputSchema, ContextOutputSchema, type ContextOutput } from './schema';
 
 /**
  * Returns the caller's authenticated site, account, and Jira project or Confluence space context.
