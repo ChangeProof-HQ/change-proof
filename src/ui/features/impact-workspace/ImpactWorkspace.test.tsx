@@ -1,24 +1,241 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
+import { ThemeProvider } from '../../theme/ThemeProvider';
+import { ImpactWorkspace } from './ImpactWorkspace';
+import type { ImpactWorkspaceApiClient } from './impactWorkspaceApi';
+import type { ChangeRecord, ListChangesResponse } from './impactWorkspaceSchema';
 
-describe('ImpactWorkspace & routing (FEAT-001)', () => {
-  it('renders AppShell and empty-workbench state at /', () => {
+const SAMPLE_CHANGES: ChangeRecord[] = [
+  {
+    id: 'chg-1',
+    jiraIssueKey: 'ENG-101',
+    projectId: 'proj-1',
+    title: 'Update brake caliper torque specification',
+    description: 'Increase torque spec to 45 Nm across assembly drawings.',
+    changeType: 'design',
+    partId: 'PART-4402',
+    reason: 'Field reliability improvement',
+    disposition: 'pending',
+    status: 'assessing',
+    ownerId: 'acc-maya',
+    createdBy: 'acc-maya',
+    implementationDate: '2026-08-15',
+    riskLevel: 'high',
+    coveragePercent: 75,
+    coverageStatus: 'incomplete',
+    lastScanAt: '2026-05-01T10:00:00.000Z',
+    createdAt: '2026-05-01T09:00:00.000Z',
+    updatedAt: '2026-05-01T10:00:00.000Z',
+  },
+  {
+    id: 'chg-2',
+    jiraIssueKey: 'ENG-102',
+    projectId: 'proj-1',
+    title: 'Qualify secondary sensor supplier',
+    description: 'Add secondary vendor qualification report.',
+    changeType: 'supplier',
+    partId: 'PART-9901',
+    reason: 'Supply continuity',
+    disposition: 'pending',
+    status: 'draft',
+    ownerId: 'acc-darius',
+    createdBy: 'acc-maya',
+    riskLevel: 'low',
+    coveragePercent: 100,
+    coverageStatus: 'complete',
+    createdAt: '2026-05-02T09:00:00.000Z',
+    updatedAt: '2026-05-02T09:00:00.000Z',
+  },
+];
+
+function renderImpactWorkspace(
+  apiClient: ImpactWorkspaceApiClient,
+  initialEntries: string[] = ['/'],
+) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false },
+    },
+  });
+
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider initialTheme="light">
+        <MemoryRouter initialEntries={initialEntries}>
+          <Routes>
+            <Route path="/" element={<ImpactWorkspace apiClient={apiClient} />} />
+            <Route
+              path="/changes/:issueKey"
+              element={<div>Change Workspace Route Target</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md, NFR-031)', () => {
+  it('wires routes for /, /changes/:issueKey, /settings, and * with Workspace & Settings nav', () => {
     render(<App initialEntries={['/']} />);
 
     expect(screen.getByRole('heading', { level: 1, name: 'Impact Workspace' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('heading', { level: 2, name: 'No engineering changes in scope' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
 
-    const illustration = screen.getByAltText(/clean workbench with a single unlinked tag/i);
-    expect(illustration).toBeInTheDocument();
+    render(<App initialEntries={['/does-not-exist']} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+
+    render(<App initialEntries={['/settings']} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+
+    render(<App initialEntries={['/changes/ENG-101']} />);
+    expect(screen.getByRole('link', { name: 'Back to Impact Workspace' })).toBeInTheDocument();
   });
 
-  it('renders Not Found page for unrecognized paths', () => {
-    render(<App initialEntries={['/does-not-exist']} />);
+  it('renders loading skeleton while fetching changes', () => {
+    const apiClient: ImpactWorkspaceApiClient = {
+      listChanges: () => new Promise<ListChangesResponse>(() => {}),
+      createChange: vi.fn(),
+    };
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Return to Workspace' })).toHaveAttribute('href', '/');
+    renderImpactWorkspace(apiClient);
+    expect(screen.getByLabelText('Loading impact workspace')).toHaveAttribute('aria-busy', 'true');
+  });
+
+  it('renders empty state with empty-workbench illustration when no changes are in scope', async () => {
+    const apiClient: ImpactWorkspaceApiClient = {
+      listChanges: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
+      createChange: vi.fn(),
+    };
+
+    renderImpactWorkspace(apiClient);
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'No engineering changes in scope' }),
+    ).toBeInTheDocument();
+    expect(screen.getByAltText(/clean workbench with a single unlinked tag/i)).toBeInTheDocument();
+  });
+
+  it('renders error banner with Retry when loading changes fails', async () => {
+    const user = userEvent.setup();
+    const listChanges = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Network timeout'))
+      .mockResolvedValueOnce({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 });
+
+    renderImpactWorkspace({ listChanges, createChange: vi.fn() });
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load changes');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('ENG-101')).toBeInTheDocument();
+  });
+
+  it('renders summary cards, change list, URL-owned filters, and Clear filters empty state', async () => {
+    const user = userEvent.setup();
+    const listChanges = vi.fn().mockImplementation(async (params) => {
+      if (params.search === 'NOMATCH') {
+        return { items: [], total: 0, limit: 25, offset: 0 };
+      }
+      return { items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 };
+    });
+
+    renderImpactWorkspace({ listChanges, createChange: vi.fn() });
+
+    expect(await screen.findByText('ENG-101')).toBeInTheDocument();
+    expect(screen.getByText('Update brake caliper torque specification')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Open change' })).toBeDisabled();
+
+    await user.click(screen.getByText('Update brake caliper torque specification'));
+    const openBtn = screen.getByRole('button', { name: 'Open change' });
+    expect(openBtn).toBeEnabled();
+
+    const searchInput = screen.getByPlaceholderText(/search by key, title, or part/i);
+    fireEvent.change(searchInput, { target: { value: 'NOMATCH' } });
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'No matching changes' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('ENG-101')).toBeInTheDocument();
+  });
+
+  it('navigates to Change Workspace when Open change is clicked', async () => {
+    const user = userEvent.setup();
+    renderImpactWorkspace({
+      listChanges: vi.fn().mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      createChange: vi.fn(),
+    });
+
+    await user.click(await screen.findByText('Update brake caliper torque specification'));
+    await user.click(screen.getByRole('button', { name: 'Open change' }));
+
+    expect(await screen.findByText('Change Workspace Route Target')).toBeInTheDocument();
+  });
+
+  it('supports change intake with validation, submitting state, and server-confirmed success', async () => {
+    const user = userEvent.setup();
+    let resolveCreate!: (value: ChangeRecord) => void;
+    const createChange = vi.fn(
+      () =>
+        new Promise<ChangeRecord>((resolve) => {
+          resolveCreate = resolve;
+        }),
+    );
+
+    renderImpactWorkspace({
+      listChanges: vi.fn().mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      createChange,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Create change' }));
+    await user.click(screen.getByRole('button', { name: 'Save change' }));
+
+    expect(screen.getByText('A linked part is required before saving a change.')).toBeInTheDocument();
+    expect(createChange).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText('Jira issue key'), 'ENG-205');
+    await user.type(screen.getByLabelText('Linked part'), 'PART-777');
+    await user.type(screen.getByLabelText('Title'), 'Replace housing gasket');
+    await user.type(screen.getByLabelText('Owner'), 'acc-maya');
+    await user.type(screen.getByLabelText('Reason for change'), 'Thermal seal improvement');
+
+    await user.click(screen.getByRole('button', { name: 'Save change' }));
+    expect(screen.getByRole('button', { name: 'Creating…' })).toBeDisabled();
+
+    resolveCreate({
+      ...SAMPLE_CHANGES[0]!,
+      id: 'chg-205',
+      jiraIssueKey: 'ENG-205',
+      partId: 'PART-777',
+      title: 'Replace housing gasket',
+      status: 'draft',
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Change ENG-205 created in Draft status.')).toBeInTheDocument();
+    });
+  });
+
+  it('renders pagination controls for 500+ changes and blocks writes when offline', async () => {
+    const listChanges = vi.fn().mockResolvedValue({
+      items: SAMPLE_CHANGES,
+      total: 520,
+      limit: 25,
+      offset: 0,
+    });
+
+    renderImpactWorkspace({ listChanges, createChange: vi.fn() });
+
+    expect(await screen.findByRole('navigation', { name: 'Pagination' })).toBeInTheDocument();
+    expect(screen.getByText('Showing 1–25 of 520')).toBeInTheDocument();
+
+    fireEvent(window, new Event('offline'));
+    expect(await screen.findByText('You are offline')).toBeInTheDocument();
   });
 });

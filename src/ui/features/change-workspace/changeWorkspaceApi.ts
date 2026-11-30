@@ -1,0 +1,113 @@
+import { invoke } from '@forge/bridge';
+import type { ChangeRecord } from '../impact-workspace/impactWorkspaceSchema';
+import {
+  AddManualArtifactInputSchema,
+  CalculateCoverageResponseSchema,
+  ChangeRecordSchema,
+  CoverageSummarySchema,
+  GetScanStatusResponseSchema,
+  ImpactArtifactSchema,
+  ListImpactArtifactsResponseSchema,
+  ResolveCoverageGapInputSchema,
+  ResolveCoverageGapResponseSchema,
+  StartScanResponseSchema,
+  UpdateArtifactDispositionInputSchema,
+  type AddManualArtifactInput,
+  type ArtifactDisposition,
+  type AccessStatus,
+  type CalculateCoverageResponse,
+  type CoverageSummary,
+  type GetScanStatusResponse,
+  type ImpactArtifact,
+  type ListImpactArtifactsResponse,
+  type ResolveCoverageGapInput,
+  type ResolveCoverageGapResponse,
+  type StartScanResponse,
+  type UpdateArtifactDispositionInput,
+} from './changeWorkspaceSchema';
+
+export interface ListArtifactsParams {
+  changeId: string;
+  disposition?: ArtifactDisposition;
+  accessStatus?: AccessStatus;
+  limit?: number;
+  offset?: number;
+}
+
+export interface ChangeWorkspaceApiClient {
+  getChange: (changeId: string) => Promise<ChangeRecord>;
+  startScan: (changeId: string) => Promise<StartScanResponse>;
+  getScanStatus: (changeId: string, runId?: string) => Promise<GetScanStatusResponse>;
+  listImpactArtifacts: (params: ListArtifactsParams) => Promise<ListImpactArtifactsResponse>;
+  addManualArtifact: (input: AddManualArtifactInput) => Promise<ImpactArtifact>;
+  updateArtifactDisposition: (input: UpdateArtifactDispositionInput) => Promise<ImpactArtifact>;
+  recheckArtifactReadability: (changeId: string, artifactId: string) => Promise<ImpactArtifact>;
+  getCoverageSummary: (changeId: string) => Promise<CoverageSummary>;
+  calculateCoverage: (changeId: string, runId?: string) => Promise<CalculateCoverageResponse>;
+  resolveCoverageGap: (input: ResolveCoverageGapInput) => Promise<ResolveCoverageGapResponse>;
+}
+
+/**
+ * Default Forge bridge implementation for Change Workspace; parses every response with Zod.
+ */
+export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
+  return {
+    async getChange(changeId: string): Promise<ChangeRecord> {
+      const raw = await invoke<unknown>('getChange', { changeId });
+      return ChangeRecordSchema.parse(raw);
+    },
+    async startScan(changeId: string): Promise<StartScanResponse> {
+      const raw = await invoke<unknown>('startScan', { changeId });
+      return StartScanResponseSchema.parse(raw);
+    },
+    async getScanStatus(changeId: string, runId?: string): Promise<GetScanStatusResponse> {
+      const raw = await invoke<unknown>('getScanStatus', {
+        changeId,
+        ...(runId ? { runId } : {}),
+      });
+      return GetScanStatusResponseSchema.parse(raw);
+    },
+    async listImpactArtifacts(params: ListArtifactsParams): Promise<ListImpactArtifactsResponse> {
+      const raw = await invoke<unknown>('listImpactArtifacts', params);
+      return ListImpactArtifactsResponseSchema.parse(raw);
+    },
+    async addManualArtifact(input: AddManualArtifactInput): Promise<ImpactArtifact> {
+      const validated = AddManualArtifactInputSchema.parse(input);
+      const raw = await invoke<unknown>('addManualArtifact', validated);
+      return ImpactArtifactSchema.parse(raw);
+    },
+    async updateArtifactDisposition(
+      input: UpdateArtifactDispositionInput,
+    ): Promise<ImpactArtifact> {
+      const validated = UpdateArtifactDispositionInputSchema.parse(input);
+      const raw = await invoke<unknown>('updateArtifactDisposition', validated);
+      return ImpactArtifactSchema.parse(raw);
+    },
+    async recheckArtifactReadability(
+      changeId: string,
+      artifactId: string,
+    ): Promise<ImpactArtifact> {
+      const raw = await invoke<unknown>('recheckArtifactReadability', { changeId, artifactId });
+      return ImpactArtifactSchema.parse(raw);
+    },
+    async getCoverageSummary(changeId: string): Promise<CoverageSummary> {
+      const raw = await invoke<unknown>('getCoverageSummary', { changeId });
+      return CoverageSummarySchema.parse(raw);
+    },
+    async calculateCoverage(changeId: string, runId?: string): Promise<CalculateCoverageResponse> {
+      const raw = await invoke<unknown>('calculateCoverage', {
+        changeId,
+        ...(runId ? { runId } : {}),
+        idempotencyKey: `calc-${changeId}-${Date.now()}`,
+      });
+      return CalculateCoverageResponseSchema.parse(raw);
+    },
+    async resolveCoverageGap(
+      input: ResolveCoverageGapInput,
+    ): Promise<ResolveCoverageGapResponse> {
+      const validated = ResolveCoverageGapInputSchema.parse(input);
+      const raw = await invoke<unknown>('resolveCoverageGap', validated);
+      return ResolveCoverageGapResponseSchema.parse(raw);
+    },
+  };
+}

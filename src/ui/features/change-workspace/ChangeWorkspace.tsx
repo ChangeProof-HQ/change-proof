@@ -1,0 +1,1250 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router';
+import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
+import { AppShell, PHASE_1_NAV_ITEMS } from '../../components/AppShell';
+import { CoverageBar } from '../../components/CoverageBar';
+import { DataTableToolbar } from '../../components/DataTableToolbar';
+import { EmptyState } from '../../components/EmptyState';
+import { StatusBadge } from '../../components/StatusBadge';
+import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
+import { isPastIsoDate } from '../impact-workspace/impactWorkspaceSchema';
+import {
+  createBridgeChangeWorkspaceClient,
+  type ChangeWorkspaceApiClient,
+} from './changeWorkspaceApi';
+import {
+  ArtifactDispositionSchema,
+  ArtifactRelationshipSchema,
+  ArtifactTypeSchema,
+  DEFAULT_MANUAL_ARTIFACT_DRAFT,
+  mapAccessStatusToBadge,
+  mapDispositionToBadge,
+  RiskLevelSchema,
+  validateManualArtifactDraft,
+  type AddManualArtifactInput,
+  type ArtifactDisposition,
+  type ArtifactRelationship,
+  type ArtifactType,
+  type CoverageGap,
+  type GapResolutionAction,
+  type ImpactArtifact,
+  type ManualArtifactDraft,
+  type ResolveCoverageGapInput,
+  type UpdateArtifactDispositionInput,
+} from './changeWorkspaceSchema';
+import './ChangeWorkspace.css';
+
+const ARTIFACTS_PAGE_SIZE = 100;
+
+export interface ChangeWorkspaceProps {
+  apiClient?: ChangeWorkspaceApiClient;
+  issueKeyOverride?: string;
+}
+
+const REGISTER_FILTER_OPTIONS = [
+  { value: '', label: 'All dispositions' },
+  { value: 'affected', label: 'Affected' },
+  { value: 'not_affected', label: 'Not affected' },
+  { value: 'unknown', label: 'Unknown' },
+  { value: 'deferred', label: 'Deferred' },
+] as const;
+
+function formatLabel(value: string): string {
+  return value
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
+
+/**
+ * Change Workspace screen (/changes/:issueKey, FEAT-001, FEAT-002, FEAT-003,
+ * 02-change-workspace.md, NFR-001, NFR-004, NFR-031, NFR-034).
+ */
+export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspaceProps) {
+  const params = useParams<{ issueKey: string }>();
+  const issueKey = issueKeyOverride ?? params.issueKey ?? '';
+  const client = useMemo(() => apiClient ?? createBridgeChangeWorkspaceClient(), [apiClient]);
+  const queryClient = useQueryClient();
+
+  const [activeTab, setActiveTab] = useState<'register' | 'coverage'>('register');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [dispositionFilter, setDispositionFilter] = useState<ArtifactDisposition | ''>('');
+  const [artifactOffset, setArtifactOffset] = useState(0);
+  const [focusedRowIndex, setFocusedRowIndex] = useState(0);
+  const [activeRunId, setActiveRunId] = useState<string | undefined>(undefined);
+  const [announcement, setAnnouncement] = useState('');
+  const [dispositionError, setDispositionError] = useState<{
+    artifactId: string;
+    message: string;
+    input: UpdateArtifactDispositionInput;
+  } | null>(null);
+
+  const [isManualModalOpen, setIsManualModalOpen] = useState(false);
+  const [manualDraft, setManualDraft] = useState<ManualArtifactDraft>(DEFAULT_MANUAL_ARTIFACT_DRAFT);
+  const [manualErrors, setManualErrors] = useState<Record<string, string>>({});
+
+  const [resolvingGap, setResolvingGap] = useState<CoverageGap | null>(null);
+  const [gapAction, setGapAction] = useState<GapResolutionAction>('resolve');
+  const [gapNote, setGapNote] = useState('');
+  const [gapNoteError, setGapNoteError] = useState<string | null>(null);
+
+  const [isPacketDialogOpen, setIsPacketDialogOpen] = useState(false);
+  const [isSubmittingPacket, setIsSubmittingPacket] = useState(false);
+  const [packetMessage, setPacketMessage] = useState<string | null>(null);
+
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+
+  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
+  const manualRefInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    function handleOnline() {
+      setIsOffline(false);
+    }
+    function handleOffline() {
+      setIsOffline(true);
+    }
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const changeQuery = useQuery({
+    queryKey: ['change', issueKey],
+    queryFn: () => client.getChange(issueKey),
+    enabled: issueKey.length > 0,
+  });
+
+  const change = changeQuery.data;
+  const changeId = change?.id ?? issueKey;
+
+  const scanStatusQuery = useQuery({
+    queryKey: ['scanStatus', changeId, activeRunId],
+    queryFn: () => client.getScanStatus(changeId, activeRunId),
+    enabled: Boolean(change) && (Boolean(activeRunId) || change?.status === 'scanning'),
+    refetchInterval: (query) => {
+      const status = query.state.data?.run.status;
+      return status === 'queued' || status === 'running' ? 1000 : false;
+    },
+  });
+
+  const artifactsQuery = useQuery({
+    queryKey: ['impactArtifacts', changeId, dispositionFilter, artifactOffset],
+    queryFn: () =>
+      client.listImpactArtifacts({
+        changeId,
+        ...(dispositionFilter ? { disposition: dispositionFilter } : {}),
+        limit: ARTIFACTS_PAGE_SIZE,
+        offset: artifactOffset,
+      }),
+    enabled: Boolean(change),
+  });
+
+  const coverageQuery = useQuery({
+    queryKey: ['coverageSummary', changeId],
+    queryFn: () => client.getCoverageSummary(changeId),
+    enabled: Boolean(change),
+  });
+
+  const scanRun = scanStatusQuery.data?.run;
+  const isScanRunning = scanRun?.status === 'queued' || scanRun?.status === 'running';
+  const isPartialScan =
+    scanRun?.status === 'partial' ||
+    (scanStatusQuery.data?.progress?.partialReasons?.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial')) {
+      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+    }
+  }, [scanRun?.status, changeId, issueKey, queryClient, scanRun]);
+
+  const scanAnnouncement =
+    scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial')
+      ? `Impact scan ${scanRun.status}. ${scanRun.artifactCount} artifacts discovered.`
+      : '';
+
+  useEffect(() => {
+    if (isManualModalOpen) {
+      manualRefInputRef.current?.focus();
+    }
+  }, [isManualModalOpen]);
+
+  const startScanMutation = useMutation({
+    mutationFn: () => client.startScan(changeId),
+    onSuccess: (result) => {
+      setActiveRunId(result.run.id);
+      setAnnouncement('Impact scan started.');
+      queryClient.invalidateQueries({ queryKey: ['scanStatus', changeId] });
+    },
+    onError: () => {
+      setAnnouncement('Failed to start impact scan.');
+    },
+  });
+
+  const dispositionMutation = useMutation({
+    mutationFn: (input: UpdateArtifactDispositionInput) => client.updateArtifactDisposition(input),
+    onSuccess: (updated) => {
+      setDispositionError(null);
+      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      setAnnouncement(`Disposition updated to ${formatLabel(updated.disposition)}.`);
+    },
+    onError: (err, input) => {
+      setDispositionError({
+        artifactId: input.artifactId,
+        message: err instanceof Error ? err.message : 'Failed to save disposition.',
+        input,
+      });
+      setAnnouncement('Failed to save disposition.');
+    },
+  });
+
+  const addArtifactMutation = useMutation({
+    mutationFn: (input: AddManualArtifactInput) => client.addManualArtifact(input),
+    onSuccess: () => {
+      setIsManualModalOpen(false);
+      setManualDraft(DEFAULT_MANUAL_ARTIFACT_DRAFT);
+      setManualErrors({});
+      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      setAnnouncement('Manual artifact added to register.');
+    },
+    onError: () => {
+      setAnnouncement('Failed to add manual artifact.');
+    },
+  });
+
+  const recheckMutation = useMutation({
+    mutationFn: (artifactId: string) => client.recheckArtifactReadability(changeId, artifactId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      setAnnouncement('Artifact readability re-checked.');
+    },
+  });
+
+  const calculateCoverageMutation = useMutation({
+    mutationFn: () => client.calculateCoverage(changeId, activeRunId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      setAnnouncement('Coverage recalculated.');
+    },
+  });
+
+  const resolveGapMutation = useMutation({
+    mutationFn: (input: ResolveCoverageGapInput) => client.resolveCoverageGap(input),
+    onSuccess: () => {
+      setResolvingGap(null);
+      setGapNote('');
+      setGapNoteError(null);
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      setAnnouncement('Coverage gap updated.');
+    },
+    onError: () => {
+      setAnnouncement('Failed to update coverage gap.');
+    },
+  });
+
+  const allArtifacts = useMemo<ImpactArtifact[]>(
+    () => artifactsQuery.data?.items ?? [],
+    [artifactsQuery.data?.items],
+  );
+  const artifactsTotal = artifactsQuery.data?.total ?? 0;
+
+  const filteredArtifacts = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) {
+      return allArtifacts;
+    }
+    return allArtifacts.filter((artifact) => {
+      const refMatch = artifact.artifactRef.toLowerCase().includes(query);
+      const titleMatch =
+        artifact.accessStatus === 'available' &&
+        artifact.title?.toLowerCase().includes(query);
+      return refMatch || Boolean(titleMatch);
+    });
+  }, [allArtifacts, searchTerm]);
+
+  function handleTableKeyDown(event: KeyboardEvent<HTMLTableRowElement>, index: number) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      const next = Math.min(filteredArtifacts.length - 1, index + 1);
+      setFocusedRowIndex(next);
+      rowRefs.current[next]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      const prev = Math.max(0, index - 1);
+      setFocusedRowIndex(prev);
+      rowRefs.current[prev]?.focus();
+    }
+  }
+
+  function handleManualSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isOffline || addArtifactMutation.isPending) {
+      return;
+    }
+    const errors = validateManualArtifactDraft(changeId, manualDraft);
+    if (Object.keys(errors).length > 0) {
+      setManualErrors(errors);
+      return;
+    }
+    addArtifactMutation.mutate({
+      changeId,
+      artifactType: manualDraft.artifactType,
+      artifactRef: manualDraft.artifactRef.trim(),
+      relationships: manualDraft.relationships,
+      severity: manualDraft.severity,
+      ownerId: manualDraft.ownerId.trim() || undefined,
+      requiredAction: manualDraft.requiredAction.trim() || undefined,
+      evidenceUrl: manualDraft.evidenceUrl.trim() || undefined,
+      rationale: manualDraft.rationale.trim() || undefined,
+    });
+  }
+
+  function handleResolveGapSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!resolvingGap || isOffline || resolveGapMutation.isPending) {
+      return;
+    }
+    if (!gapNote.trim()) {
+      setGapNoteError('A resolution note is required.');
+      return;
+    }
+    resolveGapMutation.mutate({
+      changeId,
+      gapId: resolvingGap.id,
+      action: gapAction,
+      resolutionNote: gapNote.trim(),
+      idempotencyKey: `gap-${resolvingGap.id}-${Date.now()}`,
+    });
+  }
+
+  function toggleRelationship(rel: ArtifactRelationship) {
+    setManualErrors((prev) => {
+      if (!prev.relationships) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next.relationships;
+      return next;
+    });
+    setManualDraft((prev) => {
+      const exists = prev.relationships.includes(rel);
+      return {
+        ...prev,
+        relationships: exists
+          ? prev.relationships.filter((item) => item !== rel)
+          : [...prev.relationships, rel],
+      };
+    });
+  }
+
+  const coverageSummary = coverageQuery.data;
+  const isOrphaned = change?.status === 'orphaned';
+  const missingImplDate = Boolean(change && !change.implementationDate);
+  const pastImplDate = Boolean(
+    change?.implementationDate && isPastIsoDate(change.implementationDate),
+  );
+  const isPacketDisabled =
+    isOffline || isOrphaned || missingImplDate || Boolean(coverageSummary?.packetBlocked);
+
+  const primaryActionLabel = isScanRunning
+    ? 'Scan running…'
+    : !change?.lastScanAt
+      ? 'Run impact scan'
+      : change.coverageStatus === 'complete' && !isPacketDisabled
+        ? 'Generate packet'
+        : 'Review coverage';
+
+  function handlePrimaryAction() {
+    if (!change || isScanRunning) {
+      return;
+    }
+    if (!change.lastScanAt) {
+      startScanMutation.mutate();
+    } else if (change.coverageStatus === 'complete' && !isPacketDisabled) {
+      setIsPacketDialogOpen(true);
+    } else {
+      setActiveTab('coverage');
+    }
+  }
+
+  return (
+    <AppShell
+      title={change ? change.title : issueKey || 'Change Workspace'}
+      context={change ? `${change.jiraIssueKey} · Part ${change.partId}` : issueKey}
+      navItems={PHASE_1_NAV_ITEMS}
+    >
+      <div className="cp-change-workspace">
+        <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
+          {announcement || scanAnnouncement}
+        </div>
+
+        <div>
+          <Link to="/" className="cp-btn cp-btn-ghost">
+            Back to Impact Workspace
+          </Link>
+        </div>
+
+        {isOffline ? (
+          <div className="cp-change-banner cp-change-banner--warning" role="alert">
+            <div className="cp-change-banner-body">
+              <p className="cp-change-banner-title">You are offline</p>
+              <p className="cp-change-banner-text">
+                Dispositions, scans, and gap resolutions are disabled until connectivity returns.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {changeQuery.isPending ? (
+          <section
+            className="cp-change-skeleton"
+            aria-label="Loading change workspace"
+            aria-busy="true"
+          >
+            <div className="cp-change-skeleton-block" />
+            <div className="cp-change-skeleton-block" />
+            <div className="cp-change-skeleton-block" />
+          </section>
+        ) : null}
+
+        {changeQuery.isError ? (
+          <div className="cp-change-banner cp-change-banner--error" role="alert">
+            <div className="cp-change-banner-body">
+              <p className="cp-change-banner-title">Unable to load change</p>
+              <p className="cp-change-banner-text">
+                {changeQuery.error instanceof Error
+                  ? changeQuery.error.message
+                  : 'An unexpected error occurred while loading the change record.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="cp-btn cp-btn-secondary"
+              onClick={() => changeQuery.refetch()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        {change ? (
+          <>
+            {isOrphaned ? (
+              <div className="cp-change-banner cp-change-banner--warning" role="alert">
+                <div className="cp-change-banner-body">
+                  <p className="cp-change-banner-title">Orphaned Jira issue</p>
+                  <p className="cp-change-banner-text">
+                    The linked Jira issue was deleted. This change is read-only until the Jira issue
+                    is restored.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {change.coverageStatus === 'stale' ? (
+              <div className="cp-change-banner cp-change-banner--warning" role="status">
+                <div className="cp-change-banner-body">
+                  <p className="cp-change-banner-title">Stale assessment</p>
+                  <p className="cp-change-banner-text">
+                    Linked artifacts changed after the last assessment. Re-run the impact scan to
+                    refresh coverage.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {isPartialScan ? (
+              <div className="cp-change-banner cp-change-banner--warning" role="status">
+                <div className="cp-change-banner-body">
+                  <p className="cp-change-banner-title">Partial impact scan</p>
+                  <p className="cp-change-banner-text">
+                    Teamwork Graph was unavailable. Direct Jira and Confluence links were scanned;
+                    review for any missing indirect links.
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {isScanRunning && scanRun ? (
+              <div className="cp-change-banner cp-change-banner--info" role="status">
+                <div className="cp-change-banner-body">
+                  <p className="cp-change-banner-title">Impact scan in progress</p>
+                  <p className="cp-change-banner-text">
+                    Status: {formatLabel(scanRun.status)} ·{' '}
+                    {scanStatusQuery.data?.progress?.discoveredCount ?? scanRun.artifactCount}{' '}
+                    artifacts discovered · {scanRun.decidedCount} dispositioned
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            {packetMessage ? (
+              <div className="cp-change-banner cp-change-banner--success" role="status">
+                <div className="cp-change-banner-body">
+                  <p className="cp-change-banner-title">{packetMessage}</p>
+                </div>
+              </div>
+            ) : null}
+
+            <section className="cp-change-summary-card" aria-labelledby="change-summary-heading">
+              <div className="cp-change-summary-top">
+                <div>
+                  <h2 id="change-summary-heading" className="cp-change-banner-title">
+                    Change summary
+                  </h2>
+                  <p className="cp-change-description">{change.description}</p>
+                </div>
+
+                <div className="cp-change-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-primary"
+                    onClick={handlePrimaryAction}
+                    disabled={isScanRunning || isOffline || isOrphaned || startScanMutation.isPending}
+                  >
+                    {primaryActionLabel}
+                  </button>
+
+                  {change.lastScanAt ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      onClick={() => startScanMutation.mutate()}
+                      disabled={isScanRunning || isOffline || isOrphaned || startScanMutation.isPending}
+                    >
+                      Re-run scan
+                    </button>
+                  ) : null}
+
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary"
+                    disabled={isPacketDisabled}
+                    onClick={() => setIsPacketDialogOpen(true)}
+                  >
+                    Generate packet
+                  </button>
+                </div>
+              </div>
+
+              <dl className="cp-change-meta-grid">
+                <div className="cp-change-meta-item">
+                  <dt>Part</dt>
+                  <dd>{change.partId}</dd>
+                </div>
+                <div className="cp-change-meta-item">
+                  <dt>Owner</dt>
+                  <dd>{change.ownerId}</dd>
+                </div>
+                <div className="cp-change-meta-item">
+                  <dt>Implementation date</dt>
+                  <dd>{change.implementationDate ?? 'Not set'}</dd>
+                </div>
+                <div className="cp-change-meta-item">
+                  <dt>Risk &amp; Status</dt>
+                  <dd>
+                    {formatLabel(change.riskLevel)} · {formatLabel(change.status)}
+                  </dd>
+                </div>
+              </dl>
+
+              {missingImplDate ? (
+                <p className="cp-change-banner-text" role="status">
+                  Implementation date is missing: certificate-expiry checks are Not evaluated and
+                  packet generation is disabled until an implementation date is set.
+                </p>
+              ) : null}
+
+              {pastImplDate ? (
+                <p className="cp-change-banner-text" role="status">
+                  Retrospective warning: the implementation date is in the past.
+                </p>
+              ) : null}
+            </section>
+
+            <div className="cp-change-tabs" role="tablist" aria-label="Assessment sections">
+              <button
+                type="button"
+                role="tab"
+                id="tab-register"
+                aria-selected={activeTab === 'register'}
+                aria-controls="panel-register"
+                className="cp-change-tab"
+                onClick={() => setActiveTab('register')}
+              >
+                Register ({artifactsTotal})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="tab-coverage"
+                aria-selected={activeTab === 'coverage'}
+                aria-controls="panel-coverage"
+                className="cp-change-tab"
+                onClick={() => setActiveTab('coverage')}
+              >
+                Coverage &amp; Gaps ({coverageSummary?.openGapCount ?? 0})
+              </button>
+            </div>
+
+            {activeTab === 'register' ? (
+              <section
+                id="panel-register"
+                role="tabpanel"
+                aria-labelledby="tab-register"
+                className="cp-change-panel"
+              >
+                <DataTableToolbar
+                  searchValue={searchTerm}
+                  onSearchChange={setSearchTerm}
+                  searchPlaceholder="Search artifacts by reference or title…"
+                  searchLabel="Search impact register"
+                  filterOptions={REGISTER_FILTER_OPTIONS}
+                  activeFilter={dispositionFilter}
+                  onFilterChange={(val) => {
+                    setArtifactOffset(0);
+                    setDispositionFilter(val as ArtifactDisposition | '');
+                  }}
+                  filterLabel="Disposition filter"
+                  resultCountText={`${filteredArtifacts.length} of ${artifactsTotal} artifacts`}
+                  extraControls={
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      disabled={isOffline || isOrphaned}
+                      onClick={() => {
+                        setManualErrors({});
+                        setIsManualModalOpen(true);
+                      }}
+                    >
+                      Add artifact
+                    </button>
+                  }
+                />
+
+                {dispositionError ? (
+                  <div className="cp-change-banner cp-change-banner--error" role="alert">
+                    <div className="cp-change-banner-body">
+                      <p className="cp-change-banner-title">Disposition save failed</p>
+                      <p className="cp-change-banner-text">{dispositionError.message}</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      disabled={isOffline || dispositionMutation.isPending}
+                      onClick={() => dispositionMutation.mutate(dispositionError.input)}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : null}
+
+                {artifactsQuery.isPending ? (
+                  <div className="cp-change-skeleton" aria-label="Loading register" aria-busy="true">
+                    <div className="cp-change-skeleton-block" />
+                    <div className="cp-change-skeleton-block" />
+                  </div>
+                ) : artifactsQuery.isError ? (
+                  <div className="cp-change-banner cp-change-banner--error" role="alert">
+                    <div className="cp-change-banner-body">
+                      <p className="cp-change-banner-title">Unable to load impact register</p>
+                      <p className="cp-change-banner-text">
+                        {artifactsQuery.error instanceof Error
+                          ? artifactsQuery.error.message
+                          : 'An error occurred while loading linked artifacts.'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      onClick={() => artifactsQuery.refetch()}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : filteredArtifacts.length === 0 ? (
+                  <EmptyState
+                    illustrationSrc={emptyWorkbenchUrl}
+                    illustrationAlt="Clean workbench with a single unlinked tag, indicating no linked artifacts"
+                    headline="No artifacts in the impact register"
+                    body="Run an impact scan or add a linked artifact manually to begin dispositioning."
+                    action={
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-primary"
+                        onClick={() => setIsManualModalOpen(true)}
+                      >
+                        Add artifact
+                      </button>
+                    }
+                  />
+                ) : (
+                  <>
+                    <div className="cp-change-table-wrap">
+                      <table className="cp-change-table" aria-label="Impact register">
+                        <thead>
+                          <tr>
+                            <th scope="col">Reference</th>
+                            <th scope="col">Type</th>
+                            <th scope="col">Title</th>
+                            <th scope="col">Relationships</th>
+                            <th scope="col">Access</th>
+                            <th scope="col">Disposition</th>
+                            <th scope="col">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {filteredArtifacts.map((artifact, index) => {
+                            const isAvailable = artifact.accessStatus === 'available';
+                            const isPendingRow =
+                              dispositionMutation.isPending &&
+                              dispositionMutation.variables?.artifactId === artifact.id;
+
+                            return (
+                              <tr
+                                key={artifact.id}
+                                ref={(el) => {
+                                  rowRefs.current[index] = el;
+                                }}
+                                tabIndex={index === focusedRowIndex ? 0 : -1}
+                                data-focused={index === focusedRowIndex}
+                                onFocus={() => setFocusedRowIndex(index)}
+                                onKeyDown={(event) => handleTableKeyDown(event, index)}
+                              >
+                                <th scope="row" className="cp-change-ref">
+                                  {artifact.artifactRef}
+                                </th>
+                                <td>{formatLabel(artifact.artifactType)}</td>
+                                <td>
+                                  {isAvailable ? (
+                                    artifact.title ?? 'Untitled'
+                                  ) : (
+                                    <span className="cp-change-banner-text">Redacted</span>
+                                  )}
+                                </td>
+                                <td>{artifact.relationships.map(formatLabel).join(', ')}</td>
+                                <td>
+                                  <StatusBadge status={mapAccessStatusToBadge(artifact.accessStatus)} />
+                                </td>
+                                <td>
+                                  <div className="cp-change-actions">
+                                    <StatusBadge
+                                      status={mapDispositionToBadge(artifact.disposition)}
+                                    />
+                                    <label
+                                      htmlFor={`disp-${artifact.id}`}
+                                      className="cp-sr-only"
+                                    >
+                                      Disposition for {artifact.artifactRef}
+                                    </label>
+                                    <select
+                                      id={`disp-${artifact.id}`}
+                                      className="cp-change-select"
+                                      value={artifact.disposition}
+                                      disabled={isOffline || isOrphaned || isPendingRow}
+                                      onChange={(event) => {
+                                        const nextDisposition = ArtifactDispositionSchema.parse(
+                                          event.target.value,
+                                        );
+                                        dispositionMutation.mutate({
+                                          changeId,
+                                          artifactId: artifact.id,
+                                          disposition: nextDisposition,
+                                        });
+                                      }}
+                                    >
+                                      {ArtifactDispositionSchema.options.map((opt) => (
+                                        <option key={opt} value={opt}>
+                                          {formatLabel(opt)}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+                                </td>
+                                <td>
+                                  {artifact.accessStatus === 'unavailable' ? (
+                                    <button
+                                      type="button"
+                                      className="cp-btn cp-btn-secondary"
+                                      disabled={isOffline || recheckMutation.isPending}
+                                      onClick={() => recheckMutation.mutate(artifact.id)}
+                                    >
+                                      Retry check
+                                    </button>
+                                  ) : !isAvailable ? (
+                                    <button
+                                      type="button"
+                                      className="cp-btn cp-btn-ghost"
+                                      onClick={() => setActiveTab('coverage')}
+                                    >
+                                      Unreadable gap
+                                    </button>
+                                  ) : null}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {artifactsTotal > ARTIFACTS_PAGE_SIZE ? (
+                      <div
+                        className="cp-change-pagination"
+                        role="navigation"
+                        aria-label="Register pagination"
+                      >
+                        <span>
+                          Showing {artifactOffset + 1}–
+                          {Math.min(artifactOffset + ARTIFACTS_PAGE_SIZE, artifactsTotal)} of{' '}
+                          {artifactsTotal}
+                        </span>
+                        <div className="cp-change-actions">
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-secondary"
+                            disabled={artifactOffset === 0}
+                            onClick={() =>
+                              setArtifactOffset(Math.max(0, artifactOffset - ARTIFACTS_PAGE_SIZE))
+                            }
+                          >
+                            Previous
+                          </button>
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-secondary"
+                            disabled={artifactOffset + ARTIFACTS_PAGE_SIZE >= artifactsTotal}
+                            onClick={() => setArtifactOffset(artifactOffset + ARTIFACTS_PAGE_SIZE)}
+                          >
+                            Next
+                          </button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </>
+                )}
+              </section>
+            ) : (
+              <section
+                id="panel-coverage"
+                role="tabpanel"
+                aria-labelledby="tab-coverage"
+                className="cp-change-panel"
+              >
+                {coverageQuery.isPending ? (
+                  <div className="cp-change-skeleton" aria-label="Loading coverage" aria-busy="true">
+                    <div className="cp-change-skeleton-block" />
+                  </div>
+                ) : coverageQuery.isError ? (
+                  <div className="cp-change-banner cp-change-banner--error" role="alert">
+                    <div className="cp-change-banner-body">
+                      <p className="cp-change-banner-title">Unable to load coverage summary</p>
+                    </div>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      onClick={() => coverageQuery.refetch()}
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : coverageSummary ? (
+                  <>
+                    <div className="cp-change-coverage-card">
+                      <div className="cp-change-coverage-header">
+                        <StatusBadge
+                          status={
+                            coverageSummary.meetsThreshold && coverageSummary.openGapCount === 0
+                              ? 'complete'
+                              : 'incomplete'
+                          }
+                          label={
+                            coverageSummary.meetsThreshold && coverageSummary.openGapCount === 0
+                              ? 'Coverage complete'
+                              : 'Coverage incomplete'
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-secondary"
+                          disabled={isOffline || calculateCoverageMutation.isPending}
+                          onClick={() => calculateCoverageMutation.mutate()}
+                        >
+                          {calculateCoverageMutation.isPending
+                            ? 'Calculating…'
+                            : 'Recalculate coverage'}
+                        </button>
+                      </div>
+
+                      <CoverageBar
+                        value={coverageSummary.coveragePercent}
+                        threshold={coverageSummary.coverageThreshold}
+                        ariaLabel="Change coverage"
+                      />
+
+                      {coverageSummary.certificateExpiryEvaluation === 'not_evaluated' ? (
+                        <div className="cp-change-banner cp-change-banner--warning" role="status">
+                          <div className="cp-change-banner-body">
+                            <p className="cp-change-banner-title">
+                              Certificate-expiry checks: Not evaluated
+                            </p>
+                            <p className="cp-change-banner-text">
+                              Expiry checks are paused until an implementation date is set.
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {coverageSummary.allNotAffectedWarning ? (
+                        <div className="cp-change-banner cp-change-banner--warning" role="status">
+                          <div className="cp-change-banner-body">
+                            <p className="cp-change-banner-title">All artifacts marked Not affected</p>
+                            <p className="cp-change-banner-text">
+                              Confirm that no linked artifact is impacted before generating the
+                              board packet.
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    {coverageSummary.gaps.length === 0 ? (
+                      <EmptyState
+                        illustrationSrc={emptyWorkbenchUrl}
+                        illustrationAlt="Clean workbench with a single unlinked tag, indicating no open gaps"
+                        headline="No coverage gaps"
+                        body="All linked artifacts are readable, dispositioned, and verified."
+                      />
+                    ) : (
+                      <div className="cp-change-table-wrap">
+                        <table className="cp-change-table" aria-label="Coverage gaps">
+                          <thead>
+                            <tr>
+                              <th scope="col">Gap type</th>
+                              <th scope="col">Artifact</th>
+                              <th scope="col">Description</th>
+                              <th scope="col">Severity</th>
+                              <th scope="col">Status</th>
+                              <th scope="col">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {coverageSummary.gaps.map((gap) => (
+                              <tr key={gap.id}>
+                                <th scope="row">{formatLabel(gap.gapType)}</th>
+                                <td className="cp-change-ref">{gap.artifactRef ?? '—'}</td>
+                                <td>{gap.description}</td>
+                                <td>{formatLabel(gap.severity)}</td>
+                                <td>{formatLabel(gap.status)}</td>
+                                <td>
+                                  {gap.status === 'open' ? (
+                                    <button
+                                      type="button"
+                                      className="cp-btn cp-btn-secondary"
+                                      disabled={isOffline || isOrphaned}
+                                      onClick={() => {
+                                        setResolvingGap(gap);
+                                        setGapAction('resolve');
+                                        setGapNote('');
+                                        setGapNoteError(null);
+                                      }}
+                                    >
+                                      Resolve gap
+                                    </button>
+                                  ) : (
+                                    <span>{gap.resolutionNote ?? 'Closed'}</span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                ) : null}
+              </section>
+            )}
+          </>
+        ) : null}
+
+        {isManualModalOpen ? (
+          <div
+            className="cp-change-modal-overlay"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !addArtifactMutation.isPending) {
+                setIsManualModalOpen(false);
+              }
+            }}
+          >
+            <div
+              className="cp-change-modal-backdrop"
+              aria-hidden="true"
+              onClick={() => {
+                if (!addArtifactMutation.isPending) {
+                  setIsManualModalOpen(false);
+                }
+              }}
+            />
+            <div
+              className="cp-change-modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="manual-artifact-title"
+            >
+              <h2 id="manual-artifact-title" className="cp-change-banner-title">
+                Add manual artifact
+              </h2>
+
+              <form onSubmit={handleManualSubmit} className="cp-change-form-grid" noValidate>
+                <div className="cp-change-field">
+                  <label htmlFor="manual-type" className="cp-change-label">
+                    Artifact type
+                  </label>
+                  <select
+                    id="manual-type"
+                    className="cp-change-select"
+                    value={manualDraft.artifactType}
+                    disabled={addArtifactMutation.isPending}
+                    onChange={(event) =>
+                      setManualDraft((prev) => ({
+                        ...prev,
+                        artifactType: ArtifactTypeSchema.parse(event.target.value) as ArtifactType,
+                      }))
+                    }
+                  >
+                    {ArtifactTypeSchema.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="cp-change-field">
+                  <label htmlFor="manual-ref" className="cp-change-label">
+                    Artifact reference
+                  </label>
+                  <input
+                    ref={manualRefInputRef}
+                    id="manual-ref"
+                    type="text"
+                    className="cp-change-input"
+                    value={manualDraft.artifactRef}
+                    placeholder="CONF-1234 or https://…"
+                    disabled={addArtifactMutation.isPending}
+                    onChange={(event) => {
+                      setManualErrors((prev) => ({ ...prev, artifactRef: '' }));
+                      setManualDraft((prev) => ({ ...prev, artifactRef: event.target.value }));
+                    }}
+                  />
+                  {manualErrors.artifactRef ? (
+                    <p className="cp-change-error-text" role="alert">
+                      {manualErrors.artifactRef}
+                    </p>
+                  ) : null}
+                </div>
+
+                <fieldset className="cp-change-field">
+                  <legend className="cp-change-label">Relationships</legend>
+                  <div className="cp-change-checkbox-group">
+                    {ArtifactRelationshipSchema.options.map((rel) => (
+                      <label key={rel} className="cp-change-checkbox-item">
+                        <input
+                          type="checkbox"
+                          checked={manualDraft.relationships.includes(rel)}
+                          disabled={addArtifactMutation.isPending}
+                          onChange={() => toggleRelationship(rel)}
+                        />
+                        <span>{formatLabel(rel)}</span>
+                      </label>
+                    ))}
+                  </div>
+                  {manualErrors.relationships ? (
+                    <p className="cp-change-error-text" role="alert">
+                      {manualErrors.relationships}
+                    </p>
+                  ) : null}
+                </fieldset>
+
+                <div className="cp-change-field">
+                  <label htmlFor="manual-severity" className="cp-change-label">
+                    Severity
+                  </label>
+                  <select
+                    id="manual-severity"
+                    className="cp-change-select"
+                    value={manualDraft.severity}
+                    disabled={addArtifactMutation.isPending}
+                    onChange={(event) =>
+                      setManualDraft((prev) => ({
+                        ...prev,
+                        severity: RiskLevelSchema.parse(event.target.value),
+                      }))
+                    }
+                  >
+                    {RiskLevelSchema.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="cp-change-modal-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost"
+                    disabled={addArtifactMutation.isPending}
+                    onClick={() => setIsManualModalOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cp-btn cp-btn-primary"
+                    disabled={addArtifactMutation.isPending || isOffline}
+                  >
+                    {addArtifactMutation.isPending ? 'Adding…' : 'Add artifact'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
+
+        {resolvingGap ? (
+          <div
+            className="cp-change-modal-overlay"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !resolveGapMutation.isPending) {
+                setResolvingGap(null);
+              }
+            }}
+          >
+            <div
+              className="cp-change-modal-backdrop"
+              aria-hidden="true"
+              onClick={() => {
+                if (!resolveGapMutation.isPending) {
+                  setResolvingGap(null);
+                }
+              }}
+            />
+            <div
+              className="cp-change-modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="resolve-gap-title"
+            >
+              <h2 id="resolve-gap-title" className="cp-change-banner-title">
+                Resolve coverage gap
+              </h2>
+              <p className="cp-change-banner-text">{resolvingGap.description}</p>
+
+              <form onSubmit={handleResolveGapSubmit} className="cp-change-form-grid" noValidate>
+                <div className="cp-change-field">
+                  <label htmlFor="gap-action" className="cp-change-label">
+                    Resolution action
+                  </label>
+                  <select
+                    id="gap-action"
+                    className="cp-change-select"
+                    value={gapAction}
+                    disabled={resolveGapMutation.isPending}
+                    onChange={(event) => setGapAction(event.target.value as GapResolutionAction)}
+                  >
+                    <option value="resolve">Resolve</option>
+                    <option value="accept">Accept risk</option>
+                  </select>
+                </div>
+
+                <div className="cp-change-field">
+                  <label htmlFor="gap-note" className="cp-change-label">
+                    Resolution note
+                  </label>
+                  <textarea
+                    id="gap-note"
+                    rows={3}
+                    className="cp-change-textarea"
+                    value={gapNote}
+                    disabled={resolveGapMutation.isPending}
+                    onChange={(event) => {
+                      setGapNoteError(null);
+                      setGapNote(event.target.value);
+                    }}
+                  />
+                  {gapNoteError ? (
+                    <p className="cp-change-error-text" role="alert">
+                      {gapNoteError}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-change-modal-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost"
+                    disabled={resolveGapMutation.isPending}
+                    onClick={() => setResolvingGap(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cp-btn cp-btn-primary"
+                    disabled={resolveGapMutation.isPending || isOffline}
+                  >
+                    {resolveGapMutation.isPending ? 'Saving…' : 'Confirm resolution'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
+
+        <ConfirmationDialog
+          open={isPacketDialogOpen}
+          title={change ? `Generate packet for ${change.title}` : 'Generate packet'}
+          body={
+            coverageSummary
+              ? `Current coverage is ${coverageSummary.coveragePercent}%. Confirm to prepare the CCB packet.`
+              : 'Confirm to prepare the CCB packet.'
+          }
+          confirmLabel="Generate packet"
+          cancelLabel="Cancel"
+          isSubmitting={isSubmittingPacket}
+          onConfirm={() => {
+            setIsSubmittingPacket(true);
+            setIsPacketDialogOpen(false);
+            setIsSubmittingPacket(false);
+            setPacketMessage('CCB packet generation queued.');
+            setAnnouncement('CCB packet generation queued.');
+          }}
+          onCancel={() => setIsPacketDialogOpen(false)}
+        />
+      </div>
+    </AppShell>
+  );
+}
