@@ -325,6 +325,18 @@ describe('ChangeImpactService', () => {
       expect(listed.value.items[0]?.jiraIssueKey).toBe('ECO-10');
     }
 
+    // Lookup by Jira issue key (FEAT-001, 02-change-workspace.md)
+    const byKey = await service.getChange({
+      cloudId: 'cloud-1',
+      correlationId: 'c-5b',
+      changeId: 'ECO-10',
+    });
+    expect(byKey.ok).toBe(true);
+    if (byKey.ok) {
+      expect(byKey.value.id).toBe(created.value.id);
+      expect(byKey.value.jiraIssueKey).toBe('ECO-10');
+    }
+
     // Tenant isolation (NFR-024): cloud-2 sees zero rows
     const otherTenant = await service.getChange({
       cloudId: 'cloud-2',

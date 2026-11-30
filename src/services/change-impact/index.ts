@@ -450,16 +450,18 @@ export function createChangeImpactService(
       const data = parsed.data;
 
       try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        const resolvedChangeId = change?.id ?? data.changeId;
         const run = data.runId
           ? await repo.findCoverageRunById(data.cloudId, data.runId)
-          : await repo.findLatestCoverageRun(data.cloudId, data.changeId);
+          : await repo.findLatestCoverageRun(data.cloudId, resolvedChangeId);
 
-        if (!run || run.changeId !== data.changeId) {
+        if (!run || (run.changeId !== resolvedChangeId && run.changeId !== data.changeId)) {
           return errorResult('NOT_FOUND', 'Coverage run not found.');
         }
 
         const progress = await deps.scanProgress.get(
-          getScanProgressKey(data.cloudId, data.changeId, run.id),
+          getScanProgressKey(data.cloudId, resolvedChangeId, run.id),
         );
 
         return {
@@ -496,7 +498,7 @@ export function createChangeImpactService(
           return errorResult('NOT_FOUND', 'Change record not found.');
         }
 
-        const result = await repo.listImpactArtifacts(data.cloudId, data.changeId, {
+        const result = await repo.listImpactArtifacts(data.cloudId, change.id, {
           disposition: data.disposition,
           accessStatus: data.accessStatus,
           limit: data.limit,
