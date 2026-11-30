@@ -193,11 +193,16 @@ const DDL_STATEMENTS = [
     id VARCHAR(64) NOT NULL,
     change_id VARCHAR(64) NOT NULL,
     status VARCHAR(32) NOT NULL,
+    started_at VARCHAR(32),
+    completed_at VARCHAR(32),
     scanner_version VARCHAR(32) NOT NULL,
     artifact_count INT NOT NULL DEFAULT 0,
     decided_count INT NOT NULL DEFAULT 0,
     gap_count INT NOT NULL DEFAULT 0,
     coverage_percent DOUBLE NOT NULL DEFAULT 0,
+    summary TEXT,
+    error_code VARCHAR(32),
+    error_message TEXT,
     triggered_by VARCHAR(128) NOT NULL,
     created_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
@@ -221,6 +226,14 @@ const DDL_STATEMENTS = [
     KEY idx_coverage_gap_cloud_change_status (cloud_id, change_id, status, severity),
     KEY idx_coverage_gap_cloud_run (cloud_id, run_id)
   )`,
+];
+
+const MIGRATION_STATEMENTS: string[] = [
+  'ALTER TABLE coverage_run ADD COLUMN started_at VARCHAR(32) NULL',
+  'ALTER TABLE coverage_run ADD COLUMN completed_at VARCHAR(32) NULL',
+  'ALTER TABLE coverage_run ADD COLUMN summary TEXT NULL',
+  'ALTER TABLE coverage_run ADD COLUMN error_code VARCHAR(32) NULL',
+  'ALTER TABLE coverage_run ADD COLUMN error_message TEXT NULL',
 ];
 
 export function createProductionForgeApiProvider(): ForgeApiProvider {
@@ -267,6 +280,13 @@ export function createProductionSqlDatabase(): SqlDatabase {
             logger.warn('Table DDL statement warning (may already exist)', {
               err: err instanceof Error ? err.message : String(err),
             });
+          }
+        }
+        for (const migration of MIGRATION_STATEMENTS) {
+          try {
+            await sql.executeDDL(migration);
+          } catch {
+            // column already exists, ignore
           }
         }
         initialized = true;
