@@ -283,7 +283,17 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
 export async function invokeBridge<T>(functionKey: string, payload?: unknown): Promise<T> {
   if (isForgeHost()) {
     const { invoke } = await import('@forge/bridge');
-    return (await invoke<T>(functionKey, payload as never)) as T;
+    const response = (await invoke<T>(functionKey, payload as never)) as unknown;
+    if (
+      response &&
+      typeof response === 'object' &&
+      'error' in response &&
+      (response as { error?: { message?: string; code?: string } }).error
+    ) {
+      const err = (response as { error: { message?: string; code?: string } }).error;
+      throw new Error(err.message || err.code || 'Resolver invocation failed');
+    }
+    return response as T;
   }
   return getStandaloneMockResponse<T>(functionKey, payload);
 }

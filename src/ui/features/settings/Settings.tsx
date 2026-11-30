@@ -58,6 +58,28 @@ function toggleArrayItem(list: readonly string[], item: string): string[] {
   return list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item];
 }
 
+function formatDisplayError(error: unknown, fallback: string): string {
+  if (error instanceof Error) {
+    if (error.message.startsWith('[') && error.message.includes('"message"')) {
+      try {
+        const parsed = JSON.parse(error.message);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map(
+              (p: { message?: string; path?: string[] }) =>
+                p.message || p.path?.join('.') || 'Validation error',
+            )
+            .join('; ');
+        }
+      } catch {
+        // use raw message
+      }
+    }
+    return error.message;
+  }
+  return fallback;
+}
+
 function triggerJsonDownload(json: string) {
   if (typeof URL.createObjectURL !== 'function') {
     return;
@@ -298,9 +320,10 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
             <div className="cp-settings-banner-body">
               <p className="cp-settings-banner-title">Unable to load settings</p>
               <p className="cp-settings-banner-text">
-                {settingsQuery.error instanceof Error
-                  ? settingsQuery.error.message
-                  : 'An unexpected error occurred while loading configuration.'}
+                {formatDisplayError(
+                  settingsQuery.error,
+                  'An unexpected error occurred while loading configuration.',
+                )}
               </p>
             </div>
             <button
