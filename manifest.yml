@@ -1,0 +1,27 @@
+app:
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/36ed7d84-512d-4eb1-a956-4dfbecff3f01
+modules:
+  jira:globalPage:
+    - key: changeproof-jira
+      resource: main-ui
+      resolver:
+        function: resolver
+      title: ChangeProof
+  confluence:globalPage:
+    - key: changeproof-confluence
+      resource: main-ui
+      resolver:
+        function: resolver
+      title: ChangeProof
+      route: changeproof
+  function:
+    - key: resolver
+      handler: resolvers/index.handler
+  sql:
+    - key: main
+      engine: mysql
+resources:
+  - key: main-ui
+    path: dist
