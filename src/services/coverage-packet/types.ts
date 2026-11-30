@@ -1,0 +1,242 @@
+/**
+ * Domain types, port interfaces, and typed errors for the Coverage and Packet Service.
+ * Specs: FEAT-003, schema.md (CoverageGap, CoverageRun, ImpactArtifact, AppConfig),
+ *        architecture.md, NFR-006, NFR-024, NFR-034.
+ */
+
+import type {
+  ChangeRecord,
+  CoverageRun,
+  CoverageRunStatus,
+  CoverageStatus,
+  ImpactArtifact,
+  RiskLevel,
+} from '../change-impact';
+import type { AppConfig } from '../config';
+
+export type {
+  AppConfig,
+  ChangeRecord,
+  CoverageRun,
+  CoverageRunStatus,
+  CoverageStatus,
+  ImpactArtifact,
+  RiskLevel,
+};
+
+export type CoverageGapType =
+  | 'unlinked_artifact'
+  | 'missing_owner'
+  | 'missing_evidence'
+  | 'expiring_certification'
+  | 'stale_document'
+  | 'orphan_page'
+  | 'ambiguous_link'
+  | 'missing_disposition'
+  | 'missing_part'
+  | 'missing_supplier'
+  | 'unreadable_artifact';
+
+export type CoverageGapSeverity = 'low' | 'medium' | 'high' | 'critical';
+
+export type CoverageGapStatus = 'open' | 'resolved' | 'accepted';
+
+export type GapResolutionAction = 'resolve' | 'accept';
+
+export interface CoverageGap {
+  id: string;
+  runId: string;
+  changeId: string;
+  gapType: CoverageGapType;
+  artifactRef?: string;
+  description: string;
+  severity: CoverageGapSeverity;
+  status: CoverageGapStatus;
+  resolvedBy?: string;
+  resolvedAt?: string;
+  resolutionNote?: string;
+  createdAt: string;
+}
+
+export interface DetectedGapSpec {
+  gapType: CoverageGapType;
+  artifactRef?: string;
+  description: string;
+  severity: CoverageGapSeverity;
+}
+
+export interface CertificationExpiryRecord {
+  artifactRef: string;
+  expiresAt: string;
+}
+
+export interface GapDetectionInput {
+  change: ChangeRecord;
+  artifacts: readonly ImpactArtifact[];
+  config: Pick<AppConfig, 'coverageThreshold' | 'staleDocumentDays'>;
+  referenceTime: string;
+  latestRunPartialReasons?: readonly string[];
+  certificationExpiries?: readonly CertificationExpiryRecord[];
+}
+
+export interface CoverageCalculationInput {
+  change: ChangeRecord;
+  artifacts: readonly ImpactArtifact[];
+  gaps: readonly CoverageGap[];
+  coverageThreshold: number;
+  latestRunStatus?: CoverageRunStatus;
+}
+
+export interface CoverageSummary {
+  changeId: string;
+  artifactCount: number;
+  readableCount: number;
+  coveredCount: number;
+  undispositionedCount: number;
+  unreadableCount: number;
+  affectedCount: number;
+  notAffectedCount: number;
+  coveragePercent: number;
+  coverageThreshold: number;
+  meetsThreshold: boolean;
+  openGapCount: number;
+  totalGapCount: number;
+  isComplete: boolean;
+  coverageStatus: CoverageStatus;
+  packetBlocked: boolean;
+  allNotAffectedWarning: boolean;
+  certificateExpiryEvaluation: 'evaluated' | 'not_evaluated';
+  isPartialCoverage: boolean;
+  gaps: CoverageGap[];
+  statementLines: string[];
+}
+
+export interface CoverageCalculationRunResult {
+  runId: string;
+  summary: CoverageSummary;
+}
+
+export interface CoverageGapListResult {
+  items: CoverageGap[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ResolveCoverageGapResult {
+  gap: CoverageGap;
+  summary: CoverageSummary;
+}
+
+export type ServiceErrorCode =
+  | 'VALIDATION_ERROR'
+  | 'FORBIDDEN'
+  | 'NOT_FOUND'
+  | 'CONFLICT'
+  | 'RATE_LIMITED'
+  | 'DEPENDENCY_UNAVAILABLE'
+  | 'INTERNAL_ERROR';
+
+export interface ServiceErrorDetail {
+  path: string;
+  message: string;
+}
+
+export interface ServiceError {
+  code: ServiceErrorCode;
+  message: string;
+  retryAfterSeconds?: number;
+  details?: ServiceErrorDetail[];
+}
+
+export type Result<T, E = ServiceError> = { ok: true; value: T } | { ok: false; error: E };
+
+/**
+ * Strictly allowlisted telemetry fields for service logs (no PII, titles, or content).
+ */
+export interface ServiceLogFields {
+  correlationId: string;
+  cloudId: string;
+  service: 'coverage-packet';
+  operation:
+    'calculateCoverageForChange' | 'getCoverageSummary' | 'listCoverageGaps' | 'resolveCoverageGap';
+  outcome: 'success' | 'error';
+  errorCode?: ServiceErrorCode;
+  count?: number;
+  durationMs?: number;
+}
+
+export interface ServiceLogger {
+  info(message: string, fields: ServiceLogFields): void;
+  warn(message: string, fields: ServiceLogFields): void;
+  error(message: string, fields: ServiceLogFields): void;
+}
+
+export type SqlParameter = string | number | boolean | null;
+
+export interface SqlQueryResult<Row = Record<string, unknown>> {
+  rows: Row[];
+}
+
+export interface SqlExecutor {
+  query<Row = Record<string, unknown>>(
+    sql: string,
+    params: readonly SqlParameter[],
+  ): Promise<SqlQueryResult<Row>>;
+  execute(sql: string, params: readonly SqlParameter[]): Promise<{ changes: number }>;
+}
+
+export interface SqlDatabase extends SqlExecutor {
+  withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T>;
+}
+
+export interface ChangeCoverageReadPort {
+  getChange(params: {
+    cloudId: string;
+    correlationId?: string;
+    changeId: string;
+  }): Promise<Result<ChangeRecord>>;
+  listAllArtifacts(params: {
+    cloudId: string;
+    correlationId?: string;
+    changeId: string;
+  }): Promise<Result<ImpactArtifact[]>>;
+  getLatestRunStatus(params: {
+    cloudId: string;
+    correlationId?: string;
+    changeId: string;
+  }): Promise<
+    Result<{ runId: string; status: CoverageRunStatus; partialReasons: string[] } | null>
+  >;
+}
+
+export interface CoverageConfigPort {
+  getThresholds(params: {
+    cloudId: string;
+    correlationId?: string;
+  }): Promise<Result<Pick<AppConfig, 'coverageThreshold' | 'staleDocumentDays'>>>;
+}
+
+export interface CertificationExpiryPort {
+  listExpiriesForArtifacts(params: {
+    cloudId: string;
+    artifactRefs: readonly string[];
+  }): Promise<CertificationExpiryRecord[]>;
+}
+
+export interface CoveragePacketServiceDependencies {
+  db: SqlDatabase;
+  changeReadPort: ChangeCoverageReadPort;
+  configPort: CoverageConfigPort;
+  certificationExpiryPort?: CertificationExpiryPort;
+  logger?: ServiceLogger;
+  now?: () => string;
+  generateId?: () => string;
+}
+
+export interface CoveragePacketService {
+  calculateCoverageForChange(input: unknown): Promise<Result<CoverageCalculationRunResult>>;
+  getCoverageSummary(input: unknown): Promise<Result<CoverageSummary>>;
+  listCoverageGaps(input: unknown): Promise<Result<CoverageGapListResult>>;
+  resolveCoverageGap(input: unknown): Promise<Result<ResolveCoverageGapResult>>;
+}
