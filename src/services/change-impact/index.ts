@@ -325,13 +325,21 @@ export function createChangeImpactService(
           );
         }
 
-        // If an active scan is already queued or running, return it idempotently.
+        // If an active scan is already queued or running, check if it's stale or re-enqueue.
         const latestRun = await repo.findLatestCoverageRun(data.cloudId, change.id);
         if (latestRun && (latestRun.status === 'queued' || latestRun.status === 'running')) {
-          return {
-            ok: true,
-            value: { run: latestRun, replayed: true },
-          };
+          const runAgeMs = Math.abs(Date.parse(now()) - Date.parse(latestRun.createdAt));
+          if (runAgeMs > 60_000) {
+            await repo.updateCoverageRun(data.cloudId, latestRun.id, {
+              status: 'failed',
+              errorMessage: 'Previous scan attempt timed out or was interrupted.',
+            });
+          } else {
+            return {
+              ok: true,
+              value: { run: latestRun, replayed: true },
+            };
+          }
         }
 
         // NFR-023: Enforce per-user and per-installation rate limits on scan starts.
@@ -475,6 +483,8 @@ export function createChangeImpactService(
                     totalCandidates: progress.totalCandidates,
                     discoveredCount: progress.discoveredCount,
                     partialReasons: progress.partialReasons,
+                    stage: progress.stage,
+                    etaSeconds: progress.etaSeconds,
                   },
                 }
               : {}),

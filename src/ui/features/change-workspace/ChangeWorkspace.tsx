@@ -161,6 +161,40 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     scanRun?.status === 'partial' ||
     (scanStatusQuery.data?.progress?.partialReasons?.length ?? 0) > 0;
 
+  const progress = scanStatusQuery.data?.progress;
+  const scanStage = progress?.stage ?? (scanRun?.status === 'queued' ? 'discovering' : 'probing');
+  const cursor = progress?.cursor ?? scanRun?.artifactCount ?? 0;
+  const totalCandidates = progress?.totalCandidates ?? 0;
+  const discoveredCount = progress?.discoveredCount ?? totalCandidates;
+  const progressPercent =
+    totalCandidates > 0 ? Math.min(100, Math.round((cursor / totalCandidates) * 100)) : 0;
+
+  const scanStageText =
+    scanStage === 'discovering'
+      ? 'Discovering candidate links across Jira, Confluence, and Teamwork Graph…'
+      : scanStage === 'computing'
+        ? 'Computing impact relationships and coverage gaps…'
+        : 'Probing artifact reachability and access permissions…';
+
+  const stageDetailText =
+    scanStage === 'discovering'
+      ? 'Assembling candidate references'
+      : scanStage === 'computing'
+        ? 'Resolving relationships and gap states'
+        : totalCandidates > 0
+          ? `${cursor} of ${totalCandidates} candidates probed`
+          : 'Verifying artifact access';
+
+  const etaSeconds = progress?.etaSeconds;
+  const etaText =
+    etaSeconds !== null && etaSeconds !== undefined
+      ? etaSeconds === 0
+        ? 'Finalizing results…'
+        : etaSeconds < 60
+          ? `~${etaSeconds}s remaining`
+          : `~${Math.floor(etaSeconds / 60)}m ${etaSeconds % 60}s remaining`
+      : 'Estimating time remaining…';
+
   useEffect(() => {
     if (scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial')) {
       queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
@@ -505,14 +539,40 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
             ) : null}
 
             {isScanRunning && scanRun ? (
-              <div className="cp-change-banner cp-change-banner--info" role="status">
-                <div className="cp-change-banner-body">
-                  <p className="cp-change-banner-title">Impact scan in progress</p>
-                  <p className="cp-change-banner-text">
-                    Status: {formatLabel(scanRun.status)} ·{' '}
-                    {scanStatusQuery.data?.progress?.discoveredCount ?? scanRun.artifactCount}{' '}
-                    artifacts discovered · {scanRun.decidedCount} dispositioned
+              <div
+                className="cp-change-banner cp-change-banner--info"
+                role="status"
+                aria-live="polite"
+                data-testid="scan-progress"
+              >
+                <div className="cp-change-banner-body" style={{ width: '100%' }}>
+                  <p className="cp-change-banner-title" data-testid="scan-stage-indicator">
+                    {scanStageText}
                   </p>
+                  <p className="cp-change-banner-text">
+                    Status: {formatLabel(scanRun.status)} · {stageDetailText}
+                  </p>
+                  <div className="cp-scan-progress-container" data-testid="scan-progress-container">
+                    <div className="cp-scan-progress-meta">
+                      <span data-testid="scan-progress-counts">
+                        {totalCandidates > 0
+                          ? `${cursor} of ${totalCandidates} candidates checked (${progressPercent}%)`
+                          : `${discoveredCount} candidates discovered so far`}
+                      </span>
+                      <span data-testid="scan-eta-indicator">
+                        {etaText}
+                      </span>
+                    </div>
+                    <div className="cp-scan-progress-track">
+                      <div
+                        className={`cp-scan-progress-fill ${
+                          totalCandidates === 0 ? 'cp-scan-progress-indeterminate' : ''
+                        }`}
+                        style={totalCandidates > 0 ? { width: `${progressPercent}%` } : undefined}
+                        data-testid="scan-progress-bar"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             ) : null}

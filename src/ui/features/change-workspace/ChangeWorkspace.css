@@ -329,3 +329,45 @@
   justify-content: space-between;
   gap: var(--space-md);
 }
+
+.cp-scan-progress-container {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-top: var(--space-xs);
+  width: 100%;
+}
+
+.cp-scan-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--text-caption-size);
+  color: var(--text-secondary);
+}
+
+.cp-scan-progress-track {
+  width: 100%;
+  height: var(--space-xs);
+  background-color: var(--surface-secondary);
+  border-radius: var(--radius-full);
+  overflow: hidden;
+}
+
+.cp-scan-progress-fill {
+  height: 100%;
+  background-color: var(--primary);
+  border-radius: var(--radius-full);
+  transition: width 0.3s ease-in-out;
+}
+
+.cp-scan-progress-indeterminate {
+  width: 40%;
+  animation: cp-scan-indeterminate 1.5s infinite ease-in-out;
+}
+
+@keyframes cp-scan-indeterminate {
+  0% { transform: translateX(-100%); }
+  50% { transform: translateX(150%); }
+  100% { transform: translateX(300%); }
+}

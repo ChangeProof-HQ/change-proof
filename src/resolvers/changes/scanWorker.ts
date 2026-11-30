@@ -57,6 +57,14 @@ export function registerScanWorkerHandler(fn: (event: AsyncQueueEvent) => Promis
 }
 
 export async function processScanBatch(event: AsyncQueueEvent): Promise<CoverageRun> {
+  if (!globalScanWorkerHandler) {
+    try {
+      const { initializeProductionResolvers } = await import('../bootstrap');
+      initializeProductionResolvers();
+    } catch (err) {
+      console.warn('[ScanWorker] Failed to auto-initialize production resolvers:', err);
+    }
+  }
   if (globalScanWorkerHandler) {
     return await globalScanWorkerHandler(event);
   }
