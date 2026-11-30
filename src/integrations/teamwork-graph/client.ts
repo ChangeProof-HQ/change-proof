@@ -12,10 +12,7 @@ import {
   type GraphRelationship,
   type TeamworkGraphResult,
 } from './mappers';
-import {
-  TeamworkGraphQueryResponseSchema,
-  type RawTeamworkGraphResponse,
-} from './schemas';
+import { TeamworkGraphQueryResponseSchema, type RawTeamworkGraphResponse } from './schemas';
 
 const TEAMWORK_GRAPH_RELATIONSHIPS_QUERY = `
   query ChangeProofRelationships($rootAri: ID!, $objectTypes: [String!]!, $after: String) {

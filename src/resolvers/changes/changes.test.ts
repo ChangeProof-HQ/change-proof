@@ -1,6 +1,11 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import type { ChangeImpactService, ChangeRecord, CoverageRun, ImpactArtifact } from '../../services/change-impact';
+import type {
+  ChangeImpactService,
+  ChangeRecord,
+  CoverageRun,
+  ImpactArtifact,
+} from '../../services/change-impact';
 import { ERROR_CODES } from '../lib/errors';
 import { createInMemoryIdempotencyStore } from '../lib/idempotency';
 import { createChangeResolvers } from './resolver';
@@ -70,7 +75,10 @@ function makeMockService(): ChangeImpactService {
     listChanges: vi.fn(async () => ({
       ok: true as const,
       value: {
-        items: [makeChange({ projectId: '10001' }), makeChange({ id: 'chg-2', projectId: '10002' })],
+        items: [
+          makeChange({ projectId: '10001' }),
+          makeChange({ id: 'chg-2', projectId: '10002' }),
+        ],
         total: 2,
         limit: 25,
         offset: 0,

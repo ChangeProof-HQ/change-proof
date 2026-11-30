@@ -57,7 +57,10 @@ describe('Confluence Cloud REST v2 adapter (FEAT-002)', () => {
     }));
 
     const confluence = createConfluenceClient(createTransportClient({ api }));
-    const probe = await confluence.getPageMetadataProbe({ correlationId: 'corr-conf-probe' }, '9001');
+    const probe = await confluence.getPageMetadataProbe(
+      { correlationId: 'corr-conf-probe' },
+      '9001',
+    );
 
     expect(probe).toEqual({
       id: '9001',

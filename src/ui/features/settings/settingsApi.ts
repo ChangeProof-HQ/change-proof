@@ -1,4 +1,4 @@
-import { invoke } from '@forge/bridge';
+import { invokeBridge } from '../../bootstrap/forge';
 import {
   AppConfigInputSchema,
   AppConfigSchema,
@@ -21,12 +21,12 @@ export interface SettingsApiClient {
 export function createBridgeSettingsClient(): SettingsApiClient {
   return {
     async getSettings(): Promise<SettingsLoadResult> {
-      const raw = await invoke<unknown>('getSettings');
+      const raw = await invokeBridge<unknown>('getSettings');
       return SettingsLoadResultSchema.parse(raw);
     },
     async saveSettings(input: AppConfigInput): Promise<AppConfig> {
       const validated = AppConfigInputSchema.parse(input);
-      const raw = await invoke<unknown>('saveSettings', validated);
+      const raw = await invokeBridge<unknown>('saveSettings', validated);
       return AppConfigSchema.parse(raw);
     },
   };

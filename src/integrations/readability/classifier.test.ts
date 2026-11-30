@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { createIntegrationAdapter } from '../adapter';
-import { CONFLUENCE_METADATA_PROBE_FIXTURE, CONFLUENCE_PAGE_FIXTURE } from '../confluence/fixtures/confluence-fixtures';
-import { JIRA_CHANGE_ISSUE_FIXTURE, JIRA_METADATA_PROBE_FIXTURE } from '../jira/fixtures/jira-fixtures';
+import {
+  CONFLUENCE_METADATA_PROBE_FIXTURE,
+  CONFLUENCE_PAGE_FIXTURE,
+} from '../confluence/fixtures/confluence-fixtures';
+import {
+  JIRA_CHANGE_ISSUE_FIXTURE,
+  JIRA_METADATA_PROBE_FIXTURE,
+} from '../jira/fixtures/jira-fixtures';
 import { createMockForgeApi } from '../test-helpers/mock-forge-api';
 import { redactNonAvailableArtifact } from './classifier';
 

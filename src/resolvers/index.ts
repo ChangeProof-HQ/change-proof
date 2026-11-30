@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto';
 import Resolver from '@forge/resolver';
 import { contextResolver } from './context/resolver';
 import { healthResolver, type ResolverRequest } from './health/resolver';
-import { toErrorEnvelope, type ErrorEnvelope } from './lib/errors';
+import { AppError, ERROR_CODES, toErrorEnvelope, type ErrorEnvelope } from './lib/errors';
 import { createLogger } from './lib/logger';
 
-type ResolverFn<T> = (req: ResolverRequest) => Promise<T>;
+export type ResolverFn<T = unknown> = (req: ResolverRequest) => Promise<T>;
 
-function withErrorBoundary<T>(
+export function withErrorBoundary<T>(
   name: string,
   fn: ResolverFn<T>,
 ): (req: ResolverRequest) => Promise<T | ErrorEnvelope> {
@@ -38,9 +38,86 @@ function withErrorBoundary<T>(
   };
 }
 
+export interface RegisteredResolvers {
+  getSettings?: ResolverFn;
+  saveSettings?: ResolverFn;
+  exportSettings?: ResolverFn;
+  listChanges?: ResolverFn;
+  createChange?: ResolverFn;
+  getChange?: ResolverFn;
+  startScan?: ResolverFn;
+  getScanStatus?: ResolverFn;
+  listImpactArtifacts?: ResolverFn;
+  addManualArtifact?: ResolverFn;
+  updateArtifactDisposition?: ResolverFn;
+  recheckArtifactReadability?: ResolverFn;
+  getCoverageSummary?: ResolverFn;
+  calculateCoverage?: ResolverFn;
+  resolveCoverageGap?: ResolverFn;
+}
+
+let activeResolvers: RegisteredResolvers = {};
+
+export function registerResolvers(resolvers: RegisteredResolvers): void {
+  activeResolvers = { ...activeResolvers, ...resolvers };
+}
+
+export function clearRegisteredResolvers(): void {
+  activeResolvers = {};
+}
+
+function dispatch(name: keyof RegisteredResolvers): ResolverFn {
+  return async (req: ResolverRequest) => {
+    const fn = activeResolvers[name];
+    if (!fn) {
+      throw new AppError(
+        ERROR_CODES.INTERNAL_ERROR,
+        `Resolver '${name}' is not configured in this environment.`,
+      );
+    }
+    return await fn(req);
+  };
+}
+
 const resolver = new Resolver();
 
 resolver.define('health', withErrorBoundary('health', healthResolver));
 resolver.define('context', withErrorBoundary('context', contextResolver));
+resolver.define('getSettings', withErrorBoundary('getSettings', dispatch('getSettings')));
+resolver.define('saveSettings', withErrorBoundary('saveSettings', dispatch('saveSettings')));
+resolver.define('exportSettings', withErrorBoundary('exportSettings', dispatch('exportSettings')));
+resolver.define('listChanges', withErrorBoundary('listChanges', dispatch('listChanges')));
+resolver.define('createChange', withErrorBoundary('createChange', dispatch('createChange')));
+resolver.define('getChange', withErrorBoundary('getChange', dispatch('getChange')));
+resolver.define('startScan', withErrorBoundary('startScan', dispatch('startScan')));
+resolver.define('getScanStatus', withErrorBoundary('getScanStatus', dispatch('getScanStatus')));
+resolver.define(
+  'listImpactArtifacts',
+  withErrorBoundary('listImpactArtifacts', dispatch('listImpactArtifacts')),
+);
+resolver.define(
+  'addManualArtifact',
+  withErrorBoundary('addManualArtifact', dispatch('addManualArtifact')),
+);
+resolver.define(
+  'updateArtifactDisposition',
+  withErrorBoundary('updateArtifactDisposition', dispatch('updateArtifactDisposition')),
+);
+resolver.define(
+  'recheckArtifactReadability',
+  withErrorBoundary('recheckArtifactReadability', dispatch('recheckArtifactReadability')),
+);
+resolver.define(
+  'getCoverageSummary',
+  withErrorBoundary('getCoverageSummary', dispatch('getCoverageSummary')),
+);
+resolver.define(
+  'calculateCoverage',
+  withErrorBoundary('calculateCoverage', dispatch('calculateCoverage')),
+);
+resolver.define(
+  'resolveCoverageGap',
+  withErrorBoundary('resolveCoverageGap', dispatch('resolveCoverageGap')),
+);
 
 export const handler = resolver.getDefinitions();

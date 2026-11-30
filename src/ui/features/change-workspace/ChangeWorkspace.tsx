@@ -1,11 +1,4 @@
-import {
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type FormEvent,
-  type KeyboardEvent,
-} from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
@@ -88,7 +81,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   } | null>(null);
 
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
-  const [manualDraft, setManualDraft] = useState<ManualArtifactDraft>(DEFAULT_MANUAL_ARTIFACT_DRAFT);
+  const [manualDraft, setManualDraft] = useState<ManualArtifactDraft>(
+    DEFAULT_MANUAL_ARTIFACT_DRAFT,
+  );
   const [manualErrors, setManualErrors] = useState<Record<string, string>>({});
 
   const [resolvingGap, setResolvingGap] = useState<CoverageGap | null>(null);
@@ -277,8 +272,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     return allArtifacts.filter((artifact) => {
       const refMatch = artifact.artifactRef.toLowerCase().includes(query);
       const titleMatch =
-        artifact.accessStatus === 'available' &&
-        artifact.title?.toLowerCase().includes(query);
+        artifact.accessStatus === 'available' && artifact.title?.toLowerCase().includes(query);
       return refMatch || Boolean(titleMatch);
     });
   }, [allArtifacts, searchTerm]);
@@ -521,7 +515,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     type="button"
                     className="cp-btn cp-btn-primary"
                     onClick={handlePrimaryAction}
-                    disabled={isScanRunning || isOffline || isOrphaned || startScanMutation.isPending}
+                    disabled={
+                      isScanRunning || isOffline || isOrphaned || startScanMutation.isPending
+                    }
                   >
                     {primaryActionLabel}
                   </button>
@@ -531,7 +527,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       type="button"
                       className="cp-btn cp-btn-secondary"
                       onClick={() => startScanMutation.mutate()}
-                      disabled={isScanRunning || isOffline || isOrphaned || startScanMutation.isPending}
+                      disabled={
+                        isScanRunning || isOffline || isOrphaned || startScanMutation.isPending
+                      }
                     >
                       Re-run scan
                     </button>
@@ -661,7 +659,11 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 ) : null}
 
                 {artifactsQuery.isPending ? (
-                  <div className="cp-change-skeleton" aria-label="Loading register" aria-busy="true">
+                  <div
+                    className="cp-change-skeleton"
+                    aria-label="Loading register"
+                    aria-busy="true"
+                  >
                     <div className="cp-change-skeleton-block" />
                     <div className="cp-change-skeleton-block" />
                   </div>
@@ -738,24 +740,23 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                 <td>{formatLabel(artifact.artifactType)}</td>
                                 <td>
                                   {isAvailable ? (
-                                    artifact.title ?? 'Untitled'
+                                    (artifact.title ?? 'Untitled')
                                   ) : (
                                     <span className="cp-change-banner-text">Redacted</span>
                                   )}
                                 </td>
                                 <td>{artifact.relationships.map(formatLabel).join(', ')}</td>
                                 <td>
-                                  <StatusBadge status={mapAccessStatusToBadge(artifact.accessStatus)} />
+                                  <StatusBadge
+                                    status={mapAccessStatusToBadge(artifact.accessStatus)}
+                                  />
                                 </td>
                                 <td>
                                   <div className="cp-change-actions">
                                     <StatusBadge
                                       status={mapDispositionToBadge(artifact.disposition)}
                                     />
-                                    <label
-                                      htmlFor={`disp-${artifact.id}`}
-                                      className="cp-sr-only"
-                                    >
+                                    <label htmlFor={`disp-${artifact.id}`} className="cp-sr-only">
                                       Disposition for {artifact.artifactRef}
                                     </label>
                                     <select
@@ -853,7 +854,11 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 className="cp-change-panel"
               >
                 {coverageQuery.isPending ? (
-                  <div className="cp-change-skeleton" aria-label="Loading coverage" aria-busy="true">
+                  <div
+                    className="cp-change-skeleton"
+                    aria-label="Loading coverage"
+                    aria-busy="true"
+                  >
                     <div className="cp-change-skeleton-block" />
                   </div>
                 ) : coverageQuery.isError ? (
@@ -919,7 +924,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       {coverageSummary.allNotAffectedWarning ? (
                         <div className="cp-change-banner cp-change-banner--warning" role="status">
                           <div className="cp-change-banner-body">
-                            <p className="cp-change-banner-title">All artifacts marked Not affected</p>
+                            <p className="cp-change-banner-title">
+                              All artifacts marked Not affected
+                            </p>
                             <p className="cp-change-banner-text">
                               Confirm that no linked artifact is impacted before generating the
                               board packet.

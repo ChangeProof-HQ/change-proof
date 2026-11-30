@@ -1,7 +1,4 @@
-import {
-  redactNonAvailableArtifact,
-  type IntegrationAdapter,
-} from '../../integrations';
+import { redactNonAvailableArtifact, type IntegrationAdapter } from '../../integrations';
 import type {
   ArtifactRelationship,
   ArtifactType,
@@ -39,7 +36,11 @@ function mapRelationLabel(label: string): ArtifactRelationship {
   if (normalized.includes('certif')) {
     return 'certifies';
   }
-  if (normalized.includes('relat') || normalized.includes('refer') || normalized.includes('mention')) {
+  if (
+    normalized.includes('relat') ||
+    normalized.includes('refer') ||
+    normalized.includes('mention')
+  ) {
     return 'references';
   }
   return 'unknown';
