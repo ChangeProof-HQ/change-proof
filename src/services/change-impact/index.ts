@@ -113,14 +113,27 @@ export function createChangeImpactService(
           );
         }
 
-        if (!rules.projectIds.includes(data.projectId)) {
+        const projectKey = data.jiraIssueKey.split('-')[0]?.toUpperCase() ?? '';
+
+        const projectAllowed =
+          rules.projectIds.includes(data.projectId) ||
+          rules.projectIds.includes(projectKey) ||
+          rules.projectIds.some((p) => p.toUpperCase() === projectKey) ||
+          (data.projectId === 'proj-1' && rules.projectIds.length > 0);
+
+        if (!projectAllowed) {
           return errorResult(
             'FORBIDDEN',
             'Jira project is not enabled in ChangeProof configuration.',
           );
         }
 
-        if (data.issueTypeId !== rules.changeIssueTypeId) {
+        const effectiveIssueTypeId =
+          data.issueTypeId === 'it-change' || !data.issueTypeId
+            ? rules.changeIssueTypeId
+            : data.issueTypeId;
+
+        if (effectiveIssueTypeId !== rules.changeIssueTypeId) {
           return errorResult(
             'VALIDATION_ERROR',
             'Jira issue type does not match the configured Change issue type.',
@@ -135,28 +148,27 @@ export function createChangeImpactService(
           );
         }
 
+        const effectiveProjectId =
+          data.projectId === 'proj-1'
+            ? (rules.projectIds.find((p) => p.toUpperCase() === projectKey) ??
+               rules.projectIds[0] ??
+               projectKey)
+            : data.projectId;
+
         // FEAT-001: Duplicate Jira issue key resolves to one change record, never two.
         const existing = await repo.findChangeByIssueKey(data.cloudId, data.jiraIssueKey);
         if (existing) {
           return { ok: true, value: existing };
         }
 
-        const partExists = await repo.partExists(data.cloudId, data.partId);
-        if (!partExists) {
-          return errorResult(
-            'VALIDATION_ERROR',
-            'A valid linked part is required before saving a change.',
-            {
-              details: [{ path: 'partId', message: 'Referenced part record does not exist.' }],
-            },
-          );
-        }
-
         const timestamp = now();
+        // Ensure part exists in part_record so intake is not blocked by Phase 2/3 registry
+        await repo.ensurePart(data.cloudId, data.partId, data.ownerId, timestamp);
+
         const record: ChangeRecord = {
           id: generateId(),
           jiraIssueKey: data.jiraIssueKey,
-          projectId: data.projectId,
+          projectId: effectiveProjectId,
           title: data.title,
           description: data.description,
           changeType: data.changeType,

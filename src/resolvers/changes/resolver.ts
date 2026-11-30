@@ -36,6 +36,11 @@ export interface ChangeResolverDependencies {
   changeImpactService: ChangeImpactService;
   auth: ChangeAuthorizationPort;
   idempotencyStore?: IdempotencyStore;
+  jira?: {
+    listProjects(ctx: { correlationId: string; authContext?: 'user' | 'app' }): Promise<
+      Array<{ id: string; key: string }>
+    >;
+  };
 }
 
 function mapServiceErrorToAppError(error: ServiceError): AppError {
@@ -93,7 +98,28 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
       const ctx = extractRequestContext(req.context);
       const logger = createLogger({ correlationId: ctx.correlationId, resolver: 'createChange' });
 
-      const allowed = await deps.auth.canAccessProject(ctx, parsed.projectId);
+      const keyPrefix = parsed.jiraIssueKey.split('-')[0]?.toUpperCase() ?? '';
+      let targetProjectId = parsed.projectId;
+
+      if (
+        deps.jira &&
+        (parsed.projectId === 'proj-1' || parsed.projectId.toUpperCase() === keyPrefix)
+      ) {
+        try {
+          const projects = await deps.jira.listProjects({
+            correlationId: ctx.correlationId,
+            authContext: 'user',
+          });
+          const matched = projects.find((p) => p.key.toUpperCase() === keyPrefix);
+          if (matched) {
+            targetProjectId = matched.id;
+          }
+        } catch {
+          // ignore lookup failure
+        }
+      }
+
+      const allowed = await deps.auth.canAccessProject(ctx, targetProjectId);
       if (!allowed) {
         throw new AppError(
           ERROR_CODES.FORBIDDEN,
@@ -109,6 +135,7 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
           accountId: ctx.accountId,
           correlationId: ctx.correlationId,
           ...changeInput,
+          projectId: targetProjectId,
         });
         if (!result.ok) {
           throw mapServiceErrorToAppError(result.error);

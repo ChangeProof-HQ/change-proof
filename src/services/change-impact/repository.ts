@@ -345,6 +345,35 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       return res.rows.length > 0;
     },
 
+    async ensurePart(
+      cloudId: string,
+      partId: string,
+      ownerId: string,
+      now: string,
+      executor: SqlExecutor = db,
+    ): Promise<void> {
+      const exists = await this.partExists(cloudId, partId, executor);
+      if (!exists) {
+        await executor.execute(
+          `INSERT INTO part_record (
+            cloud_id, id, part_number, name, description, lifecycle_status,
+            owner_id, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            cloudId,
+            partId,
+            partId,
+            `Part ${partId}`,
+            'Created during change intake',
+            'active',
+            ownerId,
+            now,
+            now,
+          ],
+        );
+      }
+    },
+
     async findChangeById(
       cloudId: string,
       changeId: string,
