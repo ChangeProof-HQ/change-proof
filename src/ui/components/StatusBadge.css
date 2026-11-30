@@ -1,0 +1,72 @@
+.cp-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  font-family: var(--font-body);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  line-height: var(--text-caption-line-height);
+  white-space: nowrap;
+}
+
+.cp-status-badge--affected {
+  background-color: var(--badge-affected-bg);
+  color: var(--badge-affected-text);
+}
+
+.cp-status-badge--not-affected {
+  background-color: var(--badge-not-affected-bg);
+  color: var(--badge-not-affected-text);
+}
+
+.cp-status-badge--unknown {
+  background-color: var(--badge-unknown-bg);
+  color: var(--badge-unknown-text);
+}
+
+.cp-status-badge--deferred {
+  background-color: var(--badge-deferred-bg);
+  color: var(--badge-deferred-text);
+}
+
+.cp-status-badge--complete {
+  background-color: var(--badge-complete-bg);
+  color: var(--badge-complete-text);
+}
+
+.cp-status-badge--incomplete {
+  background-color: var(--badge-incomplete-bg);
+  color: var(--badge-incomplete-text);
+}
+
+.cp-status-badge--stale {
+  background-color: var(--badge-stale-bg);
+  color: var(--badge-stale-text);
+}
+
+.cp-status-badge--restricted {
+  background-color: var(--badge-restricted-bg);
+  color: var(--badge-restricted-text);
+}
+
+.cp-status-badge--missing {
+  background-color: var(--badge-missing-bg);
+  color: var(--badge-missing-text);
+}
+
+.cp-status-badge--unavailable {
+  background-color: var(--badge-unavailable-bg);
+  color: var(--badge-unavailable-text);
+}
+
+.cp-status-badge--unverified {
+  background-color: var(--badge-unverified-bg);
+  color: var(--badge-unverified-text);
+}
+
+.cp-status-badge--access-unknown {
+  background-color: var(--badge-access-unknown-bg);
+  color: var(--badge-access-unknown-text);
+}
