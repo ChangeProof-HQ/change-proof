@@ -79,6 +79,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     message: string;
     input: UpdateArtifactDispositionInput;
   } | null>(null);
+  const [scanError, setScanError] = useState<string | null>(null);
 
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [manualDraft, setManualDraft] = useState<ManualArtifactDraft>(
@@ -182,12 +183,16 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const startScanMutation = useMutation({
     mutationFn: () => client.startScan(changeId),
     onSuccess: (result) => {
+      setScanError(null);
       setActiveRunId(result.run.id);
       setAnnouncement('Impact scan started.');
       queryClient.invalidateQueries({ queryKey: ['scanStatus', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
     },
-    onError: () => {
-      setAnnouncement('Failed to start impact scan.');
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Failed to start impact scan.';
+      setScanError(msg);
+      setAnnouncement(`Failed to start impact scan: ${msg}`);
     },
   });
 
@@ -361,7 +366,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const isPacketDisabled =
     isOffline || isOrphaned || missingImplDate || Boolean(coverageSummary?.packetBlocked);
 
-  const primaryActionLabel = isScanRunning
+  const primaryActionLabel = isScanRunning || startScanMutation.isPending
     ? 'Scan running…'
     : !change?.lastScanAt
       ? 'Run impact scan'
@@ -477,6 +482,25 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     review for any missing indirect links.
                   </p>
                 </div>
+              </div>
+            ) : null}
+
+            {scanError ? (
+              <div className="cp-change-banner cp-change-banner--error" role="alert">
+                <div className="cp-change-banner-body">
+                  <p className="cp-change-banner-title">Scan failed</p>
+                  <p className="cp-change-banner-text">{scanError}</p>
+                </div>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => {
+                    setScanError(null);
+                    startScanMutation.mutate();
+                  }}
+                >
+                  Retry scan
+                </button>
               </div>
             ) : null}
 
