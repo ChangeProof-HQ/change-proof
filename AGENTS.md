@@ -7,12 +7,10 @@ work in that folder.
 ## Source of truth
 
 The specification lives at `docs/ChangeProof/` and is owned by the ChangeProof-HQ team. `docs/` is a
-git submodule pointing at the private repository `ChangeProof-HQ/change-proof-docs`. A code task never
-edits it: `docs/` is read-only, and specification changes commit in the docs repository. The submodule
-pointer bump is a separate pull request in this repository.
-
-A build task never edits the specification. A gap in it becomes a `doc-gap` issue, not an assumption
-and not a silent change.
+git submodule pointing at the private repository `ChangeProof-HQ/change-proof-docs`; a code task never
+edits it. Specification changes commit in the docs repository, and this repository bumps the submodule
+pointer in a separate pull request. A gap in the specification becomes a `doc-gap` issue, not an
+assumption and not a silent change.
 
 ### Specification modifications & subagent isolation
 
@@ -22,7 +20,7 @@ The specification is modified only in these situations:
    the `doc-gap` issue, and halts implementation on that path.
 2. **User-directed change:** The user requests a scope adjustment, new feature addition, or requirement revision.
 3. **Architectural or platform shift:** Structural, scaling, or environmental changes require updating
-   `architecture.md`, `schema.md`, or `nfr.md`.
+   the documents the specification map names.
 
 **Mandatory subagent isolation:** Spec modifications must **never** run inside an active coding or
 debugging session. Mixing compiler logs, code diffs, and stack traces into specification writing
@@ -32,11 +30,35 @@ user, updates the specification under `docs/ChangeProof/`, and commits in the do
 implementation session resumes only after the specification is committed, reading the updated
 documents as its single source of truth.
 
+## Specification Map
+
+**Specification:** `docs/ChangeProof/`
+**Docs root:** `docs`
+**Product:** ChangeProof
+**Authoring:** `authoring-bprd`
+**Validation:** `authoring-bprd/scripts/validate_bprd.py docs/ChangeProof`
+**Anchors:** `FEAT-###, NFR-###`
+
+| Purpose | Document | Read it for |
+|---|---|---|
+| scope | `docs/ChangeProof/overview.md` | Product definition, market validation, scope, and success metrics |
+| users | `docs/ChangeProof/user-personas.md` | The four user personas and two stakeholder roles |
+| design | `docs/ChangeProof/branding.md` | Brand identity, design character, colour, type, spacing, component tokens, and the asset style guide |
+| behavior | `docs/ChangeProof/features.md` | Feature inventory, priorities, and dependency order |
+| behavior | `docs/ChangeProof/features/` | One file per feature with its acceptance criteria |
+| flow | `docs/ChangeProof/user-flow.md` | Assessment, approval, registry, audit, and configuration flows |
+| screens | `docs/ChangeProof/screens.md` | Screen inventory, navigation map, shared assets, component library, and the assets each screen declares |
+| screens | `docs/ChangeProof/screens/` | One file per screen with its Visual Focus, components, and states |
+| roadmap | `docs/ChangeProof/roadmap.md` | Phase order and each phase's feature set |
+| architecture | `docs/ChangeProof/architecture.md` | System components, data flow, integrations, deployment topology, and the Rovo and MCP boundary specified by `C-001` |
+| data | `docs/ChangeProof/schema.md` | Entities, properties, relationships, and retention |
+| quality | `docs/ChangeProof/nfr.md` | Performance, availability, security, model quality, and privacy targets |
+
 ## Where truth lives
 
 | Question | Source | How to read it |
 |---|---|---|
-| What to build | `docs/ChangeProof/` | read the named document |
+| What to build | the `## Specification Map` | the document its purpose row names |
 | Current phase | Lowest open `phase` issue | `gh issue list --label phase --state open` |
 | Task scope | Issue body | `gh issue view <n>` |
 | Ready work | Blocked-by links | `gh issue list --state open`, then `gh issue view <n> --json blockedBy` |
@@ -76,17 +98,21 @@ Changing a stack choice is a decision: record it in `.decisions/` and update thi
 ```text
 AGENTS.md                  # this coordinator manual
 README.md                  # human entry point
-manifest.yml               # Forge app manifest (Phase 0)
-package.json               # single-package root manifest (Phase 0)
+manifest.yml               # Forge app manifest
+package.json               # single-package root manifest
 src/
   ui/                      # Custom UI client: screens, components, theme, bridge client
   resolvers/               # Forge function layer: auth, validation, routing, async dispatch
   services/                # domain services: change-impact, coverage-packet, approval-audit,
-                           # config, notification, analytics
+                           # config, notification, analytics, scan
   integrations/            # Jira, Confluence, Teamwork Graph, readability probes
   agent/                   # Rovo agent, skill, MCP tool implementations
-migrations/                # Forge SQL migrations, forward-only
+  test/                    # shared Vitest setup and bridge mock
+migrations/                # forward-only Forge SQL migrations and their invariant suites
 evals/                     # golden-set model quality harness
+tests/                     # phase gate suites (phase-0, phase-1, ...)
+e2e/                       # Playwright end-to-end specs
+scripts/                   # token generation and repository tooling
 .contracts/                # frozen interface contracts (MCP tools)
 .assets/                   # visual asset ledger and generated source assets
 .decisions/                # architecture decision records
@@ -111,40 +137,47 @@ Every task is exactly one class:
 
 ## Build workflow
 
-1. **Read the specification.** Resolve `docs/ChangeProof/` and read every document at plan level:
-   scope, users, features, NFRs, roadmap, architecture, data, screens, monetization, risks. The docs
-   are the authority; recall is not.
-2. **Adopt the roadmap.** Take its phases and their order as the build order. Do not re-sequence or
-   re-group them. If the roadmap is missing or silent on order, raise a doc gap.
+1. **Read the specification.** Resolve the `## Specification Map` and read the documents it names at
+   plan level: scope, users, design, behavior, flow, screens, roadmap, architecture, data, and quality.
+   The docs are the authority; recall is not.
+2. **Adopt the roadmap.** Take the phases in `roadmap.md`, in their order, as the build order. Do not
+   re-sequence or re-group them. If the roadmap is silent on order, raise a doc gap.
 3. **Phase 0: Foundation.** Before any roadmap feature phase is implemented, Phase 0 (Foundation) must
    be drafted, executed, and verified. Foundation sets up:
-   - `package.json` and `package-lock.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`,
-     `playwright.config.ts`, `eslint.config.js`, `.prettierrc`, `.env.example`, and `manifest.yml`;
+   - `package.json` and `package-lock.json`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`,
+     `vitest.config.ts`, `playwright.config.ts`, `eslint.config.js`, `.prettierrc`, `.env.example`, and
+     `manifest.yml`;
    - Verified Git and GitHub infrastructure (remote repository configured, `phase` label created, `gh` CLI operational with sub-issues and blocked-by dependencies, and default branch protection enabled);
    - Verified commands (build, test, boot, lint in scripts);
    - CI/CD workflow (`.github/workflows/ci.yml`) ensuring clean build and test runs;
    - Base test harness and verification boot check;
-   - Design tokens and theme provider generated from `docs/ChangeProof/branding.md`;
-   - Base telemetry client and event dispatcher when analytics are declared;
-   - Operational and data baseline: structured logging, base Forge SQL migration harness, and the
-     Forge manifest scopes and modules the specification declares;
+   - The theme and design tokens generated from `branding.md`: every colour family and shade in both
+     modes, the desktop type scale, spacing and sizing, radii, shadows, and component tokens; a token
+     audit proves no screen inlines a value;
+   - Base telemetry client and event dispatcher for the product events `architecture.md` declares;
+   - Operational and data baseline: structured logging, the Forge SQL migration harness, and the
+     manifest scopes and modules the specification declares;
    - Foundational assets: generate on disk any pending core brand assets (mark, app icon, favicon,
      lockup) defined in `.assets/ASSETS.md`;
    Roadmap feature phases (Phase 1..N) are strictly blocked by Phase 0.
-4. **Confirm frozen contracts.** When interfaces exist, verify that every `.contracts/` file a task cites
-   is `frozen` before feature tasks dispatch. Any interface modification requires an approved
-   `change-request` issue.
+4. **Confirm frozen contracts.** Verify that every `.contracts/` file a task cites is `frozen` before
+   feature tasks dispatch. Any interface modification requires an approved `change-request` issue.
 5. **Draft the dispatch plan.** One phase issue for Phase 0 (Foundation) and one phase issue per roadmap
    phase from the phase template, each parented with child task issues from the task template.
-   - **Declare the Phase Specification Slice:** In each phase issue, record the complete specification slice
-     the phase delivers: roadmap features (`FEAT-###`), screens (`screens/*.md`), data entities (`schema.md`),
-     contracts (`.contracts/` `C-###`), quantitative NFRs (`nfr.md`), and any monetization gate the docs declare.
-   - **Decompose features across declared areas for parallel dispatch:** Slice features by area and frozen contract (`C-###`) so workers execute concurrently:
-     - *Client & Presentation:* Tasks in `src/ui` map to screen specifications (`screens.md`) and theme tokens, wired to frozen contracts. Navigation, states, and keyboard behavior come from the screen docs.
-     - *Services & Data:* Tasks in `src/resolvers`, `src/services`, and `migrations` map to contract files, schema migrations (`schema.md`), and service NFRs.
-     - *Model & Intelligence:* Tasks in `src/agent` map to model behaviors, prompt definitions, and the golden-set bars evaluated in `evals/`.
-     - *Platform & Integration:* Tasks in `src/integrations` map to the external integration and permission NFRs.
-     - *Unused surfaces:* Decompose only across surfaces the specification explicitly defines.
+   - **Declare the Phase Specification Slice:** In each phase issue, record the complete slice the
+     phase delivers: the feature files (`FEAT-###`), the screen files, the `schema.md` entities, the
+     `C-###` contracts, the quantitative `nfr.md` targets, and the product events `architecture.md`
+     declares.
+   - **Decompose features across areas for parallel dispatch:** Slice features by area and frozen
+     contract (`C-###`) so workers execute concurrently:
+     - *Client & Presentation:* Tasks in `src/ui` map to the screen files (Visual Focus, components,
+       states) and the tokens generated from `branding.md`, wired to `C-001`.
+     - *Services & Data:* Tasks in `src/resolvers`, `src/services`, and `migrations` map to
+       `schema.md`, the feature files, and the `nfr.md` targets.
+     - *Model & Intelligence:* Tasks in `src/agent` and `evals` map to the feature files that declare
+       model behavior and the `nfr.md` Model Quality bars.
+     - *Platform & Integration:* Tasks in `src/integrations` map to `architecture.md` and the
+       permission and privacy NFRs.
    Every task carries `Depends on` — the issue numbers that must close first, or `none`. Tasks in different areas
    bound to a frozen contract run concurrently. Present the tree — phases, tasks, edges — and create nothing yet.
 6. **Create the plan on agreement.** After the user agrees, create the `phase` label if it is missing
@@ -155,8 +188,8 @@ Every task is exactly one class:
    them in this session. Follow Dispatch below.
 8. **Gate each phase.** The gate is a `verify` task, parented to the phase and blocked by every other
    task in it. When those tasks are closed, verify the deliverable against the phase's full Specification
-   Slice (contracts, acceptance criteria, screen completeness, schema migrations, telemetry events, and
-   NFR budgets) and full regression suite. Close the phase issue only when the gate passes.
+   Slice (contracts, acceptance criteria, screen states, rendered screens, schema migrations, product
+   events, and NFR budgets) and the full regression suite. Close the phase issue only when the gate passes.
 
 ## Dispatch
 
@@ -213,9 +246,9 @@ Follow this triage protocol:
    - For defects or implementation gaps against existing requirements: draft a `Class: fix` task parented
      to the active phase issue, establish exact `Own` boundaries, confirm with the user, create the issue,
      and dispatch.
-   - For requirement shifts or new features: dispatch an isolated subagent in the docs repository under
-     `docs/AGENTS.md` to update the specification under `docs/ChangeProof/` first, commit it separately,
-     and then draft the implementation task(s).
+   - For requirement shifts or new features: dispatch an isolated subagent under `docs/AGENTS.md` to update
+     the specification under `docs/ChangeProof/` first, commit it separately, and then draft the
+     implementation task(s).
    - For a boundary change: file a `change-request` issue for the `C-###` and update its contract file
      before the application code.
    - For a data model change: update `schema.md` through a `spec` task under `docs/AGENTS.md` first,
@@ -231,8 +264,9 @@ Every task is an issue from `.github/ISSUE_TEMPLATE/task.md`, parented to its ph
   mirror this line; when they disagree, the issue body is the record and the coordinator fixes the
   links.
 - `Contract` — the `C-###` it implements, or `none`.
-- `Specification` — the specific feature (`FEAT-###`), screens, schema entities, telemetry events (`EVT-###`), or NFRs assigned to this task.
-- `Criteria` — where the acceptance criteria live (e.g. from `features/FEAT-###.md`, screens, or contracts).
+- `Specification` — the purposes and anchors the specification map declares for this task.
+- `Criteria` — where the acceptance criteria live. A screen task's `Criteria` names the screen's
+  declared Visual Focus, its declared states, and the design direction `branding.md` states.
 
 A task closes when its PR merges and the issue closes. There is no route file and no separate
 delivery board.
@@ -268,6 +302,8 @@ A task is done when:
 - it conforms to the frozen contract;
 - only its owned paths changed;
 - all states and specifications assigned to the task are fully implemented;
+- when the task renders a visual interface, every declared screen and state was rendered and viewed at
+  each declared device class, and the screen's declared Visual Focus owns the first view;
 - no placeholder, stub, or `TODO` remains;
 - the build and boot still work;
 - user-facing copy reads as human-written.
@@ -278,41 +314,48 @@ A phase is done when its gate task passes and the phase issue closes.
 
 A phase is verified after all its tasks are done.
 
-Inputs: the phase's tasks, `.contracts/`, the acceptance criteria
-those issues name, the parent phase's Specification Slice, the quality bar in `nfr.md`, and the commands in this file.
+Inputs: the phase's tasks, `.contracts/`, the acceptance criteria those issues name, the parent phase's
+Specification Slice, the quality bar in `nfr.md`, the nearest `AGENTS.md` for each area the phase
+touched, and the commands in this file.
 
 1. Build the deliverable the way it ships and boot it. A green suite is not proof it runs; the build
    and the boot are. On failure, report the log.
 2. Run the full suite, not the slice.
 3. Write the integration, end-to-end, and acceptance tests the criteria require. Unit tests belong to
    the implementers; do not duplicate them.
-4. Verify behavior against the criteria and contracts (not pixels).
-5. Verify screen completeness: confirm that all declared screen states (empty, loading, error, submitting,
-   success) are implemented and functional rather than stubbed.
-6. Verify telemetry: confirm that declared events fire with schema-valid payloads during user flows.
-7. Verify quantitative NFRs: test permission enforcement, rate limits, redaction, and latency budgets from `nfr.md`.
-8. Run the golden set against the pinned model, compute each metric, and compare it to its `NFR-###`.
+4. Verify behavior against the criteria and contracts.
+5. Verify screen completeness: confirm that all declared screen states (empty, loading, filtered,
+   error, submitting, success) are implemented and functional rather than stubbed.
+6. Verify appearance: render every declared screen and state at every declared device class. Judge
+   each against the screen's declared Visual Focus, the `src/ui` composition and craft rules, and the
+   design character in `branding.md`. Report what reads wrong — hierarchy, spacing, type, colour,
+   depth, overflow, or a missing state treatment — with the screen and state.
+7. Verify telemetry: confirm that the product events `architecture.md` declares fire with schema-valid
+   payloads during user flows.
+8. Verify quantitative NFRs: test permission enforcement, rate limits, redaction, and latency budgets
+   from `nfr.md`.
+9. Run the golden set against the pinned model, compute each metric, and compare it to its `NFR-###`.
    Report the metric, sample size, pass rate, and failing cases.
-9. Treat placeholders, stubs, `TODO`s, and "just for now" shortcuts as Definition-of-Done failures.
-10. Report each failure with file/line and expected vs actual. Never fix it.
+10. Treat placeholders, stubs, `TODO`s, and "just for now" shortcuts as Definition-of-Done failures.
+11. Report each failure with file/line and expected vs actual. Never fix it.
 
 Write only test files and test configuration; feature code is read-only. Never tune a threshold or
 the evaluation set to make a run pass. Never disable the build check to reach a green gate. If a
-requirement has no acceptance criterion, report a doc gap; do not invent the test. Do not judge
-appearance; that belongs to the frontend.
+requirement has no acceptance criterion, report a doc gap; do not invent the test. Behaviour is
+verified by tests; appearance is verified by the rendered screen. Judge appearance against the stated
+criteria, not taste.
 
 ## Git and GitHub
 
 - `main` is protected. Work on a short-lived branch and open a PR.
 - Branch naming: `<class>/<issue-number>-<slug>` where `<class>` matches the task class (`implement`, `fix`, `refactor`, `verify`, `spec`, `asset`, `chore`), `<issue-number>` is the GitHub issue number without `#`, and `<slug>` is a short kebab-case description or spec anchor (e.g. `implement/12-feat-001-auth`, `fix/45-session-ttl`, `verify/60-phase-0-gate`).
-- Conventional Commits. Commits link the spec and the issue: e.g. `Implements: FEAT-###` and `Fixes #<n>`.
+- Conventional Commits. Commits link the spec and the issue: cite the anchor the map defines (e.g.
+  `Implements: FEAT-###`) and `Fixes #<n>`.
 - Commit only the paths the issue owns. Never `git add -A`.
 - A PR carries the issue number, the `C-###` it conforms to, and the checks run.
 - A phase issue closes only after its gate task passes.
 - Sub-issues and dependencies need GitHub CLI 2.94.0 or newer: `--parent`, `--add-sub-issue`, and
   `--blocked-by`.
-- Specification commits happen in `ChangeProof-HQ/change-proof-docs`. The parent repository bumps the
-  `docs` submodule pointer in a separate PR.
 
 ## Decisions
 
@@ -347,4 +390,5 @@ one.
 - Never log or commit secrets, tokens, or unmasked identity.
 - Never tune a test, threshold, or evaluation set to make a run pass.
 - Never add a markdown document where inline documentation is enough.
-- In durable code comments and tests, cite permanent spec anchors (`FEAT-###`, `NFR-###`, `EVT-###`, or `C-###`). Commits and PRs link the spec and the GitHub issue.
+- In durable code comments and tests, cite the spec anchors (`FEAT-###`, `NFR-###`) or `C-###`.
+  Commits and PRs link the spec and the GitHub issue.

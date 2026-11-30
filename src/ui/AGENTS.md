@@ -96,9 +96,9 @@ server data into component state or a second store.
 
 - Work only inside the issue's `Own` paths; everything outside `Own` is read-only.
 - Code tasks never write under `docs/`. A doc gap becomes a `doc-gap` issue.
-- Commit only your owned paths. Conventional Commits linking spec and issue (e.g. `Implements: FEAT-###`, `Fixes #<n>`). Never `git add -A`.
+- Commit only your owned paths. Conventional Commits linking spec and issue: cite the anchor the specification map defines, and `Fixes #<n>`. Never `git add -A`.
 - Branch from `main` with `<class>/<issue-number>-<slug>` (e.g. `implement/12-feat-001-auth`), open a PR, never push to `main`.
-- In code and tests, cite permanent spec anchors (`FEAT-###`, `NFR-###`, `EVT-###`, or `C-###`). Commits and PRs link the spec and the GitHub issue.
+- In code and tests, cite the durable anchors the specification map defines (`FEAT-###, NFR-###`), or `C-###`. Commits and PRs link the spec and the GitHub issue.
 - Implement all states, schemas, and events assigned to your area; never leave stubbed states or skip declared non-happy paths.
 - Never log or commit secrets, tokens, or unmasked identity; credentials live in the secret store.
 - Document code inline with docstrings and comments on non-obvious logic; skip trivial comments. Never create ad-hoc markdown documentation files.
@@ -106,7 +106,8 @@ server data into component state or a second store.
 - If a contract is wrong or incomplete, report a change request; never deviate.
 - Execute strictly against the assigned issue contract. Never modify files outside your owned paths. If feedback or findings uncover defects outside your scope, report back to the coordinator for triage rather than performing out-of-scope edits.
 - Do not reinvent the wheel: prefer established, battle-tested ecosystem packages over bespoke implementations. Research standard libraries and agree with the user before adding or changing external dependencies.
-- Packages and dependencies belong strictly in this area's coordinating manifest, never in `AGENTS.md`.
+- Check the harness for capabilities that fit the task — installed skills, MCP servers, and tools — and use the ones that apply. They add capability and never replace these rules; when none applies, proceed from them.
+- Packages and dependencies belong strictly in this area's manifest (package.json), never in `AGENTS.md`.
 - If blocked, state the assumption or ask for clarification before proceeding.
 - When a fact resists you, verify it with evidence before falling back on recall.
 - User-facing copy reads as human-written.
@@ -156,6 +157,15 @@ server data into component state or a second store.
    value remains and the error renders inline with Retry. A packet or approval action that the screen
    doc marks blocking stays blocking until the platform confirms.
 
+7. **Composition follows the screen's declared focus; a green build is not the bar.** The screen file
+   states requirements, not a layout. Compose hierarchy, spacing, type, and colour so the screen's
+   `Visual Focus` owns the first view and every other component is quieter; a stack of the Components
+   table in order is not the screen. Apply the design character and device posture `branding.md`
+   states and refuse what it rules out: one dominant element, space and type from the generated
+   scales, elevation from the token shadows, fewer borders, and no element stretched to fill. Review
+   craft on the rendered screen at its declared device class, and fix what reads weak — hierarchy,
+   spacing, contrast, overflow, or a broken state treatment — before reporting complete.
+
 ## Checks
 
 - `npm run dev:ui` — boots the Vite dev server and renders the Custom UI against a tunneled resolver;
@@ -174,6 +184,8 @@ server data into component state or a second store.
 
 - All unit tests in this directory pass.
 - Checks run cleanly with no unresolved stubs or TODOs.
+- Every declared screen and state was rendered and viewed at its declared device class; the screen's
+  `Visual Focus` owns the first view.
 
 ## Report
 
