@@ -238,9 +238,12 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
       return;
     }
 
+    const key = draft.jiraIssueKey.trim().toUpperCase();
+    const projectKey = key.split('-')[0] ?? '';
+
     createMutation.mutate({
-      jiraIssueKey: draft.jiraIssueKey.trim().toUpperCase(),
-      projectId: draft.projectId.trim(),
+      jiraIssueKey: key,
+      projectId: projectKey || draft.projectId.trim(),
       issueTypeId: draft.issueTypeId.trim(),
       title: draft.title.trim(),
       description: draft.description,

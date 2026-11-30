@@ -676,6 +676,7 @@ export function initializeProductionResolvers(): void {
         return true;
       },
     },
+    jira: integration.jira,
     idempotencyStore: idempotency,
   });
 
