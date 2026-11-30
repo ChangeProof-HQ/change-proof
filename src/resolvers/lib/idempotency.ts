@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
-import { AppError, ERROR_CODES } from './errors.ts';
+import { AppError, ERROR_CODES } from './errors';
 
 export const IdempotencyKeySchema = z
   .string()

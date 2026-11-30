@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { AppError, ERROR_CODES } from './errors.ts';
+import { AppError, ERROR_CODES } from './errors';
 
 export type AtlassianProduct = 'jira' | 'confluence' | 'unknown';
 

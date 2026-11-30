@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { contextResolver } from './context/resolver.ts';
-import { healthResolver } from './health/resolver.ts';
-import { handler } from './index.ts';
-import { AppError, ERROR_CODES, toErrorEnvelope } from './lib/errors.ts';
+import { contextResolver } from './context/resolver';
+import { healthResolver } from './health/resolver';
+import { handler } from './index';
+import { AppError, ERROR_CODES, toErrorEnvelope } from './lib/errors';
 import {
   createInMemoryIdempotencyStore,
   executeIdempotent,
   normalizeIdempotencyKey,
-} from './lib/idempotency.ts';
-import { createLogger, redactLogValue } from './lib/logger.ts';
+} from './lib/idempotency';
+import { createLogger, redactLogValue } from './lib/logger';
 
 describe('healthResolver', () => {
   it('returns typed ok status, app version, and ISO timestamp', async () => {
