@@ -1,0 +1,105 @@
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line-height);
+  color: var(--text-primary);
+  background-color: var(--surface);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--primary-500);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+.cp-skip-link {
+  position: fixed;
+  left: var(--space-sm);
+  top: var(--space-sm);
+  transform: translateY(-200%);
+  z-index: 100;
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--primary-700);
+  color: var(--primary-100);
+  border-radius: var(--radius-md);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.cp-skip-link:focus {
+  transform: translateY(0);
+}
+
+.cp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: var(--btn-primary-height);
+  padding: var(--btn-primary-padding);
+  border-radius: var(--btn-primary-radius);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--text-body-line-height);
+  cursor: pointer;
+  transition: background-color var(--transition-fast);
+  border: none;
+}
+
+.cp-btn:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.cp-btn-primary {
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
+}
+
+.cp-btn-primary:hover:not(:disabled) {
+  background-color: var(--btn-primary-hover-bg);
+}
+
+.cp-btn-secondary {
+  background-color: var(--btn-secondary-bg);
+  color: var(--btn-secondary-text);
+}
+
+.cp-btn-secondary:hover:not(:disabled) {
+  background-color: var(--btn-secondary-hover-bg);
+}
+
+.cp-btn-ghost {
+  background-color: var(--btn-ghost-bg);
+  color: var(--btn-ghost-text);
+}
+
+.cp-btn-ghost:hover:not(:disabled) {
+  background-color: var(--btn-ghost-hover-bg);
+}
