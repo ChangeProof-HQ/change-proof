@@ -234,10 +234,13 @@ export interface ReadabilityProbePort {
   }): Promise<ReadabilityProbeOutput>;
 }
 
+export type ScanStage = 'discovering' | 'probing' | 'computing';
+
 export interface ScanProgressState {
   runId: string;
   changeId: string;
   scannerVersion: string;
+  stage?: ScanStage;
   cursor: number;
   totalCandidates: number;
   discoveredCount: number;
@@ -246,6 +249,8 @@ export interface ScanProgressState {
   leaseOwner: string;
   leaseExpiresAt: string;
   updatedAt: string;
+  startedAt?: string;
+  etaSeconds?: number | null;
 }
 
 export interface ScanProgressStorePort {

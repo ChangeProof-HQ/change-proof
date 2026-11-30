@@ -146,14 +146,17 @@ export async function executeScanBatch(
         runId: run.id,
         changeId: change.id,
         scannerVersion: payload.scannerVersion,
+        stage: merged.length === 0 ? 'computing' : 'probing',
         cursor: 0,
         totalCandidates: merged.length,
-        discoveredCount: 0,
+        discoveredCount: merged.length,
         partialReasons,
         candidates: merged,
         leaseOwner: payload.correlationId,
         leaseExpiresAt: new Date(Date.parse(nowIso) + DEFAULT_LEASE_MS).toISOString(),
         updatedAt: nowIso,
+        startedAt: nowIso,
+        etaSeconds: null,
       };
 
       await deps.scanProgress.set(progressKey, progress, PROGRESS_TTL_SECONDS);
@@ -171,6 +174,18 @@ export async function executeScanBatch(
     const effectiveCursor = Math.max(progress.cursor, payload.cursor);
     const slice = progress.candidates.slice(effectiveCursor, effectiveCursor + batchSize);
     const nextCursor = Math.min(effectiveCursor + slice.length, progress.totalCandidates);
+
+    // Calculate throughput-based ETA (FEAT-002, 02-change-workspace.md)
+    const elapsedMs = Math.max(1, Date.now() - Date.parse(progress.startedAt ?? nowIso));
+    const processedSoFar = nextCursor;
+    const remaining = progress.totalCandidates - nextCursor;
+    let etaSeconds: number | null = null;
+    if (processedSoFar >= 2 && elapsedMs > 500 && remaining > 0) {
+      const msPerCandidate = elapsedMs / processedSoFar;
+      etaSeconds = Math.max(1, Math.round((remaining * msPerCandidate) / 1000));
+    } else if (remaining === 0) {
+      etaSeconds = 0;
+    }
 
     // Run two-step readability probes for each candidate in the current batch.
     const probedBatch = await Promise.all(
@@ -270,8 +285,10 @@ export async function executeScanBatch(
         progressKey,
         {
           ...progress,
+          stage: 'probing',
           cursor: nextCursor,
-          discoveredCount: nextCursor,
+          discoveredCount: progress.totalCandidates,
+          etaSeconds,
           updatedAt: commitTime,
         },
         PROGRESS_TTL_SECONDS,

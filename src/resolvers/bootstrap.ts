@@ -1,6 +1,7 @@
 import { kvs } from '@forge/kvs';
 import { asApp, asUser, assumeTrustedRoute } from '@forge/api';
 import { sql } from '@forge/sql';
+import { Queue } from '@forge/events';
 import {
   createIntegrationAdapter,
   type ForgeApiProvider,
@@ -497,13 +498,28 @@ export function createProductionSettingsMetadata(jira: JiraClient): SettingsMeta
 }
 
 export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
+  let queue: Queue | null = null;
+  try {
+    queue = new Queue({ key: 'impact-scan-queue' });
+  } catch {
+    queue = null;
+  }
+
   return {
     async enqueueScanBatch(payload: ScanBatchEventPayload): Promise<void> {
-      Promise.resolve()
-        .then(() =>
-          processScanBatch({ body: payload, context: { correlationId: payload.correlationId } }),
-        )
-        .catch((err) => {
+      let dispatched = false;
+      if (queue) {
+        try {
+          await queue.push(payload);
+          dispatched = true;
+        } catch (err) {
+          console.warn('[AsyncScanDispatcher] Queue push notice (falling back to inline execution):', err);
+        }
+      }
+      if (!dispatched) {
+        try {
+          await processScanBatch({ body: payload, context: { correlationId: payload.correlationId } });
+        } catch (err) {
           const logger = createLogger({
             correlationId: payload.correlationId,
             resolver: 'AsyncScanDispatcher',
@@ -511,7 +527,8 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
           logger.warn('Scan batch async dispatch failed', {
             error: err instanceof Error ? err.message : String(err),
           });
-        });
+        }
+      }
     },
   };
 }

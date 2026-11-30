@@ -159,6 +159,8 @@ export const GetScanStatusResponseSchema = z.object({
       totalCandidates: z.number().int().min(0),
       discoveredCount: z.number().int().min(0),
       partialReasons: z.array(z.string()),
+      stage: z.enum(['discovering', 'probing', 'computing']).optional(),
+      etaSeconds: z.number().nonnegative().nullable().optional(),
     })
     .optional(),
 });
