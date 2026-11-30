@@ -48,13 +48,40 @@ const ForgeInvocationContextSchema = z.object({
     .optional(),
 });
 
+function normalizeRawContext(rawContext: unknown): unknown {
+  if (!rawContext || typeof rawContext !== 'object') {
+    return rawContext;
+  }
+  const raw = rawContext as Record<string, unknown>;
+  const principal = raw.principal as Record<string, unknown> | undefined;
+  const site = raw.site as Record<string, unknown> | undefined;
+
+  const accountId =
+    (typeof raw.accountId === 'string' && raw.accountId) ||
+    (typeof principal?.accountId === 'string' && principal.accountId) ||
+    undefined;
+
+  const cloudId =
+    (typeof raw.cloudId === 'string' && raw.cloudId) ||
+    (typeof site?.cloudId === 'string' && site.cloudId) ||
+    (typeof raw.installContext === 'string' && raw.installContext.split('/').pop()) ||
+    undefined;
+
+  return {
+    ...raw,
+    accountId: raw.accountId ?? accountId,
+    cloudId: raw.cloudId ?? cloudId,
+  };
+}
+
 /**
  * Derives authenticated user, installation, and product context strictly from the
  * Forge invocation context — never from client payload (NFR-016, NFR-017, NFR-024).
  * Fails closed with UNAUTHORIZED when principal or tenant identity is missing.
  */
 export function extractRequestContext(rawContext: unknown): RequestContext {
-  const parsed = ForgeInvocationContextSchema.safeParse(rawContext);
+  const normalized = normalizeRawContext(rawContext);
+  const parsed = ForgeInvocationContextSchema.safeParse(normalized);
   if (!parsed.success) {
     throw new AppError(
       ERROR_CODES.UNAUTHORIZED,

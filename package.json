@@ -22,8 +22,11 @@
     "tokens:generate": "node -e \"console.log('Token generator not yet configured')\""
   },
   "dependencies": {
+    "@forge/api": "^8.5.1",
     "@forge/bridge": "^7.4.0",
+    "@forge/kvs": "^2.1.3",
     "@forge/resolver": "^2.0.2",
+    "@forge/sql": "^4.0.11",
     "@tanstack/react-query": "^5.108.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",

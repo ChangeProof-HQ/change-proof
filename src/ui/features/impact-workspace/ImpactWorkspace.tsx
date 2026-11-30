@@ -61,6 +61,28 @@ function formatLabel(value: string): string {
     .join(' ');
 }
 
+function formatDisplayError(error: unknown, fallback: string): string {
+  if (error instanceof Error) {
+    if (error.message.startsWith('[') && error.message.includes('"message"')) {
+      try {
+        const parsed = JSON.parse(error.message);
+        if (Array.isArray(parsed)) {
+          return parsed
+            .map(
+              (p: { message?: string; path?: string[] }) =>
+                p.message || p.path?.join('.') || 'Validation error',
+            )
+            .join('; ');
+        }
+      } catch {
+        // use raw message
+      }
+    }
+    return error.message;
+  }
+  return fallback;
+}
+
 /**
  * Impact Workspace screen (/, FEAT-001, FEAT-003, 01-impact-workspace.md, NFR-001, NFR-031).
  */
@@ -563,9 +585,10 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
             <div className="cp-impact-banner-body">
               <p className="cp-impact-banner-title">Unable to load changes</p>
               <p className="cp-impact-banner-text">
-                {changesQuery.error instanceof Error
-                  ? changesQuery.error.message
-                  : 'An unexpected error occurred while loading the impact workspace.'}
+                {formatDisplayError(
+                  changesQuery.error,
+                  'An unexpected error occurred while loading the impact workspace.',
+                )}
               </p>
             </div>
             <button

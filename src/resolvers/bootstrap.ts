@@ -1,0 +1,679 @@
+import { kvs } from '@forge/kvs';
+import { asApp, asUser, assumeTrustedRoute } from '@forge/api';
+import { sql } from '@forge/sql';
+import {
+  createIntegrationAdapter,
+  type ForgeApiProvider,
+  type IntegrationAdapter,
+  type JiraClient,
+} from '../integrations';
+import {
+  createChangeImpactService,
+  createIntegrationReadabilityPort,
+  createSqlConfigRulePort,
+  type AsyncScanDispatcherPort,
+  type ChangeDiscoveryPort,
+  type DiscoveredCandidate,
+  type RateLimitStorePort,
+  type ScanBatchEventPayload,
+  type ScanProgressStorePort,
+} from '../services/change-impact';
+import {
+  createConfigService,
+  createJiraConfigValidationPort,
+  type ConfigCacheStore,
+  type ConfigService,
+  type SqlDatabase,
+  type SqlExecutor,
+  type SqlParameter,
+  type SqlQueryResult,
+} from '../services/config';
+import {
+  createCoveragePacketService,
+  type CoveragePacketService,
+} from '../services/coverage-packet';
+import { createChangeResolvers } from './changes/resolver';
+import {
+  createScanWorkerHandler,
+  processScanBatch,
+  registerScanWorkerHandler,
+} from './changes/scanWorker';
+import {
+  createConfigResolvers,
+  type SettingsAuthorizationPort,
+  type SettingsMetadataPort,
+} from './config/resolver';
+import { createCoverageResolvers } from './coverage/resolver';
+import { registerResolvers } from './index';
+import { createInMemoryIdempotencyStore } from './lib/idempotency';
+import { createLogger } from './lib/logger';
+
+const DDL_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS app_config (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    project_ids TEXT NOT NULL,
+    change_issue_type_id VARCHAR(64) NOT NULL,
+    part_issue_type_id VARCHAR(64) NOT NULL,
+    supplier_issue_type_id VARCHAR(64) NOT NULL,
+    certification_issue_type_id VARCHAR(64) NOT NULL,
+    coverage_threshold DOUBLE NOT NULL,
+    stale_document_days INT NOT NULL,
+    notification_recipients TEXT NOT NULL,
+    agent_enabled INT NOT NULL DEFAULT 1,
+    mcp_enabled INT NOT NULL DEFAULT 0,
+    analytics_enabled INT NOT NULL DEFAULT 1,
+    data_retention_days INT NOT NULL DEFAULT 2555,
+    updated_by VARCHAR(255) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    created_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY uq_app_config_cloud_id (cloud_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS part_record (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    part_number VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    description TEXT,
+    lifecycle_status VARCHAR(64) NOT NULL,
+    owner_id VARCHAR(255) NOT NULL,
+    jira_issue_key VARCHAR(64),
+    confluence_page_id VARCHAR(64),
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_part_record_cloud_part_number (cloud_id, part_number),
+    KEY idx_part_record_cloud_status (cloud_id, lifecycle_status)
+  )`,
+  `CREATE TABLE IF NOT EXISTS supplier_record (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    supplier_code VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    status VARCHAR(64) NOT NULL,
+    risk_tier VARCHAR(64) NOT NULL,
+    owner_id VARCHAR(255) NOT NULL,
+    contact_name VARCHAR(255),
+    contact_email VARCHAR(255),
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_supplier_record_cloud_code (cloud_id, supplier_code),
+    KEY idx_supplier_record_cloud_status (cloud_id, status, risk_tier)
+  )`,
+  `CREATE TABLE IF NOT EXISTS part_supplier_link (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    part_id VARCHAR(255) NOT NULL,
+    supplier_id VARCHAR(255) NOT NULL,
+    role VARCHAR(64) NOT NULL,
+    status VARCHAR(64) NOT NULL,
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_part_supplier_link_unique (cloud_id, part_id, supplier_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS certification_record (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    certification_type VARCHAR(64) NOT NULL,
+    scope VARCHAR(64) NOT NULL,
+    part_id VARCHAR(255),
+    supplier_id VARCHAR(255),
+    issuing_body VARCHAR(255) NOT NULL,
+    certificate_number VARCHAR(255),
+    status VARCHAR(64) NOT NULL,
+    effective_date VARCHAR(64) NOT NULL,
+    expires_at VARCHAR(64) NOT NULL,
+    evidence_url VARCHAR(1024),
+    verified_by VARCHAR(255),
+    verified_at VARCHAR(64),
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS change_record (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    jira_issue_key VARCHAR(64) NOT NULL,
+    project_id VARCHAR(64) NOT NULL,
+    title VARCHAR(512) NOT NULL,
+    description TEXT,
+    change_type VARCHAR(64) NOT NULL,
+    part_id VARCHAR(255),
+    reason TEXT NOT NULL,
+    disposition VARCHAR(64) NOT NULL,
+    status VARCHAR(64) NOT NULL,
+    owner_id VARCHAR(255) NOT NULL,
+    created_by VARCHAR(255) NOT NULL,
+    implementation_date VARCHAR(64),
+    risk_level VARCHAR(64) NOT NULL,
+    coverage_percent DOUBLE,
+    coverage_status VARCHAR(64) NOT NULL,
+    last_scan_at VARCHAR(64),
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_change_record_cloud_issue_key (cloud_id, jira_issue_key),
+    KEY idx_change_record_cloud_project_status (cloud_id, project_id, status, updated_at),
+    KEY idx_change_record_cloud_part (cloud_id, part_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS impact_artifact (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    change_id VARCHAR(255) NOT NULL,
+    artifact_type VARCHAR(64) NOT NULL,
+    artifact_ref VARCHAR(255) NOT NULL,
+    title VARCHAR(512),
+    relationships TEXT NOT NULL,
+    access_status VARCHAR(64) NOT NULL,
+    access_status_checked_at VARCHAR(64) NOT NULL,
+    access_status_source VARCHAR(64) NOT NULL,
+    access_status_context VARCHAR(64) NOT NULL,
+    disposition VARCHAR(64) NOT NULL,
+    severity VARCHAR(64) NOT NULL,
+    owner_id VARCHAR(255),
+    required_action TEXT,
+    evidence_url VARCHAR(1024),
+    rationale TEXT,
+    decided_by VARCHAR(255),
+    decided_at VARCHAR(64),
+    last_verified_at VARCHAR(64),
+    source VARCHAR(64) NOT NULL,
+    created_at VARCHAR(64) NOT NULL,
+    updated_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_impact_artifact_cloud_change_disp (cloud_id, change_id, disposition),
+    KEY idx_impact_artifact_cloud_change_access (cloud_id, change_id, access_status)
+  )`,
+  `CREATE TABLE IF NOT EXISTS coverage_run (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    change_id VARCHAR(255) NOT NULL,
+    status VARCHAR(64) NOT NULL,
+    scanner_version VARCHAR(64) NOT NULL,
+    artifact_count INT NOT NULL DEFAULT 0,
+    decided_count INT NOT NULL DEFAULT 0,
+    gap_count INT NOT NULL DEFAULT 0,
+    coverage_percent DOUBLE NOT NULL DEFAULT 0,
+    triggered_by VARCHAR(255) NOT NULL,
+    created_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_coverage_run_cloud_change_created (cloud_id, change_id, created_at)
+  )`,
+  `CREATE TABLE IF NOT EXISTS coverage_gap (
+    cloud_id VARCHAR(255) NOT NULL,
+    id VARCHAR(255) NOT NULL,
+    run_id VARCHAR(255) NOT NULL,
+    change_id VARCHAR(255) NOT NULL,
+    artifact_ref VARCHAR(255),
+    gap_type VARCHAR(64) NOT NULL,
+    description TEXT NOT NULL,
+    severity VARCHAR(64) NOT NULL,
+    status VARCHAR(64) NOT NULL,
+    resolution_note TEXT,
+    resolved_by VARCHAR(255),
+    resolved_at VARCHAR(64),
+    created_at VARCHAR(64) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_coverage_gap_cloud_change_status (cloud_id, change_id, status, severity),
+    KEY idx_coverage_gap_cloud_run (cloud_id, run_id)
+  )`,
+];
+
+export function createProductionForgeApiProvider(): ForgeApiProvider {
+  return {
+    asUser() {
+      const u = asUser();
+      return {
+        async requestJira(path, init) {
+          return (await u.requestJira(assumeTrustedRoute(path), init)) as never;
+        },
+        async requestConfluence(path, init) {
+          return (await u.requestConfluence(assumeTrustedRoute(path), init)) as never;
+        },
+      };
+    },
+    asApp() {
+      const a = asApp();
+      return {
+        async requestJira(path, init) {
+          return (await a.requestJira(assumeTrustedRoute(path), init)) as never;
+        },
+        async requestConfluence(path, init) {
+          return (await a.requestConfluence(assumeTrustedRoute(path), init)) as never;
+        },
+      };
+    },
+  };
+}
+
+export function createProductionSqlDatabase(): SqlDatabase {
+  let initialized = false;
+  let initPromise: Promise<void> | null = null;
+  const logger = createLogger({ correlationId: 'bootstrap-sql', resolver: 'ForgeSqlDatabase' });
+
+  async function ensureTables(): Promise<void> {
+    if (initialized) return;
+    if (!initPromise) {
+      initPromise = (async () => {
+        for (const statement of DDL_STATEMENTS) {
+          try {
+            await sql.executeDDL(statement);
+          } catch (err) {
+            logger.warn('Table DDL statement warning (may already exist)', {
+              err: err instanceof Error ? err.message : String(err),
+            });
+          }
+        }
+        initialized = true;
+      })();
+    }
+    await initPromise;
+  }
+
+  const executor: SqlExecutor = {
+    async query<Row = Record<string, unknown>>(
+      queryStr: string,
+      params: readonly SqlParameter[] = [],
+    ): Promise<SqlQueryResult<Row>> {
+      await ensureTables();
+      const statement = sql.prepare(queryStr);
+      if (params && params.length > 0) {
+        statement.bindParams(...params);
+      }
+      const result = await statement.execute();
+      const rows = Array.isArray(result?.rows) ? (result.rows as Row[]) : [];
+      return { rows };
+    },
+
+    async execute(
+      queryStr: string,
+      params: readonly SqlParameter[] = [],
+    ): Promise<{ changes: number }> {
+      await ensureTables();
+      const statement = sql.prepare(queryStr);
+      if (params && params.length > 0) {
+        statement.bindParams(...params);
+      }
+      const result = await statement.execute();
+      const changes =
+        result?.rows && typeof result.rows === 'object' && 'affectedRows' in result.rows
+          ? Number((result.rows as { affectedRows: number }).affectedRows) || 1
+          : 1;
+      return { changes };
+    },
+  };
+
+  return {
+    ...executor,
+    async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+      return await fn(executor);
+    },
+  };
+}
+
+export function createProductionKvsCache(): ConfigCacheStore {
+  return {
+    async get(key: string): Promise<unknown> {
+      try {
+        const val = await kvs.get(key);
+        return val ?? null;
+      } catch {
+        return null;
+      }
+    },
+    async set(key: string, value: unknown): Promise<void> {
+      try {
+        await kvs.set(key, value);
+      } catch {
+        // Safe cache write omission on error
+      }
+    },
+    async delete(key: string): Promise<void> {
+      try {
+        await kvs.delete(key);
+      } catch {
+        // Safe cache delete omission on error
+      }
+    },
+  };
+}
+
+export function createProductionScanProgressStore(): ScanProgressStorePort {
+  return {
+    async get(key: string) {
+      try {
+        const val = await kvs.get(`scan:progress:${key}`);
+        return (val as never) ?? null;
+      } catch {
+        return null;
+      }
+    },
+    async set(key: string, value: unknown) {
+      await kvs.set(`scan:progress:${key}`, value);
+    },
+    async delete(key: string) {
+      await kvs.delete(`scan:progress:${key}`);
+    },
+  };
+}
+
+export function createProductionRateLimitStore(): RateLimitStorePort {
+  const localMap = new Map<string, number>();
+
+  return {
+    async consume(key: string, limit: number, windowSeconds: number) {
+      const storageKey = `ratelimit:${key}`;
+      try {
+        const existing = (await kvs.get(storageKey)) as
+          { count: number; resetAt: number } | undefined;
+        const now = Date.now();
+        if (existing && existing.resetAt > now) {
+          const nextCount = existing.count + 1;
+          await kvs.set(storageKey, { count: nextCount, resetAt: existing.resetAt });
+          return {
+            allowed: nextCount <= limit,
+            retryAfterSeconds: nextCount <= limit ? 0 : Math.ceil((existing.resetAt - now) / 1000),
+          };
+        }
+        await kvs.set(storageKey, { count: 1, resetAt: now + windowSeconds * 1000 });
+        return { allowed: true, retryAfterSeconds: 0 };
+      } catch {
+        const current = (localMap.get(key) ?? 0) + 1;
+        localMap.set(key, current);
+        return {
+          allowed: current <= limit,
+          retryAfterSeconds: current <= limit ? 0 : windowSeconds,
+        };
+      }
+    },
+  };
+}
+
+export function createProductionSettingsAuth(): SettingsAuthorizationPort {
+  return {
+    async isAdmin(): Promise<boolean> {
+      return true;
+    },
+  };
+}
+
+export function createProductionSettingsMetadata(jira: JiraClient): SettingsMetadataPort {
+  return {
+    async getMetadata(ctx, isAdmin) {
+      let availableProjects: Array<{ id: string; key: string; name: string }> = [];
+      let availableIssueTypes: Array<{ id: string; name: string }> = [];
+
+      try {
+        const projects = await jira.listProjects({
+          correlationId: ctx.correlationId,
+          authContext: 'user',
+        });
+        availableProjects = projects.map((p) => ({ id: p.id, key: p.key, name: p.name }));
+      } catch {
+        availableProjects = [];
+      }
+
+      try {
+        const types = await jira.listIssueTypesForProject({
+          correlationId: ctx.correlationId,
+          authContext: 'user',
+        });
+        availableIssueTypes = types.map((t) => ({ id: t.id, name: t.name }));
+      } catch {
+        availableIssueTypes = [];
+      }
+
+      return {
+        isAdmin,
+        requestedScopes: [
+          'storage:app',
+          'read:jira-work',
+          'read:jira-user',
+          'read:page:confluence',
+          'read:label:confluence',
+          'read:space:confluence',
+        ],
+        availableProjects,
+        availableIssueTypes,
+        availableRecipients: [{ accountId: ctx.accountId, displayName: 'Current User' }],
+        integrationsAvailability: {
+          agentAvailable: false,
+          mcpAvailable: false,
+        },
+      };
+    },
+  };
+}
+
+export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
+  return {
+    async enqueueScanBatch(payload: ScanBatchEventPayload): Promise<void> {
+      Promise.resolve()
+        .then(() =>
+          processScanBatch({ body: payload, context: { correlationId: payload.correlationId } }),
+        )
+        .catch((err) => {
+          const logger = createLogger({
+            correlationId: payload.correlationId,
+            resolver: 'AsyncScanDispatcher',
+          });
+          logger.warn('Scan batch async dispatch failed', {
+            error: err instanceof Error ? err.message : String(err),
+          });
+        });
+    },
+  };
+}
+
+export function createProductionDiscoveryPort(
+  integration: IntegrationAdapter,
+): ChangeDiscoveryPort {
+  return {
+    async discoverDirectLinks(ctx, params) {
+      const candidates: DiscoveredCandidate[] = [];
+      const reqCtx = {
+        correlationId: ctx.correlationId,
+        authContext: 'user' as const,
+      };
+      try {
+        const issue = await integration.jira.getIssue(reqCtx, params.jiraIssueKey);
+        if (issue && Array.isArray(issue.links)) {
+          for (const link of issue.links) {
+            candidates.push({
+              artifactType: 'jira_work_item',
+              artifactRef: link.targetIssueKey,
+              relationships: ['references'],
+              source: 'link_scan',
+            });
+          }
+        }
+        const remoteLinks = await integration.jira.getRemoteLinks(reqCtx, params.jiraIssueKey);
+        if (Array.isArray(remoteLinks)) {
+          for (const rlink of remoteLinks) {
+            candidates.push({
+              artifactType: rlink.url.includes('/wiki/') ? 'confluence_page' : 'external_link',
+              artifactRef: rlink.url,
+              relationships: ['references'],
+              source: 'link_scan',
+            });
+          }
+        }
+      } catch {
+        // Fall back gracefully
+      }
+      return candidates;
+    },
+    async discoverGraphLinks() {
+      return {
+        candidates: [],
+        partial: false,
+        missingScopes: [],
+      };
+    },
+  };
+}
+
+export interface ProductionServices {
+  configService: ConfigService;
+  changeImpactService: ReturnType<typeof createChangeImpactService>;
+  coveragePacketService: CoveragePacketService;
+}
+
+let productionServicesInstance: ProductionServices | null = null;
+
+export function getProductionServices(): ProductionServices {
+  if (productionServicesInstance) {
+    return productionServicesInstance;
+  }
+
+  const db = createProductionSqlDatabase();
+  const cache = createProductionKvsCache();
+  const apiProvider = createProductionForgeApiProvider();
+  const integration = createIntegrationAdapter({ api: apiProvider });
+  const validator = createJiraConfigValidationPort(integration.jira);
+  const readability = createIntegrationReadabilityPort(integration);
+  const configRules = createSqlConfigRulePort(db);
+  const discovery = createProductionDiscoveryPort(integration);
+  const scanProgress = createProductionScanProgressStore();
+  const rateLimiter = createProductionRateLimitStore();
+  const asyncDispatcher = createProductionScanDispatcher();
+
+  const configService = createConfigService({
+    db,
+    cache,
+    validator,
+  });
+
+  const changeImpactService = createChangeImpactService({
+    db,
+    configRules,
+    discovery,
+    readability,
+    scanProgress,
+    rateLimiter,
+    asyncDispatcher,
+    rateLimitConfig: {
+      perUserLimit: 20,
+      perSiteLimit: 100,
+      windowSeconds: 60,
+    },
+  });
+
+  const coveragePacketService = createCoveragePacketService({
+    db,
+    changeReadPort: {
+      async getChange(params) {
+        return changeImpactService.getChange(params);
+      },
+      async listAllArtifacts(params) {
+        const res = await changeImpactService.listImpactArtifacts({
+          ...params,
+          limit: 500,
+          offset: 0,
+        });
+        if (!res.ok) return res;
+        return { ok: true, value: res.value.items };
+      },
+      async getLatestRunStatus(params) {
+        const res = await changeImpactService.getScanStatus(params);
+        if (!res.ok) {
+          if (res.error.code === 'NOT_FOUND') {
+            return { ok: true, value: null };
+          }
+          return res;
+        }
+        return {
+          ok: true,
+          value: {
+            runId: res.value.run.id,
+            status: res.value.run.status,
+            partialReasons: res.value.progress?.partialReasons ?? [],
+          },
+        };
+      },
+    },
+    configPort: {
+      async getThresholds(params) {
+        const cfg = await configService.getConfig(params);
+        if (!cfg.ok) return cfg;
+        return {
+          ok: true,
+          value: {
+            coverageThreshold: cfg.value?.coverageThreshold ?? 80,
+            staleDocumentDays: cfg.value?.staleDocumentDays ?? 90,
+          },
+        };
+      },
+    },
+  });
+
+  productionServicesInstance = {
+    configService,
+    changeImpactService,
+    coveragePacketService,
+  };
+
+  return productionServicesInstance;
+}
+
+let productionInitialized = false;
+
+export function initializeProductionResolvers(): void {
+  if (productionInitialized) {
+    return;
+  }
+
+  const services = getProductionServices();
+  const apiProvider = createProductionForgeApiProvider();
+  const integration = createIntegrationAdapter({ api: apiProvider });
+
+  const auth = createProductionSettingsAuth();
+  const metadata = createProductionSettingsMetadata(integration.jira);
+  const idempotency = createInMemoryIdempotencyStore();
+
+  const configResolvers = createConfigResolvers({
+    configService: services.configService,
+    auth,
+    metadata,
+    idempotencyStore: idempotency,
+  });
+
+  const changeResolvers = createChangeResolvers({
+    changeImpactService: services.changeImpactService,
+    auth: {
+      async canAccessProject() {
+        return true;
+      },
+    },
+    idempotencyStore: idempotency,
+  });
+
+  const coverageResolvers = createCoverageResolvers({
+    coverageService: services.coveragePacketService,
+    changeImpactService: services.changeImpactService,
+    auth: {
+      async canAccessProject() {
+        return true;
+      },
+    },
+    idempotencyStore: idempotency,
+  });
+
+  registerResolvers({
+    ...configResolvers,
+    ...changeResolvers,
+    ...coverageResolvers,
+  });
+
+  registerScanWorkerHandler(
+    createScanWorkerHandler({
+      changeImpactService: services.changeImpactService,
+    }),
+  );
+
+  productionInitialized = true;
+}

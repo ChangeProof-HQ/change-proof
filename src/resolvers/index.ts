@@ -68,7 +68,19 @@ export function clearRegisteredResolvers(): void {
 
 function dispatch(name: keyof RegisteredResolvers): ResolverFn {
   return async (req: ResolverRequest) => {
-    const fn = activeResolvers[name];
+    let fn = activeResolvers[name];
+    if (!fn && !process.env.VITEST) {
+      try {
+        const { initializeProductionResolvers } = await import('./bootstrap');
+        initializeProductionResolvers();
+        fn = activeResolvers[name];
+      } catch (err) {
+        throw new AppError(
+          ERROR_CODES.INTERNAL_ERROR,
+          `Failed to initialize production resolvers: ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+    }
     if (!fn) {
       throw new AppError(
         ERROR_CODES.INTERNAL_ERROR,
