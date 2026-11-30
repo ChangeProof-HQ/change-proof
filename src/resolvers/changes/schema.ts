@@ -1,0 +1,234 @@
+import { z } from 'zod';
+import {
+  AccessStatusContextSchema,
+  AccessStatusSchema,
+  AccessStatusSourceSchema,
+  ArtifactDispositionSchema,
+  ArtifactRelationshipSchema,
+  ArtifactSourceSchema,
+  ArtifactTypeSchema,
+  ChangeDispositionSchema,
+  ChangeStatusSchema,
+  ChangeTypeSchema,
+  CoverageRunStatusSchema,
+  CoverageStatusSchema,
+  IsoDateSchema,
+  JiraIssueKeySchema,
+  RiskLevelSchema,
+} from '../../services/change-impact';
+import { IdempotencyKeySchema } from '../lib/idempotency';
+
+/**
+ * Zod input and output schemas for `src/resolvers/changes/`.
+ * Every input schema is `.strict()` to reject unknown or spoofed identity fields (NFR-017, NFR-020).
+ */
+
+export const ChangeRecordOutputSchema = z.object({
+  id: z.string().min(1),
+  jiraIssueKey: JiraIssueKeySchema,
+  projectId: z.string().min(1),
+  title: z.string(),
+  description: z.string(),
+  changeType: ChangeTypeSchema,
+  partId: z.string().min(1),
+  reason: z.string(),
+  disposition: ChangeDispositionSchema,
+  status: ChangeStatusSchema,
+  ownerId: z.string().min(1),
+  createdBy: z.string().min(1),
+  implementationDate: IsoDateSchema.optional(),
+  riskLevel: RiskLevelSchema,
+  coveragePercent: z.number().min(0).max(100).optional(),
+  coverageStatus: CoverageStatusSchema,
+  lastScanAt: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const ImpactArtifactOutputSchema = z
+  .object({
+    id: z.string().min(1),
+    changeId: z.string().min(1),
+    artifactType: ArtifactTypeSchema,
+    artifactRef: z.string().min(1),
+    title: z.string().optional(),
+    relationships: z.array(ArtifactRelationshipSchema).min(1),
+    accessStatus: AccessStatusSchema,
+    accessStatusCheckedAt: z.string(),
+    accessStatusSource: AccessStatusSourceSchema,
+    accessStatusContext: AccessStatusContextSchema,
+    disposition: ArtifactDispositionSchema,
+    severity: RiskLevelSchema,
+    ownerId: z.string().optional(),
+    requiredAction: z.string().optional(),
+    evidenceUrl: z.string().optional(),
+    rationale: z.string().optional(),
+    decidedBy: z.string().optional(),
+    decidedAt: z.string().optional(),
+    lastVerifiedAt: z.string().optional(),
+    source: ArtifactSourceSchema,
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  })
+  .transform((artifact) => {
+    if (artifact.accessStatus !== 'available') {
+      const sanitized = { ...artifact };
+      delete sanitized.title;
+      return sanitized;
+    }
+    return artifact;
+  });
+
+export const CoverageRunOutputSchema = z.object({
+  id: z.string().min(1),
+  changeId: z.string().min(1),
+  status: CoverageRunStatusSchema,
+  startedAt: z.string().optional(),
+  completedAt: z.string().optional(),
+  scannerVersion: z.string(),
+  artifactCount: z.number().int().min(0),
+  decidedCount: z.number().int().min(0),
+  gapCount: z.number().int().min(0),
+  coveragePercent: z.number().min(0).max(100),
+  summary: z.string().optional(),
+  errorCode: z.string().optional(),
+  errorMessage: z.string().optional(),
+  triggeredBy: z.string().min(1),
+  createdAt: z.string(),
+});
+
+export const CreateChangeRequestSchema = z
+  .object({
+    idempotencyKey: IdempotencyKeySchema.optional(),
+    jiraIssueKey: JiraIssueKeySchema,
+    projectId: z.string().trim().min(1).max(100),
+    issueTypeId: z.string().trim().min(1).max(100),
+    title: z.string().trim().min(1).max(200),
+    description: z.string().max(10000),
+    changeType: ChangeTypeSchema,
+    partId: z.string().trim().min(1, 'A linked part is required before saving a change.'),
+    reason: z.string().trim().min(1).max(2000),
+    ownerId: z.string().trim().min(1),
+    implementationDate: IsoDateSchema.optional(),
+    riskLevel: RiskLevelSchema,
+    disposition: ChangeDispositionSchema.optional(),
+  })
+  .strict();
+
+export const ListChangesRequestSchema = z
+  .object({
+    status: ChangeStatusSchema.optional(),
+    riskLevel: RiskLevelSchema.optional(),
+    partId: z.string().min(1).optional(),
+    ownerId: z.string().min(1).optional(),
+    projectId: z.string().min(1).optional(),
+    search: z.string().trim().max(200).optional(),
+    limit: z.number().int().min(1).max(100).default(25),
+    offset: z.number().int().min(0).default(0),
+  })
+  .strict();
+
+export const ListChangesOutputSchema = z.object({
+  items: z.array(ChangeRecordOutputSchema),
+  total: z.number().int().min(0),
+  limit: z.number().int().min(1),
+  offset: z.number().int().min(0),
+});
+
+export const GetChangeRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+  })
+  .strict();
+
+export const StartScanRequestSchema = z
+  .object({
+    idempotencyKey: IdempotencyKeySchema.optional(),
+    changeId: z.string().min(1),
+  })
+  .strict();
+
+export const StartScanOutputSchema = z.object({
+  run: CoverageRunOutputSchema,
+  replayed: z.boolean(),
+});
+
+export const GetScanStatusRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+    runId: z.string().min(1).optional(),
+  })
+  .strict();
+
+export const GetScanStatusOutputSchema = z.object({
+  run: CoverageRunOutputSchema,
+  progress: z
+    .object({
+      cursor: z.number().int().min(0),
+      totalCandidates: z.number().int().min(0),
+      discoveredCount: z.number().int().min(0),
+      partialReasons: z.array(z.string()),
+    })
+    .optional(),
+});
+
+export const ListImpactArtifactsRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+    disposition: ArtifactDispositionSchema.optional(),
+    accessStatus: AccessStatusSchema.optional(),
+    limit: z.number().int().min(1).max(500).default(100),
+    offset: z.number().int().min(0).default(0),
+  })
+  .strict();
+
+export const ListImpactArtifactsOutputSchema = z.object({
+  items: z.array(ImpactArtifactOutputSchema),
+  total: z.number().int().min(0),
+  limit: z.number().int().min(1),
+  offset: z.number().int().min(0),
+});
+
+export const AddManualArtifactRequestSchema = z
+  .object({
+    idempotencyKey: IdempotencyKeySchema.optional(),
+    changeId: z.string().min(1),
+    artifactType: ArtifactTypeSchema,
+    artifactRef: z.string().trim().min(1).max(2048),
+    relationships: z.array(ArtifactRelationshipSchema).min(1),
+    severity: RiskLevelSchema.default('medium'),
+    ownerId: z.string().trim().min(1).optional(),
+    requiredAction: z.string().trim().max(2000).optional(),
+    evidenceUrl: z.string().url().max(2048).optional(),
+    rationale: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+
+export const UpdateArtifactDispositionRequestSchema = z
+  .object({
+    idempotencyKey: IdempotencyKeySchema.optional(),
+    changeId: z.string().min(1),
+    artifactId: z.string().min(1),
+    disposition: ArtifactDispositionSchema,
+    severity: RiskLevelSchema.optional(),
+    ownerId: z.string().trim().min(1).optional(),
+    requiredAction: z.string().trim().max(2000).optional(),
+    evidenceUrl: z.string().url().max(2048).optional(),
+    rationale: z.string().trim().max(2000).optional(),
+  })
+  .strict();
+
+export const RecheckArtifactReadabilityRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+    artifactId: z.string().min(1),
+  })
+  .strict();
+
+export type ChangeRecordOutput = z.infer<typeof ChangeRecordOutputSchema>;
+export type ImpactArtifactOutput = z.infer<typeof ImpactArtifactOutputSchema>;
+export type CoverageRunOutput = z.infer<typeof CoverageRunOutputSchema>;
+export type ListChangesOutput = z.infer<typeof ListChangesOutputSchema>;
+export type StartScanOutput = z.infer<typeof StartScanOutputSchema>;
+export type GetScanStatusOutput = z.infer<typeof GetScanStatusOutputSchema>;
+export type ListImpactArtifactsOutput = z.infer<typeof ListImpactArtifactsOutputSchema>;

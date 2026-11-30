@@ -1,0 +1,366 @@
+import type { ChangeImpactService, ServiceError } from '../../services/change-impact';
+import type { ResolverRequest } from '../health/resolver';
+import { extractRequestContext, type RequestContext } from '../lib/context';
+import { AppError, ERROR_CODES } from '../lib/errors';
+import { executeIdempotent, type IdempotencyStore } from '../lib/idempotency';
+import { createLogger } from '../lib/logger';
+import {
+  AddManualArtifactRequestSchema,
+  ChangeRecordOutputSchema,
+  CreateChangeRequestSchema,
+  GetChangeRequestSchema,
+  GetScanStatusOutputSchema,
+  GetScanStatusRequestSchema,
+  ImpactArtifactOutputSchema,
+  ListChangesOutputSchema,
+  ListChangesRequestSchema,
+  ListImpactArtifactsOutputSchema,
+  ListImpactArtifactsRequestSchema,
+  RecheckArtifactReadabilityRequestSchema,
+  StartScanOutputSchema,
+  StartScanRequestSchema,
+  UpdateArtifactDispositionRequestSchema,
+  type ChangeRecordOutput,
+  type GetScanStatusOutput,
+  type ImpactArtifactOutput,
+  type ListChangesOutput,
+  type ListImpactArtifactsOutput,
+  type StartScanOutput,
+} from './schema';
+
+export interface ChangeAuthorizationPort {
+  canAccessProject(ctx: RequestContext, projectId: string): Promise<boolean>;
+}
+
+export interface ChangeResolverDependencies {
+  changeImpactService: ChangeImpactService;
+  auth: ChangeAuthorizationPort;
+  idempotencyStore?: IdempotencyStore;
+}
+
+function mapServiceErrorToAppError(error: ServiceError): AppError {
+  switch (error.code) {
+    case 'VALIDATION_ERROR':
+      return new AppError(ERROR_CODES.VALIDATION_ERROR, error.message, {
+        details: error.details,
+      });
+    case 'FORBIDDEN':
+      return new AppError(ERROR_CODES.FORBIDDEN, error.message);
+    case 'NOT_FOUND':
+      return new AppError(ERROR_CODES.NOT_FOUND, error.message);
+    case 'CONFLICT':
+      return new AppError(ERROR_CODES.CONFLICT, error.message);
+    case 'RATE_LIMITED':
+      return new AppError(ERROR_CODES.RATE_LIMITED, error.message, { retryable: true });
+    case 'DEPENDENCY_UNAVAILABLE':
+      return new AppError(ERROR_CODES.DEPENDENCY_UNAVAILABLE, error.message);
+    case 'INTERNAL_ERROR':
+    default:
+      return new AppError(ERROR_CODES.INTERNAL_ERROR, error.message);
+  }
+}
+
+/**
+ * Resolvers for Change intake, workspace listing, impact scan orchestration,
+ * register listing, manual artifact linking, disposition updates, and readability re-checks.
+ * Specs: FEAT-001, FEAT-002, NFR-002, NFR-017, NFR-020, NFR-023, NFR-024, NFR-034.
+ */
+export function createChangeResolvers(deps: ChangeResolverDependencies) {
+  async function loadAuthorizedChange(ctx: RequestContext, changeId: string) {
+    const changeResult = await deps.changeImpactService.getChange({
+      cloudId: ctx.cloudId,
+      correlationId: ctx.correlationId,
+      changeId,
+    });
+    if (!changeResult.ok) {
+      throw mapServiceErrorToAppError(changeResult.error);
+    }
+
+    const allowed = await deps.auth.canAccessProject(ctx, changeResult.value.projectId);
+    if (!allowed) {
+      throw new AppError(
+        ERROR_CODES.FORBIDDEN,
+        'You do not have permission to access this change project.',
+      );
+    }
+
+    return changeResult.value;
+  }
+
+  return {
+    async createChange(req: ResolverRequest): Promise<ChangeRecordOutput> {
+      const parsed = CreateChangeRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({ correlationId: ctx.correlationId, resolver: 'createChange' });
+
+      const allowed = await deps.auth.canAccessProject(ctx, parsed.projectId);
+      if (!allowed) {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          'You do not have permission to create changes in this Jira project.',
+        );
+      }
+
+      const { idempotencyKey, ...changeInput } = parsed;
+
+      const executeCreate = async (): Promise<ChangeRecordOutput> => {
+        const result = await deps.changeImpactService.createChange({
+          cloudId: ctx.cloudId,
+          accountId: ctx.accountId,
+          correlationId: ctx.correlationId,
+          ...changeInput,
+        });
+        if (!result.ok) {
+          throw mapServiceErrorToAppError(result.error);
+        }
+        return ChangeRecordOutputSchema.parse(result.value);
+      };
+
+      if (idempotencyKey && deps.idempotencyStore) {
+        const { replayed, result } = await executeIdempotent({
+          store: deps.idempotencyStore,
+          scope: `${ctx.cloudId}:createChange`,
+          key: idempotencyKey,
+          payload: changeInput,
+          fn: executeCreate,
+        });
+        logger.info('Change intake processed', { replayed, changeId: result.id });
+        return result;
+      }
+
+      const result = await executeCreate();
+      logger.info('Change intake processed', { replayed: false, changeId: result.id });
+      return result;
+    },
+
+    async listChanges(req: ResolverRequest): Promise<ListChangesOutput> {
+      const parsed = ListChangesRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      if (parsed.projectId) {
+        const allowed = await deps.auth.canAccessProject(ctx, parsed.projectId);
+        if (!allowed) {
+          throw new AppError(
+            ERROR_CODES.FORBIDDEN,
+            'You do not have permission to view changes in this Jira project.',
+          );
+        }
+      }
+
+      const result = await deps.changeImpactService.listChanges({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        ...parsed,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      // Filter workspace results by project permission (NFR-017: deny by default).
+      const permissionCache = new Map<string, boolean>();
+      const visibleItems = [];
+      for (const item of result.value.items) {
+        let allowed = permissionCache.get(item.projectId);
+        if (allowed === undefined) {
+          allowed = await deps.auth.canAccessProject(ctx, item.projectId);
+          permissionCache.set(item.projectId, allowed);
+        }
+        if (allowed) {
+          visibleItems.push(item);
+        }
+      }
+
+      return ListChangesOutputSchema.parse({
+        items: visibleItems,
+        total: visibleItems.length,
+        limit: result.value.limit,
+        offset: result.value.offset,
+      });
+    },
+
+    async getChange(req: ResolverRequest): Promise<ChangeRecordOutput> {
+      const parsed = GetChangeRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const change = await loadAuthorizedChange(ctx, parsed.changeId);
+      return ChangeRecordOutputSchema.parse(change);
+    },
+
+    async startScan(req: ResolverRequest): Promise<StartScanOutput> {
+      const parsed = StartScanRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({ correlationId: ctx.correlationId, resolver: 'startScan' });
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+      const { idempotencyKey, ...scanInput } = parsed;
+
+      const executeStart = async (): Promise<StartScanOutput> => {
+        const result = await deps.changeImpactService.startScan({
+          cloudId: ctx.cloudId,
+          accountId: ctx.accountId,
+          correlationId: ctx.correlationId,
+          changeId: scanInput.changeId,
+          ...(idempotencyKey ? { idempotencyKey } : {}),
+        });
+        if (!result.ok) {
+          throw mapServiceErrorToAppError(result.error);
+        }
+        return StartScanOutputSchema.parse(result.value);
+      };
+
+      if (idempotencyKey && deps.idempotencyStore) {
+        const { replayed, result } = await executeIdempotent({
+          store: deps.idempotencyStore,
+          scope: `${ctx.cloudId}:startScan`,
+          key: idempotencyKey,
+          payload: scanInput,
+          fn: executeStart,
+        });
+        logger.info('Impact scan started', { replayed, runId: result.run.id });
+        return result;
+      }
+
+      const result = await executeStart();
+      logger.info('Impact scan started', { replayed: result.replayed, runId: result.run.id });
+      return result;
+    },
+
+    async getScanStatus(req: ResolverRequest): Promise<GetScanStatusOutput> {
+      const parsed = GetScanStatusRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+
+      const result = await deps.changeImpactService.getScanStatus({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        changeId: parsed.changeId,
+        ...(parsed.runId ? { runId: parsed.runId } : {}),
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      return GetScanStatusOutputSchema.parse(result.value);
+    },
+
+    async listImpactArtifacts(req: ResolverRequest): Promise<ListImpactArtifactsOutput> {
+      const parsed = ListImpactArtifactsRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+
+      const result = await deps.changeImpactService.listImpactArtifacts({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        ...parsed,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      return ListImpactArtifactsOutputSchema.parse(result.value);
+    },
+
+    async addManualArtifact(req: ResolverRequest): Promise<ImpactArtifactOutput> {
+      const parsed = AddManualArtifactRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'addManualArtifact',
+      });
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+      const { idempotencyKey, ...artifactInput } = parsed;
+
+      const executeAdd = async (): Promise<ImpactArtifactOutput> => {
+        const result = await deps.changeImpactService.addManualArtifact({
+          cloudId: ctx.cloudId,
+          accountId: ctx.accountId,
+          correlationId: ctx.correlationId,
+          ...artifactInput,
+        });
+        if (!result.ok) {
+          throw mapServiceErrorToAppError(result.error);
+        }
+        return ImpactArtifactOutputSchema.parse(result.value);
+      };
+
+      if (idempotencyKey && deps.idempotencyStore) {
+        const { replayed, result } = await executeIdempotent({
+          store: deps.idempotencyStore,
+          scope: `${ctx.cloudId}:addManualArtifact`,
+          key: idempotencyKey,
+          payload: artifactInput,
+          fn: executeAdd,
+        });
+        logger.info('Manual artifact linked', { replayed, artifactId: result.id });
+        return result;
+      }
+
+      const result = await executeAdd();
+      logger.info('Manual artifact linked', { replayed: false, artifactId: result.id });
+      return result;
+    },
+
+    async updateArtifactDisposition(req: ResolverRequest): Promise<ImpactArtifactOutput> {
+      const parsed = UpdateArtifactDispositionRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'updateArtifactDisposition',
+      });
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+      const { idempotencyKey, ...dispositionInput } = parsed;
+
+      const executeUpdate = async (): Promise<ImpactArtifactOutput> => {
+        const result = await deps.changeImpactService.updateArtifactDisposition({
+          cloudId: ctx.cloudId,
+          accountId: ctx.accountId,
+          correlationId: ctx.correlationId,
+          ...dispositionInput,
+        });
+        if (!result.ok) {
+          throw mapServiceErrorToAppError(result.error);
+        }
+        return ImpactArtifactOutputSchema.parse(result.value);
+      };
+
+      if (idempotencyKey && deps.idempotencyStore) {
+        const { replayed, result } = await executeIdempotent({
+          store: deps.idempotencyStore,
+          scope: `${ctx.cloudId}:updateArtifactDisposition`,
+          key: idempotencyKey,
+          payload: dispositionInput,
+          fn: executeUpdate,
+        });
+        logger.info('Artifact disposition updated', { replayed, artifactId: result.id });
+        return result;
+      }
+
+      const result = await executeUpdate();
+      logger.info('Artifact disposition updated', { replayed: false, artifactId: result.id });
+      return result;
+    },
+
+    async recheckArtifactReadability(req: ResolverRequest): Promise<ImpactArtifactOutput> {
+      const parsed = RecheckArtifactReadabilityRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+
+      const result = await deps.changeImpactService.recheckArtifactReadability({
+        cloudId: ctx.cloudId,
+        accountId: ctx.accountId,
+        correlationId: ctx.correlationId,
+        changeId: parsed.changeId,
+        artifactId: parsed.artifactId,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      return ImpactArtifactOutputSchema.parse(result.value);
+    },
+  };
+}

@@ -1,0 +1,727 @@
+import { randomUUID } from 'node:crypto';
+import { ZodError } from 'zod';
+import { createChangeImpactRepository } from './repository';
+import { executeScanBatch, getScanProgressKey, SCANNER_VERSION } from './scanWorker';
+import {
+  AddManualArtifactInputSchema,
+  CreateChangeInputSchema,
+  GetChangeInputSchema,
+  GetScanStatusInputSchema,
+  ListChangesInputSchema,
+  ListImpactArtifactsInputSchema,
+  MarkChangeOrphanedInputSchema,
+  RecheckArtifactReadabilityInputSchema,
+  ScanBatchEventPayloadSchema,
+  StartScanInputSchema,
+  UpdateArtifactDispositionInputSchema,
+} from './schemas';
+import type {
+  ChangeImpactService,
+  ChangeImpactServiceDependencies,
+  ChangeRecord,
+  CoverageRun,
+  ImpactArtifact,
+  Result,
+  ServiceError,
+  ServiceErrorCode,
+} from './types';
+
+export * from './types';
+export * from './schemas';
+export {
+  canonicalizeRelationships,
+  createChangeImpactRepository,
+  sanitizeImpactArtifact,
+} from './repository';
+export {
+  createIntegrationDiscoveryPort,
+  createIntegrationReadabilityPort,
+  createSqlConfigRulePort,
+} from './ports';
+export {
+  executeScanBatch,
+  getScanProgressKey,
+  mergeAndSortCandidates,
+  SCAN_BATCH_SIZE,
+  SCANNER_VERSION,
+} from './scanWorker';
+
+const DEFAULT_PER_USER_SCAN_LIMIT = 10;
+const DEFAULT_PER_SITE_SCAN_LIMIT = 50;
+const DEFAULT_SCAN_WINDOW_SECONDS = 60;
+
+function validationFailure(err: ZodError): Result<never> {
+  return {
+    ok: false,
+    error: {
+      code: 'VALIDATION_ERROR',
+      message: 'Input failed validation.',
+      details: err.issues.map((issue) => ({
+        path: issue.path.length > 0 ? issue.path.join('.') : '$',
+        message: issue.message,
+      })),
+    },
+  };
+}
+
+function errorResult(
+  code: ServiceErrorCode,
+  message: string,
+  extra?: Partial<ServiceError>,
+): Result<never> {
+  return {
+    ok: false,
+    error: {
+      code,
+      message,
+      ...extra,
+    },
+  };
+}
+
+/**
+ * Change and Impact Service (`FEAT-001`, `FEAT-002`).
+ * Owns change intake, workspace queries, async chunked scan orchestration,
+ * impact register listing, manual links, dispositions, and readability re-checks.
+ */
+export function createChangeImpactService(
+  deps: ChangeImpactServiceDependencies,
+): ChangeImpactService {
+  const repo = createChangeImpactRepository(deps.db);
+  const now = deps.now ?? (() => new Date().toISOString());
+  const generateId = deps.generateId ?? (() => randomUUID());
+
+  const perUserLimit = deps.rateLimitConfig?.perUserLimit ?? DEFAULT_PER_USER_SCAN_LIMIT;
+  const perSiteLimit = deps.rateLimitConfig?.perSiteLimit ?? DEFAULT_PER_SITE_SCAN_LIMIT;
+  const windowSeconds = deps.rateLimitConfig?.windowSeconds ?? DEFAULT_SCAN_WINDOW_SECONDS;
+
+  return {
+    async createChange(input: unknown): Promise<Result<ChangeRecord>> {
+      const parsed = CreateChangeInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+      const startedMs = Date.now();
+
+      try {
+        const rules = await deps.configRules.getRules(data.cloudId);
+        if (!rules || rules.projectIds.length === 0) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'ChangeProof is not configured for any Jira projects yet.',
+          );
+        }
+
+        if (!rules.projectIds.includes(data.projectId)) {
+          return errorResult(
+            'FORBIDDEN',
+            'Jira project is not enabled in ChangeProof configuration.',
+          );
+        }
+
+        if (data.issueTypeId !== rules.changeIssueTypeId) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'Jira issue type does not match the configured Change issue type.',
+            {
+              details: [
+                {
+                  path: 'issueTypeId',
+                  message: 'Issue type is not configured for ChangeProof changes.',
+                },
+              ],
+            },
+          );
+        }
+
+        // FEAT-001: Duplicate Jira issue key resolves to one change record, never two.
+        const existing = await repo.findChangeByIssueKey(data.cloudId, data.jiraIssueKey);
+        if (existing) {
+          return { ok: true, value: existing };
+        }
+
+        const partExists = await repo.partExists(data.cloudId, data.partId);
+        if (!partExists) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'A valid linked part is required before saving a change.',
+            {
+              details: [{ path: 'partId', message: 'Referenced part record does not exist.' }],
+            },
+          );
+        }
+
+        const timestamp = now();
+        const record: ChangeRecord = {
+          id: generateId(),
+          jiraIssueKey: data.jiraIssueKey,
+          projectId: data.projectId,
+          title: data.title,
+          description: data.description,
+          changeType: data.changeType,
+          partId: data.partId,
+          reason: data.reason,
+          disposition: data.disposition ?? 'pending',
+          status: 'draft',
+          ownerId: data.ownerId,
+          createdBy: data.accountId,
+          ...(data.implementationDate ? { implementationDate: data.implementationDate } : {}),
+          riskLevel: data.riskLevel,
+          coverageStatus: 'not_started',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        };
+
+        await deps.db.withTransaction(async (tx) => {
+          await repo.insertChange(data.cloudId, record, tx);
+        });
+
+        deps.logger?.info('Change record created', {
+          correlationId: data.correlationId,
+          cloudId: data.cloudId,
+          service: 'change-impact',
+          operation: 'createChange',
+          outcome: 'success',
+          durationMs: Date.now() - startedMs,
+        });
+
+        return { ok: true, value: record };
+      } catch {
+        deps.logger?.error('Failed to create change record', {
+          correlationId: data.correlationId,
+          cloudId: data.cloudId,
+          service: 'change-impact',
+          operation: 'createChange',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult('INTERNAL_ERROR', 'Unable to create change record.');
+      }
+    },
+
+    async listChanges(input: unknown) {
+      const parsed = ListChangesInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const result = await repo.listChanges(data.cloudId, {
+          status: data.status,
+          riskLevel: data.riskLevel,
+          partId: data.partId,
+          ownerId: data.ownerId,
+          projectId: data.projectId,
+          search: data.search,
+          limit: data.limit,
+          offset: data.offset,
+        });
+
+        return {
+          ok: true,
+          value: {
+            items: result.items,
+            total: result.total,
+            limit: data.limit,
+            offset: data.offset,
+          },
+        };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to list change records.');
+      }
+    },
+
+    async getChange(input: unknown): Promise<Result<ChangeRecord>> {
+      const parsed = GetChangeInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const record = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!record) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        return { ok: true, value: record };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to load change record.');
+      }
+    },
+
+    async markChangeOrphaned(input: unknown): Promise<Result<ChangeRecord>> {
+      const parsed = MarkChangeOrphanedInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const existing = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!existing) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+
+        const updatedAt = now();
+        await deps.db.withTransaction(async (tx) => {
+          await repo.updateChange(
+            data.cloudId,
+            data.changeId,
+            { status: 'orphaned', updatedAt },
+            tx,
+          );
+        });
+
+        const updated = (await repo.findChangeById(data.cloudId, data.changeId)) as ChangeRecord;
+        return { ok: true, value: updated };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to mark change record as orphaned.');
+      }
+    },
+
+    async startScan(input: unknown) {
+      const parsed = StartScanInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+      const startedMs = Date.now();
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+
+        if (change.status === 'orphaned') {
+          return errorResult(
+            'CONFLICT',
+            'Orphaned change records are read-only until the Jira issue is restored.',
+          );
+        }
+
+        const rules = await deps.configRules.getRules(data.cloudId);
+        if (rules && !rules.projectIds.includes(change.projectId)) {
+          return errorResult(
+            'FORBIDDEN',
+            'New scans are blocked because this project was removed from configuration.',
+          );
+        }
+
+        // If an active scan is already queued or running, return it idempotently.
+        const latestRun = await repo.findLatestCoverageRun(data.cloudId, change.id);
+        if (latestRun && (latestRun.status === 'queued' || latestRun.status === 'running')) {
+          return {
+            ok: true,
+            value: { run: latestRun, replayed: true },
+          };
+        }
+
+        // NFR-023: Enforce per-user and per-installation rate limits on scan starts.
+        const userDecision = await deps.rateLimiter.consume(
+          `scan:user:${data.cloudId}:${data.accountId}`,
+          perUserLimit,
+          windowSeconds,
+        );
+        if (!userDecision.allowed) {
+          return errorResult('RATE_LIMITED', 'Scan rate limit exceeded for user.', {
+            retryAfterSeconds: userDecision.retryAfterSeconds,
+          });
+        }
+
+        const siteDecision = await deps.rateLimiter.consume(
+          `scan:site:${data.cloudId}`,
+          perSiteLimit,
+          windowSeconds,
+        );
+        if (!siteDecision.allowed) {
+          return errorResult('RATE_LIMITED', 'Scan rate limit exceeded for site.', {
+            retryAfterSeconds: siteDecision.retryAfterSeconds,
+          });
+        }
+
+        const createdAt = now();
+        const run: CoverageRun = {
+          id: generateId(),
+          changeId: change.id,
+          status: 'queued',
+          scannerVersion: SCANNER_VERSION,
+          artifactCount: 0,
+          decidedCount: 0,
+          gapCount: 0,
+          coveragePercent: 0,
+          triggeredBy: data.accountId,
+          createdAt,
+        };
+
+        await deps.db.withTransaction(async (tx) => {
+          await repo.insertCoverageRun(data.cloudId, run, tx);
+          await repo.updateChange(
+            data.cloudId,
+            change.id,
+            { status: 'scanning', updatedAt: createdAt },
+            tx,
+          );
+        });
+
+        await deps.asyncDispatcher.enqueueScanBatch({
+          cloudId: data.cloudId,
+          accountId: data.accountId,
+          correlationId: data.correlationId,
+          changeId: change.id,
+          runId: run.id,
+          cursor: 0,
+          scannerVersion: SCANNER_VERSION,
+        });
+
+        deps.logger?.info('Impact scan queued', {
+          correlationId: data.correlationId,
+          cloudId: data.cloudId,
+          service: 'change-impact',
+          operation: 'startScan',
+          outcome: 'success',
+          durationMs: Date.now() - startedMs,
+        });
+
+        return { ok: true, value: { run, replayed: false } };
+      } catch {
+        deps.logger?.error('Failed to start impact scan', {
+          correlationId: data.correlationId,
+          cloudId: data.cloudId,
+          service: 'change-impact',
+          operation: 'startScan',
+          outcome: 'error',
+          errorCode: 'DEPENDENCY_UNAVAILABLE',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult('DEPENDENCY_UNAVAILABLE', 'Unable to enqueue impact scan.');
+      }
+    },
+
+    async processScanBatch(input: unknown): Promise<Result<CoverageRun>> {
+      const parsed = ScanBatchEventPayloadSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+
+      try {
+        const run = await executeScanBatch(
+          {
+            db: deps.db,
+            repo,
+            discovery: deps.discovery,
+            readability: deps.readability,
+            scanProgress: deps.scanProgress,
+            asyncDispatcher: deps.asyncDispatcher,
+            logger: deps.logger,
+            now,
+            generateId,
+          },
+          parsed.data,
+        );
+        return { ok: true, value: run };
+      } catch {
+        return errorResult('NOT_FOUND', 'Scan run or change record not found.');
+      }
+    },
+
+    async getScanStatus(input: unknown) {
+      const parsed = GetScanStatusInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const run = data.runId
+          ? await repo.findCoverageRunById(data.cloudId, data.runId)
+          : await repo.findLatestCoverageRun(data.cloudId, data.changeId);
+
+        if (!run || run.changeId !== data.changeId) {
+          return errorResult('NOT_FOUND', 'Coverage run not found.');
+        }
+
+        const progress = await deps.scanProgress.get(
+          getScanProgressKey(data.cloudId, data.changeId, run.id),
+        );
+
+        return {
+          ok: true,
+          value: {
+            run,
+            ...(progress
+              ? {
+                  progress: {
+                    cursor: progress.cursor,
+                    totalCandidates: progress.totalCandidates,
+                    discoveredCount: progress.discoveredCount,
+                    partialReasons: progress.partialReasons,
+                  },
+                }
+              : {}),
+          },
+        };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to load scan status.');
+      }
+    },
+
+    async listImpactArtifacts(input: unknown) {
+      const parsed = ListImpactArtifactsInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+
+        const result = await repo.listImpactArtifacts(data.cloudId, data.changeId, {
+          disposition: data.disposition,
+          accessStatus: data.accessStatus,
+          limit: data.limit,
+          offset: data.offset,
+        });
+
+        return {
+          ok: true,
+          value: {
+            items: result.items,
+            total: result.total,
+            limit: data.limit,
+            offset: data.offset,
+          },
+        };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to list impact artifacts.');
+      }
+    },
+
+    async addManualArtifact(input: unknown): Promise<Result<ImpactArtifact>> {
+      const parsed = AddManualArtifactInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        if (change.status === 'orphaned') {
+          return errorResult('CONFLICT', 'Orphaned change records are read-only.');
+        }
+
+        const probe = await deps.readability.probe({
+          artifactType: data.artifactType,
+          artifactRef: data.artifactRef,
+          relationships: data.relationships,
+          source: 'manual',
+          correlationId: data.correlationId,
+        });
+
+        const timestamp = now();
+        const artifact = await deps.db.withTransaction(async (tx) => {
+          const saved = await repo.upsertImpactArtifact(
+            data.cloudId,
+            {
+              id: generateId(),
+              changeId: data.changeId,
+              artifactType: data.artifactType,
+              artifactRef: data.artifactRef,
+              title: probe.accessStatus === 'available' ? probe.title : undefined,
+              relationships: data.relationships,
+              accessStatus: probe.accessStatus,
+              accessStatusCheckedAt: probe.accessStatusCheckedAt,
+              accessStatusSource: 'manual',
+              accessStatusContext: probe.accessStatusContext,
+              disposition: 'unknown',
+              severity: data.severity,
+              ownerId: data.ownerId,
+              requiredAction: data.requiredAction,
+              evidenceUrl: data.evidenceUrl,
+              rationale: data.rationale,
+              source: 'manual',
+              now: timestamp,
+            },
+            tx,
+          );
+
+          const metrics = await repo.computeCoverageMetrics(data.cloudId, data.changeId, tx);
+          await repo.updateChange(
+            data.cloudId,
+            data.changeId,
+            {
+              coveragePercent: metrics.coveragePercent,
+              coverageStatus:
+                metrics.artifactCount > 0 && metrics.decidedCount === metrics.artifactCount
+                  ? 'complete'
+                  : 'incomplete',
+              updatedAt: timestamp,
+            },
+            tx,
+          );
+
+          return saved;
+        });
+
+        return { ok: true, value: artifact };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to add manual artifact.');
+      }
+    },
+
+    async updateArtifactDisposition(input: unknown): Promise<Result<ImpactArtifact>> {
+      const parsed = UpdateArtifactDispositionInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        if (change.status === 'orphaned') {
+          return errorResult('CONFLICT', 'Orphaned change records are read-only.');
+        }
+
+        const timestamp = now();
+        const updated = await deps.db.withTransaction(async (tx) => {
+          const artifact = await repo.updateArtifactDisposition(
+            data.cloudId,
+            data.changeId,
+            data.artifactId,
+            {
+              disposition: data.disposition,
+              severity: data.severity,
+              ownerId: data.ownerId,
+              requiredAction: data.requiredAction,
+              evidenceUrl: data.evidenceUrl,
+              rationale: data.rationale,
+              decidedBy: data.accountId,
+              decidedAt: timestamp,
+            },
+            tx,
+          );
+
+          if (!artifact) {
+            return null;
+          }
+
+          const metrics = await repo.computeCoverageMetrics(data.cloudId, data.changeId, tx);
+          await repo.updateChange(
+            data.cloudId,
+            data.changeId,
+            {
+              coveragePercent: metrics.coveragePercent,
+              coverageStatus:
+                metrics.artifactCount > 0 && metrics.decidedCount === metrics.artifactCount
+                  ? 'complete'
+                  : 'incomplete',
+              updatedAt: timestamp,
+            },
+            tx,
+          );
+
+          const latestRun = await repo.findLatestCoverageRun(data.cloudId, data.changeId, tx);
+          if (latestRun) {
+            await repo.updateCoverageRun(
+              data.cloudId,
+              latestRun.id,
+              {
+                artifactCount: metrics.artifactCount,
+                decidedCount: metrics.decidedCount,
+                gapCount: metrics.gapCount,
+                coveragePercent: metrics.coveragePercent,
+              },
+              tx,
+            );
+          }
+
+          return artifact;
+        });
+
+        if (!updated) {
+          return errorResult('NOT_FOUND', 'Impact artifact not found.');
+        }
+
+        return { ok: true, value: updated };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to update artifact disposition.');
+      }
+    },
+
+    async recheckArtifactReadability(input: unknown): Promise<Result<ImpactArtifact>> {
+      const parsed = RecheckArtifactReadabilityInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const existing = await repo.findArtifactById(data.cloudId, data.changeId, data.artifactId);
+        if (!existing) {
+          return errorResult('NOT_FOUND', 'Impact artifact not found.');
+        }
+
+        const probe = await deps.readability.probe({
+          artifactType: existing.artifactType,
+          artifactRef: existing.artifactRef,
+          relationships: existing.relationships,
+          source: 'manual',
+          correlationId: data.correlationId,
+        });
+
+        const updated = await deps.db.withTransaction(async (tx) => {
+          const saved = await repo.updateArtifactReadability(
+            data.cloudId,
+            data.changeId,
+            data.artifactId,
+            {
+              accessStatus: probe.accessStatus,
+              accessStatusCheckedAt: probe.accessStatusCheckedAt,
+              accessStatusSource: 'manual',
+              accessStatusContext: probe.accessStatusContext,
+              title: probe.accessStatus === 'available' ? probe.title : undefined,
+            },
+            tx,
+          );
+
+          const metrics = await repo.computeCoverageMetrics(data.cloudId, data.changeId, tx);
+          await repo.updateChange(
+            data.cloudId,
+            data.changeId,
+            {
+              coveragePercent: metrics.coveragePercent,
+              coverageStatus:
+                metrics.artifactCount > 0 && metrics.decidedCount === metrics.artifactCount
+                  ? 'complete'
+                  : 'incomplete',
+              updatedAt: probe.accessStatusCheckedAt,
+            },
+            tx,
+          );
+
+          return saved;
+        });
+
+        if (!updated) {
+          return errorResult('NOT_FOUND', 'Impact artifact not found.');
+        }
+
+        return { ok: true, value: updated };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to re-check artifact readability.');
+      }
+    },
+  };
+}

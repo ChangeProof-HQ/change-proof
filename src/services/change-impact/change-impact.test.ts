@@ -1,0 +1,607 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { describe, expect, it } from 'vitest';
+import {
+  createChangeImpactService,
+  createSqlConfigRulePort,
+  type AsyncScanDispatcherPort,
+  type ChangeDiscoveryPort,
+  type DiscoveredCandidate,
+  type RateLimitStorePort,
+  type ReadabilityProbePort,
+  type ScanBatchEventPayload,
+  type ScanProgressState,
+  type ScanProgressStorePort,
+  type SqlDatabase,
+  type SqlExecutor,
+  type SqlParameter,
+} from './index';
+
+function createMigrationTestDb(): { db: SqlDatabase; raw: DatabaseSync } {
+  const raw = new DatabaseSync(':memory:');
+  const migrationSql = readFileSync(
+    resolve(process.cwd(), 'migrations/0001_initial_schema.sql'),
+    'utf8',
+  );
+  raw.exec(migrationSql);
+
+  const toSqliteParams = (params: readonly SqlParameter[]) =>
+    params.map((p) => (typeof p === 'boolean' ? (p ? 1 : 0) : p));
+
+  const executor: SqlExecutor = {
+    async query<Row = Record<string, unknown>>(sql: string, params: readonly SqlParameter[]) {
+      const stmt = raw.prepare(sql);
+      const rows = stmt.all(...toSqliteParams(params)) as Row[];
+      return { rows };
+    },
+    async execute(sql: string, params: readonly SqlParameter[]) {
+      const stmt = raw.prepare(sql);
+      const info = stmt.run(...toSqliteParams(params));
+      return { changes: Number(info.changes) };
+    },
+  };
+
+  const db: SqlDatabase = {
+    ...executor,
+    async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+      raw.exec('BEGIN IMMEDIATE');
+      try {
+        const result = await fn(executor);
+        raw.exec('COMMIT');
+        return result;
+      } catch (err) {
+        raw.exec('ROLLBACK');
+        throw err;
+      }
+    },
+  };
+
+  return { db, raw };
+}
+
+function seedConfigAndPart(raw: DatabaseSync, cloudId = 'cloud-1'): void {
+  const now = '2026-01-01T00:00:00.000Z';
+  raw
+    .prepare(
+      `INSERT INTO app_config (
+        cloud_id, id, project_ids, change_issue_type_id, part_issue_type_id,
+        supplier_issue_type_id, certification_issue_type_id, coverage_threshold,
+        stale_document_days, notification_recipients, agent_enabled, mcp_enabled,
+        analytics_enabled, data_retention_days, updated_by, updated_at, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      cloudId,
+      'cfg-1',
+      JSON.stringify(['10001', '10002']),
+      '10010',
+      '10011',
+      '10012',
+      '10013',
+      90,
+      30,
+      JSON.stringify([]),
+      1,
+      0,
+      1,
+      2555,
+      'acc-admin',
+      now,
+      now,
+    );
+
+  raw
+    .prepare(
+      `INSERT INTO part_record (
+        cloud_id, id, part_number, name, description, lifecycle_status,
+        owner_id, jira_issue_key, confluence_page_id, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      cloudId,
+      'part-1',
+      'PN-100',
+      'Bracket Assembly',
+      'Primary mounting bracket',
+      'active',
+      'acc-maya',
+      'PART-100',
+      null,
+      now,
+      now,
+    );
+}
+
+function createInMemoryProgressStore(): ScanProgressStorePort & {
+  map: Map<string, ScanProgressState>;
+} {
+  const map = new Map<string, ScanProgressState>();
+  return {
+    map,
+    async get(key) {
+      return map.get(key) ?? null;
+    },
+    async set(key, value) {
+      map.set(key, value);
+    },
+    async delete(key) {
+      map.delete(key);
+    },
+  };
+}
+
+function createInMemoryRateLimiter(): RateLimitStorePort {
+  const counts = new Map<string, number>();
+  return {
+    async consume(key, limit) {
+      const next = (counts.get(key) ?? 0) + 1;
+      counts.set(key, next);
+      return next <= limit
+        ? { allowed: true, retryAfterSeconds: 0 }
+        : { allowed: false, retryAfterSeconds: 60 };
+    },
+  };
+}
+
+function createTestHarness(options?: {
+  directCandidates?: DiscoveredCandidate[];
+  graphCandidates?: DiscoveredCandidate[];
+  graphPartial?: boolean;
+  missingScopes?: string[];
+  perUserLimit?: number;
+}) {
+  const { db, raw } = createMigrationTestDb();
+  seedConfigAndPart(raw, 'cloud-1');
+  seedConfigAndPart(raw, 'cloud-2');
+
+  const scanProgress = createInMemoryProgressStore();
+  const enqueued: ScanBatchEventPayload[] = [];
+  const asyncDispatcher: AsyncScanDispatcherPort = {
+    async enqueueScanBatch(payload) {
+      enqueued.push(payload);
+    },
+  };
+
+  const discovery: ChangeDiscoveryPort = {
+    async discoverDirectLinks() {
+      return options?.directCandidates ?? [];
+    },
+    async discoverGraphLinks() {
+      return {
+        candidates: options?.graphCandidates ?? [],
+        partial: options?.graphPartial ?? false,
+        missingScopes: options?.missingScopes ?? [],
+      };
+    },
+  };
+
+  let probeAccessOverride: Record<string, 'available' | 'restricted' | 'missing' | 'unavailable'> =
+    {};
+
+  const readability: ReadabilityProbePort = {
+    async probe(input) {
+      const status =
+        probeAccessOverride[input.artifactRef] ??
+        (input.artifactType === 'external_link' ? 'unverified' : 'available');
+      return {
+        accessStatus: status,
+        accessStatusCheckedAt: '2026-01-02T00:00:00.000Z',
+        accessStatusSource: input.source,
+        accessStatusContext: status === 'missing' ? 'app' : 'user',
+        title: `Secret Title for ${input.artifactRef}`,
+      };
+    },
+  };
+
+  let idSeq = 0;
+  const service = createChangeImpactService({
+    db,
+    configRules: createSqlConfigRulePort(db),
+    discovery,
+    readability,
+    scanProgress,
+    rateLimiter: createInMemoryRateLimiter(),
+    asyncDispatcher,
+    now: () => '2026-01-02T00:00:00.000Z',
+    generateId: () => `id-${++idSeq}`,
+    rateLimitConfig: {
+      perUserLimit: options?.perUserLimit ?? 10,
+      perSiteLimit: 50,
+      windowSeconds: 60,
+    },
+  });
+
+  return {
+    db,
+    raw,
+    service,
+    scanProgress,
+    enqueued,
+    setProbeStatus(ref: string, status: 'available' | 'restricted' | 'missing' | 'unavailable') {
+      probeAccessOverride = { ...probeAccessOverride, [ref]: status };
+    },
+  };
+}
+
+describe('ChangeImpactService', () => {
+  it('creates changes, enforces project/issue-type rules, deduplicates issue keys, and filters workspace', async () => {
+    const { service } = createTestHarness();
+
+    // Unconfigured project -> FORBIDDEN
+    const badProject = await service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-1',
+      jiraIssueKey: 'ECO-10',
+      projectId: '99999',
+      issueTypeId: '10010',
+      title: 'Change A',
+      description: 'Desc',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Safety',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    expect(badProject.ok).toBe(false);
+    if (!badProject.ok) {
+      expect(badProject.error.code).toBe('FORBIDDEN');
+    }
+
+    // Wrong issue type -> VALIDATION_ERROR
+    const badType = await service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-2',
+      jiraIssueKey: 'ECO-10',
+      projectId: '10001',
+      issueTypeId: '99999',
+      title: 'Change A',
+      description: 'Desc',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Safety',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    expect(badType.ok).toBe(false);
+    if (!badType.ok) {
+      expect(badType.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    // Valid intake
+    const created = await service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-3',
+      jiraIssueKey: 'ECO-10',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Bracket Revision B',
+      description: 'Thickness update',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Strength improvement',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.status).toBe('draft');
+
+    // Duplicate Jira issue key resolves to the same ChangeRecord (FEAT-001)
+    const duplicate = await service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-4',
+      jiraIssueKey: 'ECO-10',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Duplicate Attempt',
+      description: 'Ignored',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Ignored',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    expect(duplicate.ok).toBe(true);
+    if (duplicate.ok) {
+      expect(duplicate.value.id).toBe(created.value.id);
+    }
+
+    // Workspace filtering
+    const listed = await service.listChanges({
+      cloudId: 'cloud-1',
+      correlationId: 'c-5',
+      riskLevel: 'high',
+      partId: 'part-1',
+    });
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value.total).toBe(1);
+      expect(listed.value.items[0]?.jiraIssueKey).toBe('ECO-10');
+    }
+
+    // Tenant isolation (NFR-024): cloud-2 sees zero rows
+    const otherTenant = await service.getChange({
+      cloudId: 'cloud-2',
+      correlationId: 'c-6',
+      changeId: created.value.id,
+    });
+    expect(otherTenant.ok).toBe(false);
+    if (!otherTenant.ok) {
+      expect(otherTenant.error.code).toBe('NOT_FOUND');
+    }
+  });
+
+  it('processes chunked scans in batches of 100, deduplicates links, redacts non-available titles, and marks partial on missing graph scope', async () => {
+    const directCandidates: DiscoveredCandidate[] = Array.from({ length: 249 }, (_, i) => ({
+      artifactType: 'jira_work_item',
+      artifactRef: `ENG-${String(i + 1).padStart(3, '0')}`,
+      relationships: ['implements'],
+      source: 'link_scan',
+    }));
+    // Duplicate ENG-001 discovered by graph with 'tests' relationship -> merged canonically
+    const graphCandidates: DiscoveredCandidate[] = [
+      {
+        artifactType: 'jira_work_item',
+        artifactRef: 'ENG-001',
+        relationships: ['tests'],
+        source: 'graph_scan',
+      },
+      {
+        artifactType: 'confluence_page',
+        artifactRef: 'page-restricted',
+        relationships: ['documents'],
+        source: 'graph_scan',
+      },
+    ];
+
+    const harness = createTestHarness({
+      directCandidates,
+      graphCandidates,
+      graphPartial: true,
+      missingScopes: ['read:graph:confluence'],
+    });
+    harness.setProbeStatus('page-restricted', 'restricted');
+
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-1',
+      jiraIssueKey: 'ECO-20',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Chunked Scan Change',
+      description: '250 artifacts',
+      changeType: 'process',
+      partId: 'part-1',
+      reason: 'Line update',
+      ownerId: 'acc-maya',
+      riskLevel: 'medium',
+    });
+    if (!created.ok) throw new Error('Expected change creation to succeed');
+
+    const scanStart = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-2',
+      changeId: created.value.id,
+    });
+    expect(scanStart.ok).toBe(true);
+    if (!scanStart.ok) return;
+    expect(scanStart.value.replayed).toBe(false);
+    expect(harness.enqueued).toHaveLength(1);
+
+    // Idempotent active scan replay returns the same run
+    const replayStart = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-3',
+      changeId: created.value.id,
+    });
+    expect(replayStart.ok).toBe(true);
+    if (replayStart.ok) {
+      expect(replayStart.value.replayed).toBe(true);
+      expect(replayStart.value.run.id).toBe(scanStart.value.run.id);
+    }
+
+    // Drain the queued batches (100 + 100 + 50 = 250 total unique artifacts)
+    let safety = 0;
+    while (harness.enqueued.length > 0 && safety < 10) {
+      const event = harness.enqueued.shift()!;
+      const batchRes = await harness.service.processScanBatch(event);
+      expect(batchRes.ok).toBe(true);
+      safety += 1;
+    }
+    expect(safety).toBe(3);
+
+    const status = await harness.service.getScanStatus({
+      cloudId: 'cloud-1',
+      correlationId: 'c-4',
+      changeId: created.value.id,
+      runId: scanStart.value.run.id,
+    });
+    expect(status.ok).toBe(true);
+    if (status.ok) {
+      expect(status.value.run.status).toBe('partial');
+      expect(status.value.run.artifactCount).toBe(250);
+      expect(status.value.run.gapCount).toBe(1);
+    }
+
+    // Verify NFR-034 redaction on restricted artifact and canonical relationships on ENG-001
+    const artifacts = await harness.service.listImpactArtifacts({
+      cloudId: 'cloud-1',
+      correlationId: 'c-5',
+      changeId: created.value.id,
+      limit: 500,
+    });
+    expect(artifacts.ok).toBe(true);
+    if (artifacts.ok) {
+      const restricted = artifacts.value.items.find((a) => a.artifactRef === 'page-restricted');
+      expect(restricted?.accessStatus).toBe('restricted');
+      expect(restricted?.title).toBeUndefined();
+
+      const eng001 = artifacts.value.items.find((a) => a.artifactRef === 'ENG-001');
+      expect(eng001?.relationships).toEqual(['implements', 'tests']);
+      expect(eng001?.title).toBe('Secret Title for ENG-001');
+    }
+  });
+
+  it('enforces NFR-023 rate limits on scan starts', async () => {
+    const harness = createTestHarness({ perUserLimit: 1 });
+    const c1 = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-1',
+      jiraIssueKey: 'ECO-30',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Change 1',
+      description: 'Desc',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Reason',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    const c2 = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-2',
+      jiraIssueKey: 'ECO-31',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Change 2',
+      description: 'Desc',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Reason',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    if (!c1.ok || !c2.ok) throw new Error('Setup failed');
+
+    const first = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-3',
+      changeId: c1.value.id,
+    });
+    expect(first.ok).toBe(true);
+
+    const limited = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-4',
+      changeId: c2.value.id,
+    });
+    expect(limited.ok).toBe(false);
+    if (!limited.ok) {
+      expect(limited.error.code).toBe('RATE_LIMITED');
+      expect(limited.error.retryAfterSeconds).toBe(60);
+    }
+  });
+
+  it('supports manual artifact linking, disposition updates, readability re-checks, and orphaned read-only guard', async () => {
+    const harness = createTestHarness();
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-1',
+      jiraIssueKey: 'ECO-40',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Manual Link Test',
+      description: 'Desc',
+      changeType: 'supplier',
+      partId: 'part-1',
+      reason: 'New supplier',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    if (!created.ok) throw new Error('Setup failed');
+
+    harness.setProbeStatus('9001', 'restricted');
+    const manual = await harness.service.addManualArtifact({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-2',
+      changeId: created.value.id,
+      artifactType: 'confluence_page',
+      artifactRef: '9001',
+      relationships: ['documents'],
+      severity: 'high',
+    });
+    expect(manual.ok).toBe(true);
+    if (!manual.ok) return;
+    expect(manual.value.source).toBe('manual');
+    expect(manual.value.accessStatus).toBe('restricted');
+    expect(manual.value.title).toBeUndefined();
+
+    // Grant access and re-check readability
+    harness.setProbeStatus('9001', 'available');
+    const rechecked = await harness.service.recheckArtifactReadability({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-3',
+      changeId: created.value.id,
+      artifactId: manual.value.id,
+    });
+    expect(rechecked.ok).toBe(true);
+    if (rechecked.ok) {
+      expect(rechecked.value.accessStatus).toBe('available');
+      expect(rechecked.value.title).toBe('Secret Title for 9001');
+    }
+
+    // Set disposition -> updates coveragePercent to 100
+    const updated = await harness.service.updateArtifactDisposition({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-4',
+      changeId: created.value.id,
+      artifactId: manual.value.id,
+      disposition: 'affected',
+      rationale: 'SOP requires revision',
+    });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.disposition).toBe('affected');
+      expect(updated.value.decidedBy).toBe('acc-maya');
+    }
+
+    const refreshed = await harness.service.getChange({
+      cloudId: 'cloud-1',
+      correlationId: 'c-5',
+      changeId: created.value.id,
+    });
+    expect(refreshed.ok).toBe(true);
+    if (refreshed.ok) {
+      expect(refreshed.value.coveragePercent).toBe(100);
+      expect(refreshed.value.coverageStatus).toBe('complete');
+    }
+
+    // Mark orphaned -> blocks further mutations
+    const orphaned = await harness.service.markChangeOrphaned({
+      cloudId: 'cloud-1',
+      correlationId: 'c-6',
+      changeId: created.value.id,
+    });
+    expect(orphaned.ok).toBe(true);
+    const blockedDisposition = await harness.service.updateArtifactDisposition({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-7',
+      changeId: created.value.id,
+      artifactId: manual.value.id,
+      disposition: 'not_affected',
+    });
+    expect(blockedDisposition.ok).toBe(false);
+    if (!blockedDisposition.ok) {
+      expect(blockedDisposition.error.code).toBe('CONFLICT');
+    }
+  });
+});

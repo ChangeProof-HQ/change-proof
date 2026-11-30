@@ -1,0 +1,50 @@
+import {
+  ScanBatchEventPayloadSchema,
+  type ChangeImpactService,
+  type CoverageRun,
+} from '../../services/change-impact';
+import { AppError, ERROR_CODES } from '../lib/errors';
+import { createLogger } from '../lib/logger';
+
+export interface AsyncQueueEvent {
+  body: unknown;
+  context?: {
+    correlationId?: string;
+  };
+}
+
+export interface ScanWorkerDependencies {
+  changeImpactService: Pick<ChangeImpactService, 'processScanBatch'>;
+}
+
+/**
+ * Creates the Forge async queue consumer handler (`processScanBatch`) referenced by `manifest.yml`.
+ * Validates the event payload and delegates chunked batch execution to `ChangeImpactService`.
+ * Specs: FEAT-002, architecture.md, NFR-003, NFR-034.
+ */
+export function createScanWorkerHandler(deps: ScanWorkerDependencies) {
+  return async function processScanBatch(event: AsyncQueueEvent): Promise<CoverageRun> {
+    const parsed = ScanBatchEventPayloadSchema.parse(event.body);
+    const logger = createLogger({
+      correlationId: parsed.correlationId,
+      resolver: 'processScanBatch',
+    });
+
+    const result = await deps.changeImpactService.processScanBatch(parsed);
+    if (!result.ok) {
+      logger.warn('Scan worker batch failed', {
+        code: result.error.code,
+        runId: parsed.runId,
+      });
+      throw new AppError(ERROR_CODES.INTERNAL_ERROR, result.error.message);
+    }
+
+    logger.info('Scan worker batch completed', {
+      runId: result.value.id,
+      status: result.value.status,
+      artifactCount: result.value.artifactCount,
+    });
+
+    return result.value;
+  };
+}
