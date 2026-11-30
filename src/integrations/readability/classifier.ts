@@ -69,6 +69,22 @@ function isJiraBackedArtifact(artifactType: ArtifactType): boolean {
   );
 }
 
+export function extractConfluencePageId(refOrUrl: string): string {
+  const queryMatch = /[?&]pageId=(\d+)/i.exec(refOrUrl);
+  if (queryMatch?.[1]) {
+    return queryMatch[1];
+  }
+  const pagesMatch = /\/wiki\/spaces\/[^/]+\/pages\/(\d+)/i.exec(refOrUrl);
+  if (pagesMatch?.[1]) {
+    return pagesMatch[1];
+  }
+  const directIdMatch = /^\d+$/.exec(refOrUrl.trim());
+  if (directIdMatch?.[0]) {
+    return directIdMatch[0];
+  }
+  return refOrUrl;
+}
+
 function isPermissionOrNotFoundError(err: unknown): err is IntegrationError {
   if (!(err instanceof IntegrationError)) {
     return false;
@@ -143,7 +159,8 @@ export function createReadabilityClassifier(
         return { exists: true };
       }
       if (artifactType === 'confluence_page') {
-        await deps.confluence.getPageMetadataProbe({ correlationId }, artifactRef);
+        const pageId = extractConfluencePageId(artifactRef);
+        await deps.confluence.getPageMetadataProbe({ correlationId }, pageId);
         return { exists: true };
       }
       return { status: 'unknown', reason: 'Unsupported artifact type for metadata probe.' };
@@ -231,9 +248,10 @@ export function createReadabilityClassifier(
           };
         }
 
+        const pageId = extractConfluencePageId(input.artifactRef);
         const page = await deps.confluence.getPage(
           { correlationId: input.correlationId, authContext: 'user' },
-          input.artifactRef,
+          pageId,
           { includeBody: input.includeContent },
         );
         return {

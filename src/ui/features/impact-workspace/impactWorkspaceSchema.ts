@@ -164,6 +164,15 @@ export function isPastIsoDate(dateStr: string): boolean {
   return dateStr < today;
 }
 
+export const LookupJiraIssueResponseSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: z.string(),
+  description: z.string(),
+  assigneeAccountId: z.string().optional(),
+});
+export type LookupJiraIssueResponse = z.infer<typeof LookupJiraIssueResponseSchema>;
+
 export function mapCoverageStatusToBadge(
   status: CoverageStatus,
 ): 'complete' | 'incomplete' | 'stale' | 'unknown' {

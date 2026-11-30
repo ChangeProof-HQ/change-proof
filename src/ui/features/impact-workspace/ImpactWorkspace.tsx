@@ -112,6 +112,8 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [isLookingUpJira, setIsLookingUpJira] = useState(false);
+  const [autofillNotice, setAutofillNotice] = useState<string | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
@@ -223,6 +225,29 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
       return next;
     });
     setDraft((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function handleJiraKeyAutofill(explicitKey?: string) {
+    const rawKey = (explicitKey ?? draft.jiraIssueKey).trim().toUpperCase();
+    if (!/^[A-Z0-9]+-\d+$/.test(rawKey)) {
+      return;
+    }
+    setIsLookingUpJira(true);
+    try {
+      const issue = await client.lookupJiraIssue({ jiraIssueKey: rawKey });
+      setDraft((prev) => ({
+        ...prev,
+        jiraIssueKey: rawKey,
+        title: prev.title.trim() ? prev.title : issue.title,
+        description: prev.description.trim() ? prev.description : issue.description,
+        ownerId: prev.ownerId.trim() ? prev.ownerId : (issue.assigneeAccountId ?? prev.ownerId),
+      }));
+      setAutofillNotice(`Auto-filled from Jira: "${issue.title}"`);
+    } catch {
+      setAutofillNotice(null);
+    } finally {
+      setIsLookingUpJira(false);
+    }
   }
 
   function handleIntakeSubmit(event: FormEvent<HTMLFormElement>) {
@@ -344,9 +369,19 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
             <form onSubmit={handleIntakeSubmit} noValidate>
               <div className="cp-impact-intake-grid">
                 <div className="cp-impact-field">
-                  <label htmlFor="intake-issue-key" className="cp-impact-label">
-                    Jira issue key
-                  </label>
+                  <div className="cp-impact-label-row">
+                    <label htmlFor="intake-issue-key" className="cp-impact-label">
+                      Jira issue key
+                    </label>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary cp-impact-autofill-btn"
+                      onClick={() => handleJiraKeyAutofill()}
+                      disabled={isLookingUpJira || !draft.jiraIssueKey.trim()}
+                    >
+                      {isLookingUpJira ? 'Fetching…' : 'Autofill from Jira'}
+                    </button>
+                  </div>
                   <input
                     id="intake-issue-key"
                     type="text"
@@ -357,9 +392,15 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                     }
                     value={draft.jiraIssueKey}
                     placeholder="ENG-101"
-                    disabled={createMutation.isPending}
+                    disabled={createMutation.isPending || isLookingUpJira}
                     onChange={(event) => updateDraft('jiraIssueKey', event.target.value)}
+                    onBlur={() => handleJiraKeyAutofill()}
                   />
+                  {autofillNotice ? (
+                    <p className="cp-impact-autofill-hint" role="status">
+                      ✓ {autofillNotice}
+                    </p>
+                  ) : null}
                   {fieldErrors.jiraIssueKey ? (
                     <p className="cp-impact-error-text" role="alert">
                       {fieldErrors.jiraIssueKey}

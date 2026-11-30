@@ -257,4 +257,33 @@ describe('change resolvers', () => {
     expect(run.status).toBe('complete');
     expect(service.processScanBatch).toHaveBeenCalledTimes(1);
   });
+
+  it('looks up Jira issue for autofill', async () => {
+    const service = makeMockService();
+    const mockGetIssue = vi.fn().mockResolvedValue({
+      id: 'issue-30',
+      key: 'ENGS-30',
+      title: 'Redesign wire clips',
+      description: 'Test description',
+      assigneeAccountId: 'acc-larry',
+    });
+    const resolvers = createChangeResolvers({
+      changeImpactService: service,
+      auth: { canAccessProject: async () => true },
+      jira: {
+        listProjects: vi.fn().mockResolvedValue([]),
+        getIssue: mockGetIssue,
+      },
+    });
+
+    const result = await resolvers.lookupJiraIssue({
+      payload: { jiraIssueKey: 'ENGS-30' },
+      context: VALID_CONTEXT,
+    });
+
+    expect(result.key).toBe('ENGS-30');
+    expect(result.title).toBe('Redesign wire clips');
+    expect(result.description).toBe('Test description');
+    expect(result.assigneeAccountId).toBe('acc-larry');
+  });
 });

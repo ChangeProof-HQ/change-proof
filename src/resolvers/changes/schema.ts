@@ -227,6 +227,20 @@ export const RecheckArtifactReadabilityRequestSchema = z
   })
   .strict();
 
+export const LookupJiraIssueRequestSchema = z
+  .object({
+    jiraIssueKey: z.string().trim().min(1),
+  })
+  .strict();
+
+export const LookupJiraIssueOutputSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  title: z.string(),
+  description: z.string(),
+  assigneeAccountId: z.string().optional(),
+});
+
 export type ChangeRecordOutput = z.infer<typeof ChangeRecordOutputSchema>;
 export type ImpactArtifactOutput = z.infer<typeof ImpactArtifactOutputSchema>;
 export type CoverageRunOutput = z.infer<typeof CoverageRunOutputSchema>;
@@ -234,3 +248,4 @@ export type ListChangesOutput = z.infer<typeof ListChangesOutputSchema>;
 export type StartScanOutput = z.infer<typeof StartScanOutputSchema>;
 export type GetScanStatusOutput = z.infer<typeof GetScanStatusOutputSchema>;
 export type ListImpactArtifactsOutput = z.infer<typeof ListImpactArtifactsOutputSchema>;
+export type LookupJiraIssueOutput = z.infer<typeof LookupJiraIssueOutputSchema>;

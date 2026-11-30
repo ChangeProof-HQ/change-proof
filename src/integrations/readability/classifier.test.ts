@@ -48,6 +48,16 @@ describe('Two-step readability probe and NFR-034 redaction (FEAT-002, NFR-017, N
     expect(confResult.title).toBe('Thermal Qualification Protocol');
     expect(confResult.content).toContain('85C');
     expect(calls[1]?.authContext).toBe('user');
+
+    const confUrlResult = await adapter.readability.probe({
+      artifactType: 'confluence_page',
+      artifactRef: 'https://one-atlas-ixbx.atlassian.net/wiki/pages/viewpage.action?pageId=9001',
+      relationships: ['documents'],
+      correlationId: 'corr-avail-url',
+      includeContent: true,
+    });
+    expect(confUrlResult.accessStatus).toBe('available');
+    expect(confUrlResult.title).toBe('Thermal Qualification Protocol');
   });
 
   it('uses two-step probe (user 404/403 -> app metadata 200) to classify restricted and drops title/content', async () => {

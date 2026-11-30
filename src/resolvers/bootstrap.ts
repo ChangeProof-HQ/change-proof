@@ -4,6 +4,7 @@ import { sql } from '@forge/sql';
 import { Queue } from '@forge/events';
 import {
   createIntegrationAdapter,
+  extractConfluencePageId,
   type ForgeApiProvider,
   type IntegrationAdapter,
   type JiraClient,
@@ -558,9 +559,11 @@ export function createProductionDiscoveryPort(
         const remoteLinks = await integration.jira.getRemoteLinks(reqCtx, params.jiraIssueKey);
         if (Array.isArray(remoteLinks)) {
           for (const rlink of remoteLinks) {
+            const isConfluence = rlink.url.includes('/wiki/');
+            const pageId = isConfluence ? extractConfluencePageId(rlink.url) : null;
             candidates.push({
-              artifactType: rlink.url.includes('/wiki/') ? 'confluence_page' : 'external_link',
-              artifactRef: rlink.url,
+              artifactType: isConfluence ? 'confluence_page' : 'external_link',
+              artifactRef: (isConfluence && pageId) ? pageId : rlink.url,
               relationships: ['references'],
               source: 'link_scan',
             });

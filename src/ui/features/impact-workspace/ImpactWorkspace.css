@@ -269,3 +269,22 @@
   justify-content: flex-end;
   gap: var(--space-sm);
 }
+
+.cp-impact-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.cp-impact-autofill-btn {
+  padding: var(--space-xs);
+  font-size: var(--text-caption-size);
+  min-height: unset;
+  height: auto;
+}
+
+.cp-impact-autofill-hint {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  color: var(--primary);
+}
