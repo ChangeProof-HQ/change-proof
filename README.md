@@ -5,8 +5,7 @@ tests, suppliers, and teams, and shows what the assessment did not cover. It is 
 app for Jira Cloud and Confluence Cloud, with a Rovo impact agent and read-only MCP tools for external
 engineering agents.
 
-**Status:** pre-code. The repository is scaffolded from the specification; Phase 0 (Foundation) creates
-the manifests, toolchain, CI, and base test harness before feature work starts.
+Phase and task state live in GitHub issues labeled `phase`.
 
 ## Repository layout
 
@@ -14,11 +13,15 @@ the manifests, toolchain, CI, and base test harness before feature work starts.
 |---|---|
 | `src/ui` | Custom UI client: screens, components, theme, bridge client |
 | `src/resolvers` | Forge function layer: authentication, validation, routing, async dispatch |
-| `src/services` | Domain services over Forge SQL: change and impact, coverage and packets, approvals and audit, configuration, notifications, analytics |
+| `src/services` | Domain services over Forge SQL: change and impact, coverage and packets, approvals and audit, configuration, notifications, analytics, scan |
 | `src/integrations` | Jira, Confluence, Teamwork Graph, and readability probes |
 | `src/agent` | Rovo agent, packaged skill, MCP tool implementations |
-| `migrations` | Forward-only Forge SQL migrations |
+| `src/test` | Shared Vitest setup and Forge bridge mock |
+| `migrations` | Forward-only Forge SQL migrations and their invariant suites |
 | `evals` | Golden-set model quality harness |
+| `tests` | Phase gate suites |
+| `e2e` | Playwright end-to-end specs |
+| `scripts` | Token generation and repository tooling |
 | `.contracts` | Frozen MCP tool contract |
 | `.assets` | Visual asset ledger and generated source assets |
 | `.decisions` | Architecture decision records |
@@ -36,7 +39,7 @@ the manifests, toolchain, CI, and base test harness before feature work starts.
 
 ## Running it
 
-The commands are defined in [AGENTS.md](AGENTS.md#commands) and are wired during Phase 0:
+The commands are defined in [AGENTS.md](AGENTS.md#commands):
 
 ```bash
 npm ci

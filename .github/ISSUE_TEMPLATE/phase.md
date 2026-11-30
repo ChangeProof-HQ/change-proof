@@ -21,7 +21,6 @@ Target:
 - Contracts:
 - Telemetry:
 - NFRs:
-- Monetization:
 
 ## Gate
 
@@ -30,6 +29,7 @@ closes when the gate passes:
 - All child tasks closed and unit tests pass
 - Integration and acceptance tests pass against the contracts and criteria
 - All declared screen states verified (empty, loading, error, success)
+- Every declared screen and state rendered and judged against the UI area's craft rules, the screen's declared focus, and the design direction the map names
 - Schema constraints and migrations verified
-- Declared telemetry events (`EVT-###`) verified with payload validation
+- Product events declared by `architecture.md` verified with payload validation
 - Quantitative NFR targets verified (latency budgets, security, auth standards)
