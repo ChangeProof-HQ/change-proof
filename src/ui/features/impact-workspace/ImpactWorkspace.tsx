@@ -1,24 +1,757 @@
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
-import { AppShell, PHASE_0_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell, PHASE_1_NAV_ITEMS } from '../../components/AppShell';
+import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
+import { StatusBadge } from '../../components/StatusBadge';
+import {
+  createBridgeImpactWorkspaceClient,
+  IMPACT_WORKSPACE_QUERY_KEY,
+  type ImpactWorkspaceApiClient,
+} from './impactWorkspaceApi';
+import {
+  ChangeStatusSchema,
+  ChangeTypeSchema,
+  DEFAULT_CHANGE_INTAKE_DRAFT,
+  isPastIsoDate,
+  mapCoverageStatusToBadge,
+  RiskLevelSchema,
+  validateChangeIntakeDraft,
+  type ChangeIntakeDraft,
+  type ChangeRecord,
+  type ChangeStatus,
+  type ChangeType,
+  type CreateChangeInput,
+  type RiskLevel,
+} from './impactWorkspaceSchema';
+import './ImpactWorkspace.css';
+
+const PAGE_SIZE = 25;
+
+export interface ImpactWorkspaceProps {
+  apiClient?: ImpactWorkspaceApiClient;
+}
+
+const STATUS_FILTER_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'scanning', label: 'Scanning' },
+  { value: 'assessing', label: 'Assessing' },
+  { value: 'in_review', label: 'In review' },
+  { value: 'approved', label: 'Approved' },
+  { value: 'implementing', label: 'Implementing' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'orphaned', label: 'Orphaned' },
+] as const;
+
+const RISK_FILTER_OPTIONS = [
+  { value: '', label: 'All risks' },
+  { value: 'critical', label: 'Critical' },
+  { value: 'high', label: 'High' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'low', label: 'Low' },
+] as const;
+
+function formatLabel(value: string): string {
+  return value
+    .split('_')
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
+}
 
 /**
- * Impact Workspace screen (FEAT-001).
- * Phase 0 renders the empty workspace state with the empty-workbench illustration.
+ * Impact Workspace screen (/, FEAT-001, FEAT-003, 01-impact-workspace.md, NFR-001, NFR-031).
  */
-export function ImpactWorkspace() {
+export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
+  const client = useMemo(() => apiClient ?? createBridgeImpactWorkspaceClient(), [apiClient]);
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const searchTerm = searchParams.get('search') ?? '';
+  const rawStatus = searchParams.get('status') ?? '';
+  const statusFilter: ChangeStatus | undefined = ChangeStatusSchema.safeParse(rawStatus).success
+    ? (rawStatus as ChangeStatus)
+    : undefined;
+  const rawRisk = searchParams.get('risk') ?? '';
+  const riskFilter: RiskLevel | undefined = RiskLevelSchema.safeParse(rawRisk).success
+    ? (rawRisk as RiskLevel)
+    : undefined;
+  const rawOffset = Number(searchParams.get('offset') ?? '0');
+  const offset = Number.isInteger(rawOffset) && rawOffset >= 0 ? rawOffset : 0;
+
+  const hasActiveFilters = Boolean(searchTerm.trim() || statusFilter || riskFilter);
+
+  const [selectedChangeKey, setSelectedChangeKey] = useState<string | null>(null);
+  const [isIntakeOpen, setIsIntakeOpen] = useState(false);
+  const [draft, setDraft] = useState<ChangeIntakeDraft>(DEFAULT_CHANGE_INTAKE_DRAFT);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const [isOffline, setIsOffline] = useState(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false,
+  );
+
+  const riskFilterId = useId();
+
+  useEffect(() => {
+    function handleOnline() {
+      setIsOffline(false);
+    }
+    function handleOffline() {
+      setIsOffline(true);
+    }
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  const queryParams = useMemo(
+    () => ({
+      ...(searchTerm.trim() ? { search: searchTerm.trim() } : {}),
+      ...(statusFilter ? { status: statusFilter } : {}),
+      ...(riskFilter ? { riskLevel: riskFilter } : {}),
+      limit: PAGE_SIZE,
+      offset,
+    }),
+    [searchTerm, statusFilter, riskFilter, offset],
+  );
+
+  const changesQuery = useQuery({
+    queryKey: [...IMPACT_WORKSPACE_QUERY_KEY, queryParams],
+    queryFn: () => client.listChanges(queryParams),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (input: CreateChangeInput) => client.createChange(input),
+    onSuccess: (created) => {
+      queryClient.invalidateQueries({ queryKey: IMPACT_WORKSPACE_QUERY_KEY });
+      setIsIntakeOpen(false);
+      setDraft(DEFAULT_CHANGE_INTAKE_DRAFT);
+      setFieldErrors({});
+      setSelectedChangeKey(created.jiraIssueKey);
+      setSuccessMessage(`Change ${created.jiraIssueKey} created in Draft status.`);
+      setAnnouncement(`Change ${created.jiraIssueKey} created.`);
+    },
+    onError: () => {
+      setSuccessMessage(null);
+      setAnnouncement('Failed to create change.');
+    },
+  });
+
+  const items: ChangeRecord[] = changesQuery.data?.items ?? [];
+  const total = changesQuery.data?.total ?? 0;
+
+  const summary = useMemo(() => {
+    const atRisk = items.filter(
+      (item) =>
+        item.riskLevel === 'high' ||
+        item.riskLevel === 'critical' ||
+        item.coverageStatus === 'incomplete' ||
+        item.coverageStatus === 'stale',
+    ).length;
+
+    const withCoverage = items.filter((item) => typeof item.coveragePercent === 'number');
+    const avgCoverage =
+      withCoverage.length > 0
+        ? Math.round(
+            withCoverage.reduce((acc, item) => acc + (item.coveragePercent ?? 0), 0) /
+              withCoverage.length,
+          )
+        : null;
+
+    const openGapsCount = items.filter(
+      (item) => item.coverageStatus === 'incomplete' || item.coverageStatus === 'stale',
+    ).length;
+
+    return { atRisk, avgCoverage, openGapsCount };
+  }, [items]);
+
+  function updateUrlParam(key: string, value: string) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value.trim()) {
+        next.set(key, value);
+      } else {
+        next.delete(key);
+      }
+      if (key !== 'offset') {
+        next.delete('offset');
+      }
+      return next;
+    });
+  }
+
+  function clearFilters() {
+    setSearchParams({});
+  }
+
+  function updateDraft<K extends keyof ChangeIntakeDraft>(key: K, value: ChangeIntakeDraft[K]) {
+    setFieldErrors((prev) => {
+      if (!(key in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setDraft((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function handleIntakeSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isOffline || createMutation.isPending) {
+      return;
+    }
+
+    const errors = validateChangeIntakeDraft(draft);
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
+      setAnnouncement('Fix validation errors before creating the change.');
+      return;
+    }
+
+    createMutation.mutate({
+      jiraIssueKey: draft.jiraIssueKey.trim().toUpperCase(),
+      projectId: draft.projectId.trim(),
+      issueTypeId: draft.issueTypeId.trim(),
+      title: draft.title.trim(),
+      description: draft.description,
+      changeType: draft.changeType,
+      partId: draft.partId.trim(),
+      reason: draft.reason.trim(),
+      ownerId: draft.ownerId.trim(),
+      implementationDate: draft.implementationDate.trim() || undefined,
+      riskLevel: draft.riskLevel,
+    });
+  }
+
+  const contextLine = useMemo(() => {
+    if (changesQuery.isPending) {
+      return 'Loading workspace…';
+    }
+    return total === 1 ? '1 engineering change in scope' : `${total} engineering changes in scope`;
+  }, [changesQuery.isPending, total]);
+
+  const showPastDateWarning = Boolean(
+    draft.implementationDate.trim() && isPastIsoDate(draft.implementationDate.trim()),
+  );
+
   return (
-    <AppShell
-      title="Impact Workspace"
-      context="No Jira project configured"
-      navItems={PHASE_0_NAV_ITEMS}
-    >
-      <EmptyState
-        illustrationSrc={emptyWorkbenchUrl}
-        illustrationAlt="Clean workbench with a single unlinked tag, indicating no engineering changes are in scope yet"
-        headline="No engineering changes in scope"
-        body="Create a change issue in a configured Jira project to start tracing impacted artifacts and coverage."
-      />
+    <AppShell title="Impact Workspace" context={contextLine} navItems={PHASE_1_NAV_ITEMS}>
+      <div className="cp-impact-workspace">
+        <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
+          {announcement}
+        </div>
+
+        {isOffline ? (
+          <div className="cp-impact-banner cp-impact-banner--warning" role="alert">
+            <div className="cp-impact-banner-body">
+              <p className="cp-impact-banner-title">You are offline</p>
+              <p className="cp-impact-banner-text">
+                Creating or updating changes is disabled until connectivity returns.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
+        {successMessage ? (
+          <div className="cp-impact-banner cp-impact-banner--success" role="status">
+            <div className="cp-impact-banner-body">
+              <p className="cp-impact-banner-title">{successMessage}</p>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="cp-impact-header-actions">
+          <div className="cp-impact-action-group">
+            <button
+              type="button"
+              className="cp-btn cp-btn-primary"
+              onClick={() => {
+                setSuccessMessage(null);
+                setIsIntakeOpen((open) => !open);
+              }}
+              aria-expanded={isIntakeOpen}
+            >
+              {isIntakeOpen ? 'Close intake form' : 'Create change'}
+            </button>
+
+            <button
+              type="button"
+              className="cp-btn cp-btn-secondary"
+              disabled={!selectedChangeKey}
+              onClick={() => {
+                if (selectedChangeKey) {
+                  navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
+                }
+              }}
+            >
+              Open change
+            </button>
+          </div>
+        </div>
+
+        {isIntakeOpen ? (
+          <section className="cp-impact-intake-card" aria-labelledby="intake-heading">
+            <h2 id="intake-heading" className="cp-impact-banner-title">
+              New engineering change
+            </h2>
+
+            {createMutation.isError ? (
+              <div className="cp-impact-banner cp-impact-banner--error" role="alert">
+                <div className="cp-impact-banner-body">
+                  <p className="cp-impact-banner-title">Failed to create change</p>
+                  <p className="cp-impact-banner-text">
+                    {createMutation.error instanceof Error
+                      ? createMutation.error.message
+                      : 'An unexpected error occurred while saving the change.'}
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
+            <form onSubmit={handleIntakeSubmit} noValidate>
+              <div className="cp-impact-intake-grid">
+                <div className="cp-impact-field">
+                  <label htmlFor="intake-issue-key" className="cp-impact-label">
+                    Jira issue key
+                  </label>
+                  <input
+                    id="intake-issue-key"
+                    type="text"
+                    className={
+                      fieldErrors.jiraIssueKey
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.jiraIssueKey}
+                    placeholder="ENG-101"
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('jiraIssueKey', event.target.value)}
+                  />
+                  {fieldErrors.jiraIssueKey ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.jiraIssueKey}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field">
+                  <label htmlFor="intake-part-id" className="cp-impact-label">
+                    Linked part
+                  </label>
+                  <input
+                    id="intake-part-id"
+                    type="text"
+                    className={
+                      fieldErrors.partId
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.partId}
+                    placeholder="PART-4402"
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('partId', event.target.value)}
+                  />
+                  {fieldErrors.partId ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.partId}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field cp-impact-field--full">
+                  <label htmlFor="intake-title" className="cp-impact-label">
+                    Title
+                  </label>
+                  <input
+                    id="intake-title"
+                    type="text"
+                    className={
+                      fieldErrors.title
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.title}
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('title', event.target.value)}
+                  />
+                  {fieldErrors.title ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.title}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field">
+                  <label htmlFor="intake-type" className="cp-impact-label">
+                    Change type
+                  </label>
+                  <select
+                    id="intake-type"
+                    className="cp-impact-select"
+                    value={draft.changeType}
+                    disabled={createMutation.isPending}
+                    onChange={(event) =>
+                      updateDraft('changeType', ChangeTypeSchema.parse(event.target.value))
+                    }
+                  >
+                    {ChangeTypeSchema.options.map((opt: ChangeType) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="cp-impact-field">
+                  <label htmlFor="intake-risk" className="cp-impact-label">
+                    Risk level
+                  </label>
+                  <select
+                    id="intake-risk"
+                    className="cp-impact-select"
+                    value={draft.riskLevel}
+                    disabled={createMutation.isPending}
+                    onChange={(event) =>
+                      updateDraft('riskLevel', RiskLevelSchema.parse(event.target.value))
+                    }
+                  >
+                    {RiskLevelSchema.options.map((opt: RiskLevel) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="cp-impact-field">
+                  <label htmlFor="intake-owner" className="cp-impact-label">
+                    Owner
+                  </label>
+                  <input
+                    id="intake-owner"
+                    type="text"
+                    className={
+                      fieldErrors.ownerId
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.ownerId}
+                    placeholder="acc-maya"
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('ownerId', event.target.value)}
+                  />
+                  {fieldErrors.ownerId ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.ownerId}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field">
+                  <label htmlFor="intake-date" className="cp-impact-label">
+                    Implementation date (optional)
+                  </label>
+                  <input
+                    id="intake-date"
+                    type="date"
+                    className={
+                      fieldErrors.implementationDate
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.implementationDate}
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('implementationDate', event.target.value)}
+                  />
+                  {showPastDateWarning ? (
+                    <p className="cp-impact-warning-text" role="status">
+                      Retrospective date: this implementation date is in the past.
+                    </p>
+                  ) : null}
+                  {fieldErrors.implementationDate ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.implementationDate}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field cp-impact-field--full">
+                  <label htmlFor="intake-reason" className="cp-impact-label">
+                    Reason for change
+                  </label>
+                  <input
+                    id="intake-reason"
+                    type="text"
+                    className={
+                      fieldErrors.reason
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.reason}
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('reason', event.target.value)}
+                  />
+                  {fieldErrors.reason ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.reason}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field cp-impact-field--full">
+                  <label htmlFor="intake-description" className="cp-impact-label">
+                    Description
+                  </label>
+                  <textarea
+                    id="intake-description"
+                    rows={3}
+                    className="cp-impact-textarea"
+                    value={draft.description}
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('description', event.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="cp-impact-form-actions">
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost"
+                  onClick={() => setIsIntakeOpen(false)}
+                  disabled={createMutation.isPending}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="cp-btn cp-btn-primary"
+                  disabled={createMutation.isPending || isOffline}
+                >
+                  {createMutation.isPending ? 'Creating…' : 'Save change'}
+                </button>
+              </div>
+            </form>
+          </section>
+        ) : null}
+
+        {changesQuery.isPending ? (
+          <section
+            className="cp-impact-skeleton"
+            aria-label="Loading impact workspace"
+            aria-busy="true"
+          >
+            <div className="cp-impact-summary-grid">
+              <div className="cp-impact-skeleton-block" />
+              <div className="cp-impact-skeleton-block" />
+              <div className="cp-impact-skeleton-block" />
+            </div>
+            <div className="cp-impact-skeleton-block" />
+            <div className="cp-impact-skeleton-block" />
+          </section>
+        ) : null}
+
+        {changesQuery.isError ? (
+          <div className="cp-impact-banner cp-impact-banner--error" role="alert">
+            <div className="cp-impact-banner-body">
+              <p className="cp-impact-banner-title">Unable to load changes</p>
+              <p className="cp-impact-banner-text">
+                {changesQuery.error instanceof Error
+                  ? changesQuery.error.message
+                  : 'An unexpected error occurred while loading the impact workspace.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="cp-btn cp-btn-secondary"
+              onClick={() => changesQuery.refetch()}
+            >
+              Retry
+            </button>
+          </div>
+        ) : null}
+
+        {!changesQuery.isPending && !changesQuery.isError ? (
+          <>
+            <section className="cp-impact-summary-grid" aria-label="Workspace summary">
+              <article className="cp-impact-card">
+                <h2 className="cp-impact-card-label">Changes at risk</h2>
+                <p className="cp-impact-card-value">{summary.atRisk}</p>
+              </article>
+              <article className="cp-impact-card">
+                <h2 className="cp-impact-card-label">Average coverage</h2>
+                <p className="cp-impact-card-value">
+                  {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
+                </p>
+              </article>
+              <article className="cp-impact-card">
+                <h2 className="cp-impact-card-label">Open gaps</h2>
+                <p className="cp-impact-card-value">{summary.openGapsCount}</p>
+              </article>
+            </section>
+
+            <DataTableToolbar
+              searchValue={searchTerm}
+              onSearchChange={(val) => updateUrlParam('search', val)}
+              searchPlaceholder="Search by key, title, or part…"
+              searchLabel="Search changes"
+              filterOptions={STATUS_FILTER_OPTIONS}
+              activeFilter={statusFilter ?? ''}
+              onFilterChange={(val) => updateUrlParam('status', val)}
+              filterLabel="Status filter"
+              resultCountText={`${total} ${total === 1 ? 'change' : 'changes'}`}
+              extraControls={
+                <div className="cp-impact-filters">
+                  <label htmlFor={riskFilterId} className="cp-sr-only">
+                    Risk filter
+                  </label>
+                  <select
+                    id={riskFilterId}
+                    className="cp-impact-select"
+                    value={riskFilter ?? ''}
+                    onChange={(event) => updateUrlParam('risk', event.target.value)}
+                    aria-label="Risk filter"
+                  >
+                    {RISK_FILTER_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              }
+            />
+
+            {items.length === 0 ? (
+              hasActiveFilters ? (
+                <EmptyState
+                  illustrationSrc={emptyWorkbenchUrl}
+                  illustrationAlt="Clean workbench with a single unlinked tag, indicating no matching changes"
+                  headline="No matching changes"
+                  body="No engineering changes match your current search or filter criteria."
+                  action={
+                    <button type="button" className="cp-btn cp-btn-secondary" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  }
+                />
+              ) : (
+                <EmptyState
+                  illustrationSrc={emptyWorkbenchUrl}
+                  illustrationAlt="Clean workbench with a single unlinked tag, indicating no engineering changes are in scope yet"
+                  headline="No engineering changes in scope"
+                  body="Create a change issue in a configured Jira project to start tracing impacted artifacts and coverage."
+                  action={
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-primary"
+                      onClick={() => setIsIntakeOpen(true)}
+                    >
+                      Create change
+                    </button>
+                  }
+                />
+              )
+            ) : (
+              <>
+                <div className="cp-impact-table-wrap">
+                  <table className="cp-impact-table" aria-label="Engineering changes">
+                    <thead>
+                      <tr>
+                        <th scope="col">Key</th>
+                        <th scope="col">Title</th>
+                        <th scope="col">Type</th>
+                        <th scope="col">Part</th>
+                        <th scope="col">Owner</th>
+                        <th scope="col">Implementation date</th>
+                        <th scope="col">Risk</th>
+                        <th scope="col">Coverage</th>
+                        <th scope="col">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {items.map((change) => {
+                        const isSelected = selectedChangeKey === change.jiraIssueKey;
+                        return (
+                          <tr
+                            key={change.id}
+                            aria-selected={isSelected}
+                            onClick={() => setSelectedChangeKey(change.jiraIssueKey)}
+                          >
+                            <th scope="row">
+                              <Link
+                                to={`/changes/${encodeURIComponent(change.jiraIssueKey)}`}
+                                className="cp-impact-key-link"
+                                onClick={(event) => event.stopPropagation()}
+                              >
+                                {change.jiraIssueKey}
+                              </Link>
+                            </th>
+                            <td className="cp-impact-title-cell">{change.title}</td>
+                            <td>{formatLabel(change.changeType)}</td>
+                            <td>{change.partId}</td>
+                            <td>{change.ownerId}</td>
+                            <td>{change.implementationDate ?? 'Not set'}</td>
+                            <td>{formatLabel(change.riskLevel)}</td>
+                            <td>
+                              <div className="cp-impact-coverage-cell">
+                                <StatusBadge
+                                  status={mapCoverageStatusToBadge(change.coverageStatus)}
+                                  label={
+                                    typeof change.coveragePercent === 'number'
+                                      ? `${change.coveragePercent}%`
+                                      : formatLabel(change.coverageStatus)
+                                  }
+                                />
+                              </div>
+                            </td>
+                            <td>{formatLabel(change.status)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {total > PAGE_SIZE ? (
+                  <div className="cp-impact-pagination" role="navigation" aria-label="Pagination">
+                    <span>
+                      Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
+                    </span>
+                    <div className="cp-impact-action-group">
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary"
+                        disabled={offset === 0}
+                        onClick={() =>
+                          updateUrlParam('offset', String(Math.max(0, offset - PAGE_SIZE)))
+                        }
+                      >
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary"
+                        disabled={offset + PAGE_SIZE >= total}
+                        onClick={() => updateUrlParam('offset', String(offset + PAGE_SIZE))}
+                      >
+                        Next
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            )}
+          </>
+        ) : null}
+      </div>
     </AppShell>
   );
 }

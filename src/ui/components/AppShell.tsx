@@ -16,6 +16,11 @@ export const PHASE_0_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Workspace', to: '/', icon: 'impact' },
 ];
 
+export const PHASE_1_NAV_ITEMS: readonly NavItem[] = [
+  { label: 'Workspace', to: '/', icon: 'impact' },
+  { label: 'Settings', to: '/settings', icon: 'gap' },
+];
+
 export const FULL_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Workspace', to: '/', icon: 'impact' },
   { label: 'Registry', to: '/registry', icon: 'coverage' },
@@ -39,7 +44,7 @@ export interface AppShellProps {
 export function AppShell({
   title,
   context,
-  navItems = PHASE_0_NAV_ITEMS,
+  navItems = PHASE_1_NAV_ITEMS,
   settingsTo,
   onSettingsClick,
   children,

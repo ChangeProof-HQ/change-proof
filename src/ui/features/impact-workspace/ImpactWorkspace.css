@@ -1,0 +1,271 @@
+.cp-impact-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+}
+
+.cp-impact-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.cp-impact-action-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cp-impact-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.cp-impact-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-md);
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--border);
+  background-color: var(--surface);
+}
+
+.cp-impact-card-label {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  line-height: var(--text-caption-line-height);
+  color: var(--text-secondary);
+}
+
+.cp-impact-card-value {
+  margin: 0;
+  font-size: var(--text-h1-size);
+  font-weight: var(--text-h1-weight);
+  line-height: var(--text-h1-line-height);
+  color: var(--text-primary);
+}
+
+.cp-impact-banner {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--border);
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.cp-impact-banner--error {
+  background-color: var(--error-100);
+  border-color: var(--error-300);
+  color: var(--error-900);
+}
+
+.cp-impact-banner--warning {
+  background-color: var(--warning-100);
+  border-color: var(--warning-300);
+  color: var(--warning-900);
+}
+
+.cp-impact-banner--success {
+  background-color: var(--success-100);
+  border-color: var(--success-300);
+  color: var(--success-900);
+}
+
+.cp-impact-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.cp-impact-banner-title {
+  margin: 0;
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--text-body-strong-line-height);
+}
+
+.cp-impact-banner-text {
+  margin: 0;
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+}
+
+.cp-impact-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.cp-impact-skeleton-block {
+  height: var(--space-2xl);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-secondary);
+}
+
+.cp-impact-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cp-impact-select {
+  min-height: var(--button-height);
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+}
+
+.cp-impact-table-wrap {
+  overflow-x: auto;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+}
+
+.cp-impact-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.cp-impact-table th,
+.cp-impact-table td {
+  padding: var(--space-sm) var(--space-md);
+  border-bottom: var(--border-width) solid var(--border);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+  vertical-align: middle;
+}
+
+.cp-impact-table thead th {
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-secondary);
+  background-color: var(--surface-secondary);
+}
+
+.cp-impact-table tbody tr {
+  min-height: var(--table-row-height);
+  cursor: pointer;
+}
+
+.cp-impact-table tbody tr:hover {
+  background-color: var(--surface-secondary);
+}
+
+.cp-impact-table tbody tr[aria-selected='true'] {
+  background-color: var(--primary-100);
+}
+
+.cp-impact-title-cell {
+  max-width: calc(var(--sidebar-width) * 1.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-impact-key-link {
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--primary-700);
+}
+
+.cp-impact-coverage-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cp-impact-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.cp-impact-intake-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-lg);
+  border: var(--border-width) solid var(--border);
+  background-color: var(--surface);
+}
+
+.cp-impact-intake-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+.cp-impact-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.cp-impact-field--full {
+  grid-column: 1 / -1;
+}
+
+.cp-impact-label {
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-impact-input,
+.cp-impact-textarea {
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+}
+
+.cp-impact-input {
+  min-height: var(--button-height);
+}
+
+.cp-impact-input--error,
+.cp-impact-textarea--error {
+  border-color: var(--error-500);
+}
+
+.cp-impact-error-text {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  color: var(--error-700);
+}
+
+.cp-impact-warning-text {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  color: var(--warning-900);
+}
+
+.cp-impact-form-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
