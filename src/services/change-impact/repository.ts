@@ -140,7 +140,7 @@ interface ChangeRecordRow {
   title: string;
   description: string;
   change_type: ChangeType;
-  part_id: string;
+  part_id: string | null;
   reason: string;
   disposition: ChangeDisposition;
   status: ChangeStatus;
@@ -208,7 +208,7 @@ function mapChangeRow(row: ChangeRecordRow): ChangeRecord {
     title: row.title,
     description: row.description,
     changeType: row.change_type,
-    partId: row.part_id,
+    ...(row.part_id !== null && row.part_id.trim().length > 0 ? { partId: row.part_id } : {}),
     reason: row.reason,
     disposition: row.disposition,
     status: row.status,
@@ -424,7 +424,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
           record.title,
           record.description,
           record.changeType,
-          record.partId,
+          record.partId ?? null,
           record.reason,
           record.disposition,
           record.status,
@@ -450,7 +450,6 @@ export function createChangeImpactRepository(db: SqlDatabase) {
           | 'title'
           | 'description'
           | 'changeType'
-          | 'partId'
           | 'reason'
           | 'ownerId'
           | 'riskLevel'
@@ -460,7 +459,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
           | 'lastScanAt'
           | 'updatedAt'
         >
-      > & { implementationDate?: string | null },
+      > & { partId?: string | null; implementationDate?: string | null },
       executor: SqlExecutor = db,
     ): Promise<void> {
       const setClauses: string[] = [];
@@ -480,7 +479,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       }
       if (patch.partId !== undefined) {
         setClauses.push('part_id = ?');
-        params.push(patch.partId);
+        params.push(patch.partId ?? null);
       }
       if (patch.reason !== undefined) {
         setClauses.push('reason = ?');

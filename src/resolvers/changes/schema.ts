@@ -12,6 +12,7 @@ import {
   ChangeTypeSchema,
   CoverageRunStatusSchema,
   CoverageStatusSchema,
+  isPartRequiredForChangeType,
   IsoDateSchema,
   JiraIssueKeySchema,
   RiskLevelSchema,
@@ -30,7 +31,7 @@ export const ChangeRecordOutputSchema = z.object({
   title: z.string(),
   description: z.string(),
   changeType: ChangeTypeSchema,
-  partId: z.string().min(1),
+  partId: z.string().min(1).optional(),
   reason: z.string(),
   disposition: ChangeDispositionSchema,
   status: ChangeStatusSchema,
@@ -106,14 +107,23 @@ export const CreateChangeRequestSchema = z
     title: z.string().trim().min(1).max(200),
     description: z.string().max(10000),
     changeType: ChangeTypeSchema,
-    partId: z.string().trim().min(1, 'A linked part is required before saving a change.'),
+    partId: z.string().trim().max(100).nullable().optional(),
     reason: z.string().trim().min(1).max(2000),
     ownerId: z.string().trim().min(1),
     implementationDate: IsoDateSchema.optional(),
     riskLevel: RiskLevelSchema,
     disposition: ChangeDispositionSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((data, ctx) => {
+    if (isPartRequiredForChangeType(data.changeType) && (!data.partId || data.partId.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['partId'],
+        message: 'A linked part is required for design, material, and supplier changes.',
+      });
+    }
+  });
 
 export const ListChangesRequestSchema = z
   .object({
@@ -147,7 +157,7 @@ export const UpdateChangeRequestSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     description: z.string().max(10000).optional(),
     changeType: ChangeTypeSchema.optional(),
-    partId: z.string().trim().min(1, 'A linked part is required before saving a change.').optional(),
+    partId: z.string().trim().max(100).nullable().optional(),
     reason: z.string().trim().min(1).max(2000).optional(),
     ownerId: z.string().trim().min(1).optional(),
     implementationDate: IsoDateSchema.nullable().optional(),

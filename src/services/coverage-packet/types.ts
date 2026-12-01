@@ -161,7 +161,7 @@ export interface PacketPartSummary {
   id: string;
   partNumber: string;
   name: string;
-  status: 'present' | 'missing';
+  status: 'present' | 'missing' | 'not_applicable';
 }
 
 export interface PacketArtifactItem {

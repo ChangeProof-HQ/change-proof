@@ -153,7 +153,7 @@ CREATE TABLE IF NOT EXISTS change_record (
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   change_type TEXT NOT NULL CHECK (change_type IN ('design', 'material', 'process', 'supplier', 'software', 'documentation', 'other')),
-  part_id TEXT NOT NULL,
+  part_id TEXT,
   reason TEXT NOT NULL,
   disposition TEXT NOT NULL CHECK (disposition IN ('pending', 'approved', 'rejected', 'on_hold')),
   status TEXT NOT NULL CHECK (status IN ('draft', 'scanning', 'assessing', 'in_review', 'approved', 'implementing', 'closed', 'orphaned')),

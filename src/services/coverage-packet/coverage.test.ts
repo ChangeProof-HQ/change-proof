@@ -700,4 +700,39 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
       expect(crossTenantList.error.code).toBe('NOT_FOUND');
     }
   });
+
+  it('only emits missing_part gap for design, material, and supplier changes', () => {
+    const baseChange = {
+      id: 'chg-gap-1',
+      jiraIssueKey: 'ECO-301',
+      projectId: 'proj-1',
+      title: 'Test change',
+      description: '',
+      reason: 'Reason',
+      disposition: 'pending' as const,
+      status: 'assessing' as const,
+      ownerId: 'acc-1',
+      createdBy: 'acc-1',
+      riskLevel: 'medium' as const,
+      coverageStatus: 'incomplete' as const,
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+
+    const designGaps = detectGaps({
+      change: { ...baseChange, changeType: 'design' },
+      artifacts: [],
+      config: { coverageThreshold: 80, staleDocumentDays: 30 },
+      referenceTime: '2026-12-01T00:00:00.000Z',
+    });
+    expect(designGaps.some((g) => g.gapType === 'missing_part')).toBe(true);
+
+    const softwareGaps = detectGaps({
+      change: { ...baseChange, changeType: 'software' },
+      artifacts: [],
+      config: { coverageThreshold: 80, staleDocumentDays: 30 },
+      referenceTime: '2026-12-01T00:00:00.000Z',
+    });
+    expect(softwareGaps.some((g) => g.gapType === 'missing_part')).toBe(false);
+  });
 });

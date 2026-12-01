@@ -43,8 +43,8 @@
       "description": "Category of the change."
     },
     "partId": {
-      "type": "string",
-      "description": "References the PartRecord affected by the change."
+      "type": ["string", "null"],
+      "description": "References the PartRecord affected by the change. Required when changeType is design, material, or supplier; optional otherwise."
     },
     "reason": {
       "type": "string",
@@ -137,7 +137,6 @@
     "title",
     "description",
     "changeType",
-    "partId",
     "reason",
     "disposition",
     "status",

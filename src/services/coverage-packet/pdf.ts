@@ -113,9 +113,13 @@ function buildPacketLines(doc: PacketDocument): PdfTextLine[] {
   pushWrapped(
     `Change ID: ${doc.change.id} | Type: ${doc.change.changeType} | Risk: ${doc.change.riskLevel} | Implementation Date: ${doc.change.implementationDate}`,
   );
-  pushWrapped(
-    `Part: ${doc.part.partNumber} - ${doc.part.name} (${doc.part.status === 'missing' ? 'Missing' : 'Active'})`,
-  );
+  const partStatusLabel =
+    doc.part.status === 'missing'
+      ? 'Missing'
+      : doc.part.status === 'not_applicable'
+        ? 'Not applicable'
+        : 'Active';
+  pushWrapped(`Part: ${doc.part.partNumber} - ${doc.part.name} (${partStatusLabel})`);
 
   pushHeading('Coverage Statement');
   for (const stmtLine of doc.coverageStatement.lines) {
