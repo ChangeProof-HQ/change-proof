@@ -167,7 +167,9 @@ export function synthesizeCoverageStatement(params: {
     );
   }
   if (params.summary.isPartialCoverage) {
-    notCheckedParts.push('latest discovery run was partial');
+    notCheckedParts.push(
+      'direct Jira and Confluence links were checked; indirect Teamwork Graph discovery was skipped (partial scope)',
+    );
   }
   if (params.summary.certificateExpiryEvaluation === 'not_evaluated') {
     notCheckedParts.push('certificate expiry was not evaluated');

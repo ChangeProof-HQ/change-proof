@@ -936,14 +936,16 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     Edit change
                   </button>
 
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-secondary"
-                    disabled={isPacketDisabled}
-                    onClick={() => setIsPacketDialogOpen(true)}
-                  >
-                    Generate packet
-                  </button>
+                  {primaryActionLabel !== 'Generate packet' ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      disabled={isPacketDisabled}
+                      onClick={() => setIsPacketDialogOpen(true)}
+                    >
+                      Generate packet
+                    </button>
+                  ) : null}
 
                   {isAgentEnabled ? (
                     <button
@@ -1278,6 +1280,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                 <td>
                                   <StatusBadge
                                     status={mapAccessStatusToBadge(artifact.accessStatus)}
+                                    label={isAvailable ? 'Readable' : undefined}
                                   />
                                 </td>
                                 <td>

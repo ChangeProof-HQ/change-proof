@@ -211,26 +211,44 @@ export function createJiraClient(transport: TransportClient): JiraClient {
     },
 
     async getUsersBulk(ctx, accountIds) {
-      const uniqueIds = Array.from(new Set(accountIds.map((id) => id.trim()).filter(Boolean)));
+      const uniqueIds = Array.from(new Set(accountIds.map((id) => id.trim()).filter(Boolean))).slice(
+        0,
+        50,
+      );
       if (uniqueIds.length === 0) {
         return [];
       }
-      const qs = uniqueIds
-        .slice(0, 50)
-        .map((id) => `accountId=${encodeURIComponent(id)}`)
-        .join('&');
-      const raw = await transport.request({
-        product: 'jira',
-        authContext: ctx.authContext ?? 'user',
-        operation: 'jira.getUsersBulk',
-        method: 'GET',
-        path: `/rest/api/3/user/bulk?${qs}`,
-        correlationId: ctx.correlationId,
-        schema: JiraBulkUsersSchema,
-      });
-      return raw.values
-        .filter((u) => Boolean(u.accountId && u.displayName))
-        .map((u) => ({ accountId: u.accountId, displayName: u.displayName as string }));
+
+      const fetchBatch = async (ids: string[]) => {
+        const qs = ids.map((id) => `accountId=${encodeURIComponent(id)}`).join('&');
+        const raw = await transport.request({
+          product: 'jira',
+          authContext: ctx.authContext ?? 'user',
+          operation: 'jira.getUsersBulk',
+          method: 'GET',
+          path: `/rest/api/3/user/bulk?${qs}`,
+          correlationId: ctx.correlationId,
+          schema: JiraBulkUsersSchema,
+        });
+        return raw.values
+          .filter((u) => Boolean(u.accountId && u.displayName))
+          .map((u) => ({ accountId: u.accountId, displayName: u.displayName as string }));
+      };
+
+      try {
+        return await fetchBatch(uniqueIds);
+      } catch {
+        // A single invalid/manual accountId (e.g. "larry_mosh") causes Jira bulk lookup to 400;
+        // fall back per ID so valid Atlassian accountIds still resolve to display names.
+        const settled = await Promise.allSettled(uniqueIds.map((id) => fetchBatch([id])));
+        const results: Array<{ accountId: string; displayName: string }> = [];
+        for (const item of settled) {
+          if (item.status === 'fulfilled') {
+            results.push(...item.value);
+          }
+        }
+        return results;
+      }
     },
   };
 }
