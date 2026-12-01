@@ -625,7 +625,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                   </dd>
                 </div>
                 <div className="cp-packet-meta-item">
-                  <dt>Owner</dt>
+                  <dt>Change owner</dt>
                   <dd>{resolveUserName(packetDoc.change.ownerId)}</dd>
                 </div>
               </dl>
@@ -669,7 +669,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                         <th scope="col">Access</th>
                         <th scope="col">Disposition</th>
                         <th scope="col">Severity</th>
-                        <th scope="col">Owner</th>
+                        <th scope="col">Assigned reviewer</th>
                       </tr>
                     </thead>
                     <tbody>
