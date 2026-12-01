@@ -214,6 +214,28 @@
   font-size: var(--text-mono-size);
 }
 
+.cp-change-artifact-link {
+  color: var(--primary);
+  text-decoration: none;
+  font-family: inherit;
+  font-size: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  border-radius: var(--radius-sm);
+}
+
+.cp-change-artifact-link:hover,
+.cp-change-artifact-link:focus-visible {
+  text-decoration: underline;
+  outline: none;
+}
+
+.cp-change-external-icon {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+
 .cp-change-coverage-card {
   display: flex;
   flex-direction: column;
@@ -367,7 +389,13 @@
 }
 
 @keyframes cp-scan-indeterminate {
-  0% { transform: translateX(-100%); }
-  50% { transform: translateX(150%); }
-  100% { transform: translateX(300%); }
+  0% {
+    transform: translateX(-100%);
+  }
+  50% {
+    transform: translateX(150%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
 }

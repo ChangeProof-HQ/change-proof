@@ -53,7 +53,8 @@ const SAMPLE_CHANGES: ChangeRecord[] = [
 ];
 
 function renderImpactWorkspace(
-  apiClient: Partial<ImpactWorkspaceApiClient> & Pick<ImpactWorkspaceApiClient, 'listChanges' | 'createChange'>,
+  apiClient: Partial<ImpactWorkspaceApiClient> &
+    Pick<ImpactWorkspaceApiClient, 'listChanges' | 'createChange'>,
   initialEntries: string[] = ['/'],
 ) {
   const fullClient: ImpactWorkspaceApiClient = {
@@ -275,8 +276,12 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
 
     await waitFor(() => {
       expect(lookupJiraIssue).toHaveBeenCalledWith({ jiraIssueKey: 'ENGS-30' });
-      expect(screen.getByLabelText('Title')).toHaveValue('Redesign wire clips for metal exhaustion');
-      expect(screen.getByLabelText('Description')).toHaveValue('Fatigue testing showed microfractures');
+      expect(screen.getByLabelText('Title')).toHaveValue(
+        'Redesign wire clips for metal exhaustion',
+      );
+      expect(screen.getByLabelText('Description')).toHaveValue(
+        'Fatigue testing showed microfractures',
+      );
     });
   });
 });

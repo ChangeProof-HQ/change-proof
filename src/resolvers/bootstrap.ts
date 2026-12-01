@@ -278,7 +278,11 @@ export function createProductionSqlDatabase(): SqlDatabase {
           try {
             await sql.executeDDL(statement);
           } catch (err) {
-            console.warn('[ForgeSqlDatabase] DDL execution notice:', statement.slice(0, 45).trim(), err);
+            console.warn(
+              '[ForgeSqlDatabase] DDL execution notice:',
+              statement.slice(0, 45).trim(),
+              err,
+            );
             logger.warn('Table DDL statement warning (may already exist)', {
               err: err instanceof Error ? err.message : String(err),
             });
@@ -514,12 +518,18 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
           await queue.push({ body: payload as unknown as Record<string, unknown> });
           dispatched = true;
         } catch (err) {
-          console.warn('[AsyncScanDispatcher] Queue push notice (falling back to inline execution):', err);
+          console.warn(
+            '[AsyncScanDispatcher] Queue push notice (falling back to inline execution):',
+            err,
+          );
         }
       }
       if (!dispatched) {
         try {
-          await processScanBatch({ body: payload, context: { correlationId: payload.correlationId } });
+          await processScanBatch({
+            body: payload,
+            context: { correlationId: payload.correlationId },
+          });
         } catch (err) {
           const logger = createLogger({
             correlationId: payload.correlationId,
@@ -563,7 +573,7 @@ export function createProductionDiscoveryPort(
             const pageId = isConfluence ? extractConfluencePageId(rlink.url) : null;
             candidates.push({
               artifactType: isConfluence ? 'confluence_page' : 'external_link',
-              artifactRef: (isConfluence && pageId) ? pageId : rlink.url,
+              artifactRef: isConfluence && pageId ? pageId : rlink.url,
               relationships: ['references'],
               source: 'link_scan',
             });

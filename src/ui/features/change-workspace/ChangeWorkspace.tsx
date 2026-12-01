@@ -37,6 +37,46 @@ import './ChangeWorkspace.css';
 
 const ARTIFACTS_PAGE_SIZE = 100;
 
+export function resolveArtifactHref(
+  artifactType: string,
+  artifactRef?: string | null,
+  accessStatus?: string,
+): string | null {
+  if (!artifactRef || !artifactRef.trim()) {
+    return null;
+  }
+  if (accessStatus === 'restricted' || accessStatus === 'missing') {
+    return null;
+  }
+
+  const trimmed = artifactRef.trim();
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed;
+  }
+
+  if (artifactType === 'jira_work_item' || /^[A-Z0-9]+-\d+$/i.test(trimmed)) {
+    return `/browse/${encodeURIComponent(trimmed.toUpperCase())}`;
+  }
+
+  if (artifactType === 'confluence_page') {
+    if (/^\d+$/.test(trimmed)) {
+      return `/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
+    }
+    const queryMatch = /[?&]pageId=(\d+)/i.exec(trimmed);
+    if (queryMatch?.[1]) {
+      return `/wiki/pages/viewpage.action?pageId=${queryMatch[1]}`;
+    }
+    return `/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
+  }
+
+  if (artifactType === 'external_link') {
+    return `https://${trimmed}`;
+  }
+
+  return null;
+}
+
 export interface ChangeWorkspaceProps {
   apiClient?: ChangeWorkspaceApiClient;
   issueKeyOverride?: string;
@@ -400,13 +440,14 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const isPacketDisabled =
     isOffline || isOrphaned || missingImplDate || Boolean(coverageSummary?.packetBlocked);
 
-  const primaryActionLabel = isScanRunning || startScanMutation.isPending
-    ? 'Scan running…'
-    : !change?.lastScanAt
-      ? 'Run impact scan'
-      : change.coverageStatus === 'complete' && !isPacketDisabled
-        ? 'Generate packet'
-        : 'Review coverage';
+  const primaryActionLabel =
+    isScanRunning || startScanMutation.isPending
+      ? 'Scan running…'
+      : !change?.lastScanAt
+        ? 'Run impact scan'
+        : change.coverageStatus === 'complete' && !isPacketDisabled
+          ? 'Generate packet'
+          : 'Review coverage';
 
   function handlePrimaryAction() {
     if (!change || isScanRunning) {
@@ -559,9 +600,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                           ? `${cursor} of ${totalCandidates} candidates checked (${progressPercent}%)`
                           : `${discoveredCount} candidates discovered so far`}
                       </span>
-                      <span data-testid="scan-eta-indicator">
-                        {etaText}
-                      </span>
+                      <span data-testid="scan-eta-indicator">{etaText}</span>
                     </div>
                     <div className="cp-scan-progress-track">
                       <div
@@ -803,6 +842,11 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                         <tbody>
                           {filteredArtifacts.map((artifact, index) => {
                             const isAvailable = artifact.accessStatus === 'available';
+                            const artifactHref = resolveArtifactHref(
+                              artifact.artifactType,
+                              artifact.artifactRef,
+                              artifact.accessStatus,
+                            );
                             const isPendingRow =
                               dispositionMutation.isPending &&
                               dispositionMutation.variables?.artifactId === artifact.id;
@@ -819,12 +863,42 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                 onKeyDown={(event) => handleTableKeyDown(event, index)}
                               >
                                 <th scope="row" className="cp-change-ref">
-                                  {artifact.artifactRef}
+                                  {artifactHref ? (
+                                    <a
+                                      href={artifactHref}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="cp-change-artifact-link"
+                                      title={`Open ${artifact.artifactRef} in new tab`}
+                                    >
+                                      {artifact.artifactRef}
+                                      <span className="cp-change-external-icon" aria-hidden="true">
+                                        {' '}↗
+                                      </span>
+                                    </a>
+                                  ) : (
+                                    artifact.artifactRef
+                                  )}
                                 </th>
                                 <td>{formatLabel(artifact.artifactType)}</td>
                                 <td>
                                   {isAvailable ? (
-                                    (artifact.title ?? 'Untitled')
+                                    artifactHref ? (
+                                      <a
+                                        href={artifactHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="cp-change-artifact-link"
+                                        title={`Open ${artifact.title ?? artifact.artifactRef} in new tab`}
+                                      >
+                                        {artifact.title ?? 'Untitled'}
+                                        <span className="cp-change-external-icon" aria-hidden="true">
+                                          {' '}↗
+                                        </span>
+                                      </a>
+                                    ) : (
+                                      (artifact.title ?? 'Untitled')
+                                    )
                                   ) : (
                                     <span className="cp-change-banner-text">Redacted</span>
                                   )}
@@ -1041,34 +1115,62 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                             </tr>
                           </thead>
                           <tbody>
-                            {coverageSummary.gaps.map((gap) => (
-                              <tr key={gap.id}>
-                                <th scope="row">{formatLabel(gap.gapType)}</th>
-                                <td className="cp-change-ref">{gap.artifactRef ?? '—'}</td>
-                                <td>{gap.description}</td>
-                                <td>{formatLabel(gap.severity)}</td>
-                                <td>{formatLabel(gap.status)}</td>
-                                <td>
-                                  {gap.status === 'open' ? (
-                                    <button
-                                      type="button"
-                                      className="cp-btn cp-btn-secondary"
-                                      disabled={isOffline || isOrphaned}
-                                      onClick={() => {
-                                        setResolvingGap(gap);
-                                        setGapAction('resolve');
-                                        setGapNote('');
-                                        setGapNoteError(null);
-                                      }}
-                                    >
-                                      Resolve gap
-                                    </button>
-                                  ) : (
-                                    <span>{gap.resolutionNote ?? 'Closed'}</span>
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
+                            {coverageSummary.gaps.map((gap) => {
+                              const gapHref = gap.artifactRef
+                                ? resolveArtifactHref(
+                                    gap.gapType === 'unreadable_artifact'
+                                      ? 'confluence_page'
+                                      : 'jira_work_item',
+                                    gap.artifactRef,
+                                  )
+                                : null;
+
+                              return (
+                                <tr key={gap.id}>
+                                  <th scope="row">{formatLabel(gap.gapType)}</th>
+                                  <td className="cp-change-ref">
+                                    {gapHref ? (
+                                      <a
+                                        href={gapHref}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="cp-change-artifact-link"
+                                        title={`Open ${gap.artifactRef} in new tab`}
+                                      >
+                                        {gap.artifactRef}
+                                        <span className="cp-change-external-icon" aria-hidden="true">
+                                          {' '}↗
+                                        </span>
+                                      </a>
+                                    ) : (
+                                      gap.artifactRef ?? '—'
+                                    )}
+                                  </td>
+                                  <td>{gap.description}</td>
+                                  <td>{formatLabel(gap.severity)}</td>
+                                  <td>{formatLabel(gap.status)}</td>
+                                  <td>
+                                    {gap.status === 'open' ? (
+                                      <button
+                                        type="button"
+                                        className="cp-btn cp-btn-secondary"
+                                        disabled={isOffline || isOrphaned}
+                                        onClick={() => {
+                                          setResolvingGap(gap);
+                                          setGapAction('resolve');
+                                          setGapNote('');
+                                          setGapNoteError(null);
+                                        }}
+                                      >
+                                        Resolve gap
+                                      </button>
+                                    ) : (
+                                      <span>{gap.resolutionNote ?? 'Closed'}</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
                           </tbody>
                         </table>
                       </div>
