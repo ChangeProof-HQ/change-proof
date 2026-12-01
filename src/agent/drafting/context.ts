@@ -128,7 +128,9 @@ export async function assembleAgentContext(
     changeId: params.changeId,
   });
   if (!changeResult.ok) {
-    throw new Error(`Change lookup failed: ${changeResult.error.code} ${changeResult.error.message}`);
+    throw new Error(
+      `Change lookup failed: ${changeResult.error.code} ${changeResult.error.message}`,
+    );
   }
   const change = changeResult.value;
 

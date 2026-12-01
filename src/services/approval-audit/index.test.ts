@@ -388,15 +388,24 @@ describe('ApprovalAuditService (FEAT-005)', () => {
         `INSERT INTO audit_event (cloud_id, id, actor_id, action, target_type, target_id, correlation_id, occurred_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run('cloud-1', 'evt-1', 'user-1', 'change_created', 'change', 'chg-1', 'corr-1', '2026-01-10T00:00:00.000Z');
+      .run(
+        'cloud-1',
+        'evt-1',
+        'user-1',
+        'change_created',
+        'change',
+        'chg-1',
+        'corr-1',
+        '2026-01-10T00:00:00.000Z',
+      );
 
     expect(() =>
       raw.prepare(`UPDATE audit_event SET reason = 'tampered' WHERE id = 'evt-1'`).run(),
     ).toThrow(/append-only/i);
 
-    expect(() =>
-      raw.prepare(`DELETE FROM audit_event WHERE id = 'evt-1'`).run(),
-    ).toThrow(/append-only/i);
+    expect(() => raw.prepare(`DELETE FROM audit_event WHERE id = 'evt-1'`).run()).toThrow(
+      /append-only/i,
+    );
   });
 
   it('retains former approvers and flags isFormerApprover when project access is lost', async () => {
@@ -480,7 +489,12 @@ describe('ApprovalAuditService (FEAT-005)', () => {
 
     const sentinel = 'CONFIDENTIAL_SECRET_TITLE_XYZ';
     const sanitized = redactRestrictedAuditPayload(
-      JSON.stringify({ artifactRef: 'CONF-999', title: sentinel, content: sentinel, accessStatus: 'restricted' }),
+      JSON.stringify({
+        artifactRef: 'CONF-999',
+        title: sentinel,
+        content: sentinel,
+        accessStatus: 'restricted',
+      }),
     );
     expect(sanitized).not.toContain(sentinel);
     expect(sanitized).toContain('CONF-999');

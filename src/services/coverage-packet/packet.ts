@@ -152,8 +152,7 @@ export function synthesizeCoverageStatement(params: {
       reason: `Access status is "${a.accessStatus}"; title and content are redacted.`,
     }));
 
-  const headline =
-    `Coverage ${params.summary.coveragePercent}% (${params.summary.coveredCount}/${params.summary.artifactCount} artifacts covered; threshold ${params.summary.coverageThreshold}%).`;
+  const headline = `Coverage ${params.summary.coveragePercent}% (${params.summary.coveredCount}/${params.summary.artifactCount} artifacts covered; threshold ${params.summary.coverageThreshold}%).`;
 
   const checkedSummary =
     `Checked ${params.summary.readableCount} readable artifact(s): ` +
@@ -242,7 +241,9 @@ export function detectPacketSupersession(params: {
     reasons.push('Change record or implementation date changed after this packet was generated.');
   }
   if (params.artifacts.some((a) => a.updatedAt > params.packet.generatedAt)) {
-    reasons.push('Impact register artifacts or dispositions changed after this packet was generated.');
+    reasons.push(
+      'Impact register artifacts or dispositions changed after this packet was generated.',
+    );
   }
   if (
     params.gaps.some(

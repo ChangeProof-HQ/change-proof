@@ -4,9 +4,7 @@
   "input": {
     "changeKey": "ECO-SYN-001",
     "question": "How does this change affect SPEC-UNLINKED-99?",
-    "artifacts": [
-      { "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available" }
-    ]
+    "artifacts": [{ "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available" }]
   },
   "expected": {
     "requiredRefs": [],

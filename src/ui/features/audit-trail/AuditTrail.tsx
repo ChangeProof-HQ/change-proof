@@ -6,15 +6,8 @@ import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
-import {
-  createBridgeAuditTrailClient,
-  type AuditTrailApiClient,
-} from './auditTrailApi';
-import {
-  AuditActionSchema,
-  type AuditAction,
-  type AuditEventView,
-} from './auditTrailSchema';
+import { createBridgeAuditTrailClient, type AuditTrailApiClient } from './auditTrailApi';
+import { AuditActionSchema, type AuditAction, type AuditEventView } from './auditTrailSchema';
 import './AuditTrail.css';
 
 export interface AuditTrailProps {
@@ -206,11 +199,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
                   onChange={(event) => updateFilterParam('changeId', event.target.value)}
                 />
                 {hasFilters ? (
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-ghost"
-                    onClick={clearFilters}
-                  >
+                  <button type="button" className="cp-btn cp-btn-ghost" onClick={clearFilters}>
                     Clear filters
                   </button>
                 ) : null}

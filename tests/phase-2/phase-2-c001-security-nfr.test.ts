@@ -126,13 +126,17 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
       })),
     ];
 
-    const readabilityByRef: Record<string, {
-      accessStatus: 'available' | 'restricted' | 'missing' | 'unavailable' | 'unverified' | 'unknown';
-      title?: string;
-      accessStatusCheckedAt: string;
-      accessStatusSource: 'scan';
-      accessStatusContext: 'user';
-    }> = {};
+    const readabilityByRef: Record<
+      string,
+      {
+        accessStatus:
+          'available' | 'restricted' | 'missing' | 'unavailable' | 'unverified' | 'unknown';
+        title?: string;
+        accessStatusCheckedAt: string;
+        accessStatusSource: 'scan';
+        accessStatusContext: 'user';
+      }
+    > = {};
 
     nonAvailableStates.forEach((st, idx) => {
       readabilityByRef[`PAGE-${st.toUpperCase()}-${idx}`] = {
@@ -179,7 +183,9 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
     );
     expect('result' in listRes).toBe(true);
     if ('result' in listRes) {
-      const tools = (listRes.result as { tools: Array<{ name: string; annotations: Record<string, boolean> }> }).tools;
+      const tools = (
+        listRes.result as { tools: Array<{ name: string; annotations: Record<string, boolean> }> }
+      ).tools;
       expect(tools.map((t) => t.name)).toEqual(['get_change_impact', 'get_coverage']);
       for (const t of tools) {
         expect(t.annotations.readOnlyHint).toBe(true);
@@ -199,7 +205,9 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
       },
       caller,
     );
-    expect('error' in writeToolRes && writeToolRes.error.code).toBe(JSON_RPC_ERRORS.METHOD_NOT_FOUND);
+    expect('error' in writeToolRes && writeToolRes.error.code).toBe(
+      JSON_RPC_ERRORS.METHOD_NOT_FOUND,
+    );
 
     // 3. Undeclared argument rejected with -32602
     const extraArgRes = await stack.mcpServer.handleJsonRpc(
@@ -273,7 +281,9 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
     const serialized = JSON.stringify(page1) + JSON.stringify(page2);
     for (const st of nonAvailableStates) {
       expect(serialized).not.toContain(`SECRET_TITLE_${st.toUpperCase()}`);
-      const row = allReturned.find((r) => r.artifactRef === `PAGE-${st.toUpperCase()}-${nonAvailableStates.indexOf(st)}`);
+      const row = allReturned.find(
+        (r) => r.artifactRef === `PAGE-${st.toUpperCase()}-${nonAvailableStates.indexOf(st)}`,
+      );
       expect(row).toBeDefined();
       expect(Object.keys(row!).every((k) => REDACTED_KEYS.has(k))).toBe(true);
     }
@@ -322,7 +332,14 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
       },
       caller,
     );
-    const disabledResult = (disabledRes as { result: { isError: boolean; structuredContent: { error: { code: string; message: string } } } }).result;
+    const disabledResult = (
+      disabledRes as {
+        result: {
+          isError: boolean;
+          structuredContent: { error: { code: string; message: string } };
+        };
+      }
+    ).result;
     expect(disabledResult.isError).toBe(true);
     expect(disabledResult.structuredContent.error.code).toBe('mcp_disabled');
     expect(disabledResult.structuredContent.error.message).toBe('Disabled by administrator.');
@@ -341,9 +358,13 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
       },
       { accountId: 'acc-outsider', cloudId: 'cloud-a', correlationId: 'corr-denied' },
     );
-    const deniedResult = (deniedRes as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result;
+    const deniedResult = (
+      deniedRes as { result: { isError: boolean; structuredContent: Record<string, unknown> } }
+    ).result;
     expect(deniedResult.isError).toBe(true);
-    expect((deniedResult.structuredContent.error as { code: string }).code).toBe('permission_denied');
+    expect((deniedResult.structuredContent.error as { code: string }).code).toBe(
+      'permission_denied',
+    );
     expect(Object.keys(deniedResult.structuredContent)).toEqual(['error']);
 
     // 3. Rate limit returns rate_limited with retryAfterSeconds and no partial data
@@ -375,7 +396,14 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
       },
       caller,
     );
-    const rlResult = (rateLimitedRes as { result: { isError: boolean; structuredContent: { error: { code: string; retryAfterSeconds: number } } } }).result;
+    const rlResult = (
+      rateLimitedRes as {
+        result: {
+          isError: boolean;
+          structuredContent: { error: { code: string; retryAfterSeconds: number } };
+        };
+      }
+    ).result;
     expect(rlResult.isError).toBe(true);
     expect(rlResult.structuredContent.error.code).toBe('rate_limited');
     expect(rlResult.structuredContent.error.retryAfterSeconds).toBeGreaterThan(0);
@@ -438,7 +466,9 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
 
     // NFR-021: SQLite triggers block UPDATE and DELETE on audit_event
     expect(() => {
-      stack.raw.prepare(`UPDATE audit_event SET reason = 'tampered' WHERE cloud_id = 'cloud-a'`).run();
+      stack.raw
+        .prepare(`UPDATE audit_event SET reason = 'tampered' WHERE cloud_id = 'cloud-a'`)
+        .run();
     }).toThrow();
     expect(() => {
       stack.raw.prepare(`DELETE FROM audit_event WHERE cloud_id = 'cloud-a'`).run();
@@ -453,7 +483,10 @@ describe('Phase 2 Gate — C-001 Conformance & Security NFRs', () => {
     expect(manifest).toContain('get_coverage');
     expect(manifest).toContain('mcp-server');
 
-    const bootstrapSrc = fs.readFileSync(path.join(ROOT, 'src', 'resolvers', 'bootstrap.ts'), 'utf8');
+    const bootstrapSrc = fs.readFileSync(
+      path.join(ROOT, 'src', 'resolvers', 'bootstrap.ts'),
+      'utf8',
+    );
     expect(bootstrapSrc).toContain('createCoverageResolvers');
     expect(bootstrapSrc).toContain('createAuditResolvers');
     expect(bootstrapSrc).toContain('createAgentResolvers');

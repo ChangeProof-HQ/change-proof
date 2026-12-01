@@ -376,8 +376,7 @@ export function createPhase2TestStack(options: Phase2TestStackOptions = {}) {
 
   const idempotency = createInMemoryIdempotencyStore();
   const isAdmin = options.isAdmin ?? ((accountId: string) => accountId === 'acc-admin');
-  const allowedProjects =
-    options.allowedProjects ?? (() => true);
+  const allowedProjects = options.allowedProjects ?? (() => true);
 
   const metadata: SettingsMetadataPort = {
     async isAdmin(ctx) {
@@ -537,7 +536,10 @@ export function createPhase2TestStack(options: Phase2TestStackOptions = {}) {
   async function drainScanBatches(cloudId: string, correlationId = 'corr-drain') {
     while (queuedBatches.length > 0) {
       const payload = queuedBatches.shift()!;
-      await scanWorker({ body: payload, context: { cloudId, correlationId, accountId: 'acc-maya' } });
+      await scanWorker({
+        body: payload,
+        context: { cloudId, correlationId, accountId: 'acc-maya' },
+      });
     }
   }
 
@@ -550,7 +552,19 @@ export function createPhase2TestStack(options: Phase2TestStackOptions = {}) {
           owner_id, jira_issue_key, confluence_page_id, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(cloudId, id, partNumber, name, 'Seeded test part', 'active', 'acc-maya', id, null, now, now);
+      .run(
+        cloudId,
+        id,
+        partNumber,
+        name,
+        'Seeded test part',
+        'active',
+        'acc-maya',
+        id,
+        null,
+        now,
+        now,
+      );
   }
 
   function deletePart(cloudId: string, id: string) {

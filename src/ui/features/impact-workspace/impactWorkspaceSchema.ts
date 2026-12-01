@@ -112,7 +112,10 @@ export const CreateChangeInputSchema = z
     riskLevel: RiskLevelSchema,
   })
   .superRefine((data, ctx) => {
-    if (isPartRequiredForChangeType(data.changeType) && (!data.partId || data.partId.length === 0)) {
+    if (
+      isPartRequiredForChangeType(data.changeType) &&
+      (!data.partId || data.partId.length === 0)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['partId'],

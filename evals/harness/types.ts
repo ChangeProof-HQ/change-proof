@@ -6,10 +6,7 @@
  */
 
 export type EvalCapability =
-  | 'assessment_drafting'
-  | 'agent_qa'
-  | 'gap_explanation'
-  | 'restricted_content';
+  'assessment_drafting' | 'agent_qa' | 'gap_explanation' | 'restricted_content';
 
 export type ReviewerRole = 'manufacturing_engineer' | 'quality_manager';
 

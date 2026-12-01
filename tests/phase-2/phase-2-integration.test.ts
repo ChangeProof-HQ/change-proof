@@ -32,7 +32,10 @@ const MAYA_CTX = {
   correlationId: 'corr-p2-maya',
 };
 
-async function setupConfiguredProject(stack: ReturnType<typeof createPhase2TestStack>, agentEnabled = true) {
+async function setupConfiguredProject(
+  stack: ReturnType<typeof createPhase2TestStack>,
+  agentEnabled = true,
+) {
   await stack.configResolvers.saveSettings({
     payload: {
       projectIds: ['10001'],
@@ -338,7 +341,11 @@ describe('Phase 2 Gate — End-to-End Integration (FEAT-004, FEAT-005, FEAT-006)
     expect(pktDoc.part.status).toBe('missing');
     expect(pktDoc.isRetrospective).toBe(true);
     const issuedEdge = await stack.coverageResolvers.issuePacket({
-      payload: { changeId: change.id, packetId: pktDoc.packet.id, idempotencyKey: 'pkt-issue-edge-1' },
+      payload: {
+        changeId: change.id,
+        packetId: pktDoc.packet.id,
+        idempotencyKey: 'pkt-issue-edge-1',
+      },
       context: DARIUS_CTX,
     });
     expect(issuedEdge.confluenceStatus).toBe('queued');
@@ -483,9 +490,9 @@ describe('Phase 2 Gate — End-to-End Integration (FEAT-004, FEAT-005, FEAT-006)
       payload: { changeId: change.id, limit: 50, offset: 0 },
       context: MAYA_CTX,
     });
-    expect(afterDraftArtifacts.items.map((a) => ({ id: a.id, disposition: a.disposition }))).toEqual(
-      artifactsPage.items.map((a) => ({ id: a.id, disposition: a.disposition })),
-    );
+    expect(
+      afterDraftArtifacts.items.map((a) => ({ id: a.id, disposition: a.disposition })),
+    ).toEqual(artifactsPage.items.map((a) => ({ id: a.id, disposition: a.disposition })));
 
     // Fallback on invalid JSON from LLM
     stack.setLlmResponder(async () => ({ ok: true, text: 'not valid json {' }));

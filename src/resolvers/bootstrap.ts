@@ -35,10 +35,7 @@ import {
   createCoveragePacketService,
   type CoveragePacketService,
 } from '../services/coverage-packet';
-import {
-  createApprovalAuditService,
-  type ApprovalAuditService,
-} from '../services/approval-audit';
+import { createApprovalAuditService, type ApprovalAuditService } from '../services/approval-audit';
 import {
   createConfigServiceAgentPort,
   createImpactAgentService,
@@ -335,7 +332,10 @@ export function createProductionSqlDatabase(): SqlDatabase {
 
   const SCHEMA_KVS_KEY = 'schema_initialized_v4_1';
 
-  async function executeDdlWithRetry(statement: string, ignoreNonRateLimitError = false): Promise<boolean> {
+  async function executeDdlWithRetry(
+    statement: string,
+    ignoreNonRateLimitError = false,
+  ): Promise<boolean> {
     const delays = [500, 1200, 2500];
     for (let attempt = 0; attempt <= delays.length; attempt++) {
       try {

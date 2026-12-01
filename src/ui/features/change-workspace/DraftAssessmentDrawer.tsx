@@ -149,9 +149,7 @@ export function DraftAssessmentDrawer({
 
             {findings.length > 0 ? (
               <div>
-                <h3 className="cp-agent-section-heading">
-                  Proposed findings ({findings.length})
-                </h3>
+                <h3 className="cp-agent-section-heading">Proposed findings ({findings.length})</h3>
                 <ul className="cp-agent-finding-list">
                   {findings.map((finding) => (
                     <li key={finding.id} className="cp-agent-finding-item">
@@ -180,8 +178,8 @@ export function DraftAssessmentDrawer({
                       <p className="cp-change-banner-text">{finding.rationale}</p>
                       <p className="cp-agent-citation">
                         {finding.accessBlocked
-                          ? finding.redactionNotice ??
-                            'Access blocked: restricted or missing artifact content is not cited.'
+                          ? (finding.redactionNotice ??
+                            'Access blocked: restricted or missing artifact content is not cited.')
                           : `Citation: ${finding.citation}`}
                       </p>
                     </li>

@@ -3,10 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { SqlDatabase, SqlExecutor, SqlParameter } from '../../../src/services/config';
 
-const MIGRATION_FILES = [
-  '0001_initial_schema.sql',
-  '0002_approval_immutability_and_indexes.sql',
-];
+const MIGRATION_FILES = ['0001_initial_schema.sql', '0002_approval_immutability_and_indexes.sql'];
 
 export function createPhase2TestDb(): { db: SqlDatabase; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');

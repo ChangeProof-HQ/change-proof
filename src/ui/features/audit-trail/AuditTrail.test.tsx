@@ -73,15 +73,15 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
     const apiClient: AuditTrailApiClient = {
       listAuditEvents,
       exportAuditCsv,
-      resolveUsers: vi.fn().mockResolvedValue({ 'acc-darius': 'Darius Chen', 'acc-maya': 'Maya Lin' }),
+      resolveUsers: vi
+        .fn()
+        .mockResolvedValue({ 'acc-darius': 'Darius Chen', 'acc-maya': 'Maya Lin' }),
     };
 
     renderAuditTrail(apiClient, '/audit?changeId=ECO-104');
 
     expect(await screen.findByText('corr-101')).toBeInTheDocument();
-    expect(listAuditEvents).toHaveBeenCalledWith(
-      expect.objectContaining({ changeId: 'ECO-104' }),
-    );
+    expect(listAuditEvents).toHaveBeenCalledWith(expect.objectContaining({ changeId: 'ECO-104' }));
 
     const inspectButtons = screen.getAllByRole('button', { name: 'Inspect' });
     await user.click(inspectButtons[0]!);
@@ -100,9 +100,7 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
 
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     await waitFor(() => {
-      expect(exportAuditCsv).toHaveBeenCalledWith(
-        expect.objectContaining({ changeId: 'ECO-104' }),
-      );
+      expect(exportAuditCsv).toHaveBeenCalledWith(expect.objectContaining({ changeId: 'ECO-104' }));
     });
     expect(
       await screen.findByText('Exported 1 audit event(s) to audit-ECO-104.csv.'),

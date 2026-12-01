@@ -21,16 +21,11 @@ const LINE_HEIGHT = 14;
 const MAX_LINE_CHARS = 92;
 
 function toPdfAscii(input: string): string {
-  return input
-    .replace(/[\r\n\t]+/g, ' ')
-    .replace(/[^\x20-\x7E]/g, '?');
+  return input.replace(/[\r\n\t]+/g, ' ').replace(/[^\x20-\x7E]/g, '?');
 }
 
 function escapePdfString(input: string): string {
-  return toPdfAscii(input)
-    .replace(/\\/g, '\\\\')
-    .replace(/\(/g, '\\(')
-    .replace(/\)/g, '\\)');
+  return toPdfAscii(input).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 }
 
 function wrapText(text: string, maxChars = MAX_LINE_CHARS): string[] {
@@ -136,7 +131,9 @@ function buildPacketLines(doc: PacketDocument): PdfTextLine[] {
   }
   for (const artifact of doc.artifactSummary) {
     const titlePart =
-      artifact.accessStatus === 'available' && artifact.title ? ` "${artifact.title}"` : ' [REDACTED]';
+      artifact.accessStatus === 'available' && artifact.title
+        ? ` "${artifact.title}"`
+        : ' [REDACTED]';
     pushWrapped(
       `- [${artifact.artifactType}] ${artifact.artifactRef}${titlePart} | access=${artifact.accessStatus} | disposition=${artifact.disposition} | severity=${artifact.severity}`,
     );
@@ -186,10 +183,15 @@ function paginateLines(lines: readonly PdfTextLine[]): BuiltPage[] {
     if (line.text.length > 0) {
       const font = line.bold ? '/F2' : '/F1';
       const fontSize = line.bold ? 11 : 10;
-      currentOps.push(`BT ${font} ${fontSize} Tf ${MARGIN_X} ${y} Td (${escapePdfString(line.text)}) Tj ET`);
+      currentOps.push(
+        `BT ${font} ${fontSize} Tf ${MARGIN_X} ${y} Td (${escapePdfString(line.text)}) Tj ET`,
+      );
 
       if (line.linkUrl) {
-        const estimatedWidth = Math.min(PAGE_WIDTH - MARGIN_X * 2, Math.max(80, line.text.length * 5.5));
+        const estimatedWidth = Math.min(
+          PAGE_WIDTH - MARGIN_X * 2,
+          Math.max(80, line.text.length * 5.5),
+        );
         currentLinks.push({
           x1: MARGIN_X,
           y1: y - 2,

@@ -139,10 +139,7 @@ resolver.define(
   'recheckArtifactReadability',
   withErrorBoundary('recheckArtifactReadability', dispatch('recheckArtifactReadability')),
 );
-resolver.define(
-  'removeArtifact',
-  withErrorBoundary('removeArtifact', dispatch('removeArtifact')),
-);
+resolver.define('removeArtifact', withErrorBoundary('removeArtifact', dispatch('removeArtifact')));
 resolver.define(
   'getCoverageSummary',
   withErrorBoundary('getCoverageSummary', dispatch('getCoverageSummary')),
@@ -155,10 +152,7 @@ resolver.define(
   'resolveCoverageGap',
   withErrorBoundary('resolveCoverageGap', dispatch('resolveCoverageGap')),
 );
-resolver.define(
-  'generatePacket',
-  withErrorBoundary('generatePacket', dispatch('generatePacket')),
-);
+resolver.define('generatePacket', withErrorBoundary('generatePacket', dispatch('generatePacket')));
 resolver.define('getPacket', withErrorBoundary('getPacket', dispatch('getPacket')));
 resolver.define('listPackets', withErrorBoundary('listPackets', dispatch('listPackets')));
 resolver.define('issuePacket', withErrorBoundary('issuePacket', dispatch('issuePacket')));
@@ -166,14 +160,8 @@ resolver.define(
   'exportPacketPdf',
   withErrorBoundary('exportPacketPdf', dispatch('exportPacketPdf')),
 );
-resolver.define(
-  'recordApproval',
-  withErrorBoundary('recordApproval', dispatch('recordApproval')),
-);
-resolver.define(
-  'listApprovals',
-  withErrorBoundary('listApprovals', dispatch('listApprovals')),
-);
+resolver.define('recordApproval', withErrorBoundary('recordApproval', dispatch('recordApproval')));
+resolver.define('listApprovals', withErrorBoundary('listApprovals', dispatch('listApprovals')));
 resolver.define(
   'attemptEditApproval',
   withErrorBoundary('attemptEditApproval', dispatch('attemptEditApproval')),
@@ -186,33 +174,18 @@ resolver.define(
   'listAuditEvents',
   withErrorBoundary('listAuditEvents', dispatch('listAuditEvents')),
 );
-resolver.define(
-  'exportAuditCsv',
-  withErrorBoundary('exportAuditCsv', dispatch('exportAuditCsv')),
-);
+resolver.define('exportAuditCsv', withErrorBoundary('exportAuditCsv', dispatch('exportAuditCsv')));
 resolver.define(
   'lookupJiraIssue',
   withErrorBoundary('lookupJiraIssue', dispatch('lookupJiraIssue')),
 );
-resolver.define(
-  'resolveUsers',
-  withErrorBoundary('resolveUsers', dispatch('resolveUsers')),
-);
-resolver.define(
-  'searchUsers',
-  withErrorBoundary('searchUsers', dispatch('searchUsers')),
-);
+resolver.define('resolveUsers', withErrorBoundary('resolveUsers', dispatch('resolveUsers')));
+resolver.define('searchUsers', withErrorBoundary('searchUsers', dispatch('searchUsers')));
 resolver.define(
   'draftAssessment',
   withErrorBoundary('draftAssessment', dispatch('draftAssessment')),
 );
-resolver.define(
-  'askAgent',
-  withErrorBoundary('askAgent', dispatch('askAgent')),
-);
-resolver.define(
-  'explainGap',
-  withErrorBoundary('explainGap', dispatch('explainGap')),
-);
+resolver.define('askAgent', withErrorBoundary('askAgent', dispatch('askAgent')));
+resolver.define('explainGap', withErrorBoundary('explainGap', dispatch('explainGap')));
 
 export const handler = resolver.getDefinitions();

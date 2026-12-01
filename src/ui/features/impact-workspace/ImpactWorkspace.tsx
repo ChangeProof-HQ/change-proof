@@ -180,8 +180,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   );
   const usersQuery = useQuery({
     queryKey: ['resolveUsers', ownerIds],
-    queryFn: () =>
-      client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({}),
+    queryFn: () => (client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({})),
     enabled: Boolean(client.resolveUsers && ownerIds.length > 0),
     staleTime: 5 * 60_000,
   });

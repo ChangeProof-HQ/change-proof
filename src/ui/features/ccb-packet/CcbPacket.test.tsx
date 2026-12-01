@@ -137,10 +137,7 @@ function renderPacket(apiClient: CcbPacketApiClient, issueKey = 'ECO-104') {
       <ThemeProvider initialTheme="light">
         <MemoryRouter initialEntries={[`/changes/${issueKey}/packet`]}>
           <Routes>
-            <Route
-              path="/changes/:issueKey/packet"
-              element={<CcbPacket apiClient={apiClient} />}
-            />
+            <Route path="/changes/:issueKey/packet" element={<CcbPacket apiClient={apiClient} />} />
           </Routes>
         </MemoryRouter>
       </ThemeProvider>

@@ -166,7 +166,10 @@ describe('Audit & Approval Resolvers (FEAT-005)', () => {
   };
 
   it('rejects client-supplied identity fields via strict Zod validation', async () => {
-    const res = (await withErrorBoundary('recordApproval', resolvers.recordApproval)({
+    const res = (await withErrorBoundary(
+      'recordApproval',
+      resolvers.recordApproval,
+    )({
       payload: {
         changeId: 'chg-1',
         role: 'quality',
@@ -183,7 +186,10 @@ describe('Audit & Approval Resolvers (FEAT-005)', () => {
 
   it('denies access when project authorization fails', async () => {
     allowProject = false;
-    const res = (await withErrorBoundary('listAuditEvents', resolvers.listAuditEvents)({
+    const res = (await withErrorBoundary(
+      'listAuditEvents',
+      resolvers.listAuditEvents,
+    )({
       payload: { changeId: 'chg-1' },
       context: baseCtx,
     })) as { ok: false; error: { code: string } };
@@ -219,7 +225,10 @@ describe('Audit & Approval Resolvers (FEAT-005)', () => {
 
     expect(replay.approval.id).toBe(first.approval.id);
 
-    const editErr = (await withErrorBoundary('attemptEditApproval', resolvers.attemptEditApproval)({
+    const editErr = (await withErrorBoundary(
+      'attemptEditApproval',
+      resolvers.attemptEditApproval,
+    )({
       payload: { approvalId: first.approval.id },
       context: baseCtx,
     })) as { ok: false; error: { code: string } };

@@ -183,8 +183,7 @@ export function filterFinding(
   artifactsByRef: ReadonlyMap<string, ImpactArtifact>,
   artifactsById: ReadonlyMap<string, ImpactArtifact>,
 ): RedactableFinding {
-  const matched =
-    artifactsById.get(finding.artifactId) ?? artifactsByRef.get(finding.artifactRef);
+  const matched = artifactsById.get(finding.artifactId) ?? artifactsByRef.get(finding.artifactRef);
   const effectiveStatus: AccessStatus = matched?.accessStatus ?? finding.accessStatus;
 
   if (!isAccessAvailable(effectiveStatus)) {

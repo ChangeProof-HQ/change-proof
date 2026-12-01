@@ -742,7 +742,10 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       const pagesPathPattern = new RegExp(`/wiki/spaces/[^/]+/pages/${pageId}(?:/|\\?|$)`, 'i');
 
       for (const row of res.rows) {
-        if (!pageIdQueryPattern.test(row.artifact_ref) && !pagesPathPattern.test(row.artifact_ref)) {
+        if (
+          !pageIdQueryPattern.test(row.artifact_ref) &&
+          !pagesPathPattern.test(row.artifact_ref)
+        ) {
           continue;
         }
         const legacy = mapArtifactRow(row);

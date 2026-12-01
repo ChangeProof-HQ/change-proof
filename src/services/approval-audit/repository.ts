@@ -155,7 +155,7 @@ function buildAuditWhereClause(filter: AuditEventFilter): {
   if (filter.search !== undefined && filter.search.trim().length > 0) {
     const pattern = `%${filter.search.trim()}%`;
     clauses.push(
-      '(target_id LIKE ? OR correlation_id LIKE ? OR COALESCE(reason, \'\') LIKE ? OR action LIKE ?)',
+      "(target_id LIKE ? OR correlation_id LIKE ? OR COALESCE(reason, '') LIKE ? OR action LIKE ?)",
     );
     params.push(pattern, pattern, pattern, pattern);
   }
@@ -167,7 +167,11 @@ function buildAuditWhereClause(filter: AuditEventFilter): {
 }
 
 export interface ApprovalAuditRepository {
-  findApprovalById(cloudId: string, approvalId: string, executor?: SqlExecutor): Promise<ApprovalRecord | null>;
+  findApprovalById(
+    cloudId: string,
+    approvalId: string,
+    executor?: SqlExecutor,
+  ): Promise<ApprovalRecord | null>;
   findApprovalByKey(
     params: {
       cloudId: string;
@@ -187,22 +191,14 @@ export interface ApprovalAuditRepository {
     },
     executor?: SqlExecutor,
   ): Promise<ApprovalRecord[]>;
-  insertApproval(
-    cloudId: string,
-    record: ApprovalRecord,
-    executor?: SqlExecutor,
-  ): Promise<void>;
+  insertApproval(cloudId: string, record: ApprovalRecord, executor?: SqlExecutor): Promise<void>;
   returnChangeToInReview(
     cloudId: string,
     changeId: string,
     updatedAt: string,
     executor: SqlExecutor,
   ): Promise<void>;
-  insertAuditEvent(
-    cloudId: string,
-    event: AuditEvent,
-    executor?: SqlExecutor,
-  ): Promise<void>;
+  insertAuditEvent(cloudId: string, event: AuditEvent, executor?: SqlExecutor): Promise<void>;
   queryAuditEvents(
     filter: AuditEventFilter,
     pagination: { limit: number; offset: number },
@@ -228,10 +224,7 @@ export function createApprovalAuditRepository(db: SqlDatabase): ApprovalAuditRep
       return result.rows[0] ? mapApprovalRow(result.rows[0]) : null;
     },
 
-    async findApprovalByKey(
-      { cloudId, changeId, packetVersion, approverId, role },
-      executor = db,
-    ) {
+    async findApprovalByKey({ cloudId, changeId, packetVersion, approverId, role }, executor = db) {
       const result = await executor.query<ApprovalRow>(
         `SELECT ${approvalCols}
          FROM approval_record

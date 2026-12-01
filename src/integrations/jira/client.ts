@@ -216,10 +216,9 @@ export function createJiraClient(transport: TransportClient): JiraClient {
     },
 
     async getUsersBulk(ctx, accountIds) {
-      const uniqueIds = Array.from(new Set(accountIds.map((id) => id.trim()).filter(Boolean))).slice(
-        0,
-        50,
-      );
+      const uniqueIds = Array.from(
+        new Set(accountIds.map((id) => id.trim()).filter(Boolean)),
+      ).slice(0, 50);
       if (uniqueIds.length === 0) {
         return [];
       }
@@ -268,7 +267,10 @@ export function createJiraClient(transport: TransportClient): JiraClient {
         schema: JiraSearchUsersSchema,
       });
       return raw
-        .filter((u) => u.active !== false && u.accountType !== 'app' && Boolean(u.accountId && u.displayName))
+        .filter(
+          (u) =>
+            u.active !== false && u.accountType !== 'app' && Boolean(u.accountId && u.displayName),
+        )
         .map((u) => ({ accountId: u.accountId, displayName: u.displayName as string }));
     },
   };

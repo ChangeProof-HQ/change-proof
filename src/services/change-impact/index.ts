@@ -290,11 +290,7 @@ export function createChangeImpactService(
 
         const nextChangeType = data.changeType ?? existing.changeType;
         const normalizedPatchPartId =
-          data.partId !== undefined
-            ? data.partId?.trim()
-              ? data.partId.trim()
-              : null
-            : undefined;
+          data.partId !== undefined ? (data.partId?.trim() ? data.partId.trim() : null) : undefined;
         const effectivePartId =
           normalizedPatchPartId !== undefined ? normalizedPatchPartId : (existing.partId ?? null);
 
@@ -661,7 +657,8 @@ export function createChangeImpactService(
               accessStatusContext: probe.accessStatusContext,
               disposition: 'unknown',
               severity: data.severity,
-              ownerId: data.ownerId ?? (probe.accessStatus === 'available' ? probe.ownerId : undefined),
+              ownerId:
+                data.ownerId ?? (probe.accessStatus === 'available' ? probe.ownerId : undefined),
               requiredAction: data.requiredAction,
               evidenceUrl: data.evidenceUrl,
               rationale: data.rationale,

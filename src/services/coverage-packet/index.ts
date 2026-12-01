@@ -947,7 +947,13 @@ export function createCoveragePacketService(
 
         if (supersession.isSuperseded && packet.status !== 'superseded') {
           await deps.db.withTransaction(async (tx) => {
-            await repo.updatePacketStatus(data.cloudId, data.changeId, packet!.id, 'superseded', tx);
+            await repo.updatePacketStatus(
+              data.cloudId,
+              data.changeId,
+              packet!.id,
+              'superseded',
+              tx,
+            );
           });
           packet = { ...packet, status: 'superseded' };
         }
@@ -1167,7 +1173,13 @@ export function createCoveragePacketService(
 
           if (supersession.isSuperseded) {
             if (packet.status !== 'superseded') {
-              await repo.updatePacketStatus(data.cloudId, data.changeId, packet.id, 'superseded', tx);
+              await repo.updatePacketStatus(
+                data.cloudId,
+                data.changeId,
+                packet.id,
+                'superseded',
+                tx,
+              );
             }
             return { kind: 'superseded' as const };
           }

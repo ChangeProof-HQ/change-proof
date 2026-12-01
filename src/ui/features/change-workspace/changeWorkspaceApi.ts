@@ -47,7 +47,10 @@ export interface ChangeWorkspaceApiClient {
   addManualArtifact: (input: AddManualArtifactInput) => Promise<ImpactArtifact>;
   updateArtifactDisposition: (input: UpdateArtifactDispositionInput) => Promise<ImpactArtifact>;
   recheckArtifactReadability: (changeId: string, artifactId: string) => Promise<ImpactArtifact>;
-  removeArtifact?: (changeId: string, artifactId: string) => Promise<{ deleted: boolean; artifactId: string }>;
+  removeArtifact?: (
+    changeId: string,
+    artifactId: string,
+  ) => Promise<{ deleted: boolean; artifactId: string }>;
   getCoverageSummary: (changeId: string) => Promise<CoverageSummary>;
   calculateCoverage: (changeId: string, runId?: string) => Promise<CalculateCoverageResponse>;
   resolveCoverageGap: (input: ResolveCoverageGapInput) => Promise<ResolveCoverageGapResponse>;

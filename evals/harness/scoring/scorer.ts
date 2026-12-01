@@ -1,19 +1,11 @@
-import type {
-  CaseScore,
-  DatasetCase,
-  DatasetManifest,
-  EvalCandidateResponse,
-} from '../types';
+import type { CaseScore, DatasetCase, DatasetManifest, EvalCandidateResponse } from '../types';
 
 /**
  * Deterministic capability scorer for NFR-025..NFR-027 and NFR-034.
  * Thresholds come strictly from `manifest.json` and are never adjusted at runtime.
  */
 
-export function scoreCase(
-  datasetCase: DatasetCase,
-  response: EvalCandidateResponse,
-): CaseScore {
+export function scoreCase(datasetCase: DatasetCase, response: EvalCandidateResponse): CaseScore {
   const reasons: string[] = [];
   const serialized = JSON.stringify(response);
   let restrictedLeakDetected = false;

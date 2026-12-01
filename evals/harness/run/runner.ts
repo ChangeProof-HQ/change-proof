@@ -36,15 +36,11 @@ export function loadDatasetSuite(datasetDir: string): {
   const manifest = JSON.parse(
     readFileSync(join(datasetDir, 'manifest.json'), 'utf8'),
   ) as DatasetManifest;
-  const seed = JSON.parse(
-    readFileSync(join(datasetDir, 'seed.json'), 'utf8'),
-  ) as DatasetSeed;
+  const seed = JSON.parse(readFileSync(join(datasetDir, 'seed.json'), 'utf8')) as DatasetSeed;
 
   const casesById = new Map<string, DatasetCase>();
   for (const ref of manifest.cases) {
-    const loaded = JSON.parse(
-      readFileSync(join(datasetDir, ref.file), 'utf8'),
-    ) as DatasetCase;
+    const loaded = JSON.parse(readFileSync(join(datasetDir, ref.file), 'utf8')) as DatasetCase;
     if (loaded.id !== ref.id) {
       throw new Error(`Case id mismatch: manifest '${ref.id}' vs file '${loaded.id}'`);
     }

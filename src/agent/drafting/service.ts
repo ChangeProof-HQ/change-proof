@@ -62,7 +62,9 @@ export interface AgentRequestParams {
 }
 
 export interface ImpactAgentService {
-  draftAssessment(params: Omit<AgentRequestParams, 'question' | 'gapId'>): Promise<DraftAssessmentOutput>;
+  draftAssessment(
+    params: Omit<AgentRequestParams, 'question' | 'gapId'>,
+  ): Promise<DraftAssessmentOutput>;
   askQuestion(params: AgentRequestParams & { question: string }): Promise<DraftAssessmentOutput>;
   explainGap(params: AgentRequestParams & { gapId?: string }): Promise<DraftAssessmentOutput>;
 }
