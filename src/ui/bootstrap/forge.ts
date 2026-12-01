@@ -336,6 +336,116 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       } as unknown as T;
     }
 
+    case 'getPacket':
+    case 'generatePacket':
+    case 'issuePacket': {
+      const changeId = (p.changeId as string) ?? 'ECO-1';
+      return {
+        packet: {
+          id: 'pkt-standalone-1',
+          changeId,
+          version: 1,
+          coverageRunId: 'run-standalone-1',
+          status: functionKey === 'issuePacket' ? 'issued' : 'draft',
+          generatedBy: 'acc-darius',
+          generatedAt: now,
+          summary: 'Standalone CCB packet summary.',
+          createdAt: now,
+        },
+        change: {
+          id: changeId,
+          jiraIssueKey: changeId,
+          title: `${changeId} Change`,
+          changeType: 'design',
+          riskLevel: 'medium',
+          disposition: 'pending',
+          status: 'in_review',
+          ownerId: 'acc-maya',
+          implementationDate: '2026-12-15',
+        },
+        part: {
+          id: 'PART-1',
+          partNumber: 'PART-1',
+          name: 'Standalone Part',
+          status: 'present',
+        },
+        coverageSummary: getStandaloneMockResponse('getCoverageSummary', payload),
+        coverageStatement: {
+          headline: '0 of 0 artifacts checked',
+          checkedSummary: '0 artifacts checked.',
+          notCheckedSummary: '0 artifacts not checked.',
+          unreadableSummary: '0 unreadable artifacts.',
+          unreadableArtifacts: [],
+          gaps: [],
+          lines: [],
+        },
+        isConditional: false,
+        conditionalReasons: [],
+        isRetrospective: false,
+        isSuperseded: false,
+        supersededReasons: [],
+        artifactSummary: [],
+        totalArtifactCount: 0,
+        registerTruncated: false,
+        evidenceLinks: [],
+        confluenceStatus: 'not_configured',
+      } as unknown as T;
+    }
+
+    case 'listPackets':
+      return { items: [] } as unknown as T;
+
+    case 'listApprovals':
+      return { items: [], total: 0 } as unknown as T;
+
+    case 'recordApproval':
+      return {
+        approval: {
+          id: 'appr-standalone-1',
+          changeId: (p.changeId as string) ?? 'ECO-1',
+          packetId: (p.packetId as string) ?? 'pkt-standalone-1',
+          approverId: 'acc-darius',
+          role: (p.role as string) ?? 'quality',
+          decision: (p.decision as string) ?? 'approved',
+          comment: (p.comment as string) ?? 'Approved',
+          decidedAt: now,
+          packetVersion: (p.packetVersion as number) ?? 1,
+          createdAt: now,
+        },
+        deduplicated: false,
+        changeStatusUpdated: true,
+        auditEventId: 'evt-standalone-1',
+      } as unknown as T;
+
+    case 'listAuditEvents':
+      return {
+        items: [],
+        total: 0,
+        limit: (p.limit as number) ?? 50,
+        offset: (p.offset as number) ?? 0,
+      } as unknown as T;
+
+    case 'exportAuditCsv':
+      return {
+        csv: 'id,changeId,actorId,action,targetType,targetId,occurredAt,correlationId\n',
+        filename: 'audit-trail.csv',
+        rowCount: 0,
+        auditEventId: 'evt-export-1',
+      } as unknown as T;
+
+    case 'draftAssessment':
+    case 'askAgent':
+    case 'explainGap':
+      return {
+        status: 'ok',
+        summary: 'Standalone agent draft summary.',
+        findings: [],
+        openQuestions: [],
+        recommendedActions: [],
+        modelId: 'claude-sonnet-4-6',
+        promptVersion: 'v1',
+      } as unknown as T;
+
     default:
       return {} as T;
   }
@@ -355,7 +465,13 @@ export async function invokeBridge<T>(functionKey: string, payload?: unknown): P
       (response as { error?: { message?: string; code?: string } }).error
     ) {
       const err = (response as { error: { message?: string; code?: string } }).error;
-      throw new Error(err.message || err.code || 'Resolver invocation failed');
+      const error = new Error(err.message || err.code || 'Resolver invocation failed') as Error & {
+        code?: string;
+      };
+      if (err.code) {
+        error.code = err.code;
+      }
+      throw error;
     }
     return response as T;
   }

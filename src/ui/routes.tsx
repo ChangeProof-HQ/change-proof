@@ -1,4 +1,6 @@
 import type { RouteObject } from 'react-router';
+import { AuditTrail } from './features/audit-trail/AuditTrail';
+import { CcbPacket } from './features/ccb-packet/CcbPacket';
 import { ChangeWorkspace } from './features/change-workspace/ChangeWorkspace';
 import { ImpactWorkspace } from './features/impact-workspace/ImpactWorkspace';
 import { NotFound } from './features/not-found/NotFound';
@@ -15,6 +17,14 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/changes/:issueKey',
     element: <ChangeWorkspace />,
+  },
+  {
+    path: '/changes/:issueKey/packet',
+    element: <CcbPacket />,
+  },
+  {
+    path: '/audit',
+    element: <AuditTrail />,
   },
   {
     path: '/settings',

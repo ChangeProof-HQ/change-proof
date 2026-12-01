@@ -2,6 +2,7 @@ import { invokeBridge } from '../../bootstrap/forge';
 import type { ChangeRecord } from '../impact-workspace/impactWorkspaceSchema';
 import {
   AddManualArtifactInputSchema,
+  AgentResponseSchema,
   CalculateCoverageResponseSchema,
   ChangeRecordSchema,
   CoverageSummarySchema,
@@ -14,6 +15,7 @@ import {
   UpdateArtifactDispositionInputSchema,
   UpdateChangeInputSchema,
   type AddManualArtifactInput,
+  type AgentResponse,
   type ArtifactDisposition,
   type AccessStatus,
   type CalculateCoverageResponse,
@@ -50,6 +52,10 @@ export interface ChangeWorkspaceApiClient {
   calculateCoverage: (changeId: string, runId?: string) => Promise<CalculateCoverageResponse>;
   resolveCoverageGap: (input: ResolveCoverageGapInput) => Promise<ResolveCoverageGapResponse>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
+  generatePacket?: (changeId: string) => Promise<{ packet: { id: string; version: number } }>;
+  draftAssessment?: (changeId: string) => Promise<AgentResponse>;
+  askAgent?: (changeId: string, question: string) => Promise<AgentResponse>;
+  getAgentEnabled?: () => Promise<boolean>;
 }
 
 /**
@@ -134,6 +140,27 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
         accountIds,
       });
       return raw?.users ?? {};
+    },
+    async generatePacket(changeId: string): Promise<{ packet: { id: string; version: number } }> {
+      return invokeBridge<{ packet: { id: string; version: number } }>('generatePacket', {
+        changeId,
+        idempotencyKey: `gen-packet-${changeId}-${Date.now()}`,
+      });
+    },
+    async draftAssessment(changeId: string): Promise<AgentResponse> {
+      const raw = await invokeBridge<unknown>('draftAssessment', { changeId });
+      return AgentResponseSchema.parse(raw);
+    },
+    async askAgent(changeId: string, question: string): Promise<AgentResponse> {
+      const raw = await invokeBridge<unknown>('askAgent', { changeId, question });
+      return AgentResponseSchema.parse(raw);
+    },
+    async getAgentEnabled(): Promise<boolean> {
+      const raw = await invokeBridge<{ config?: { agentEnabled?: boolean } | null }>(
+        'getSettings',
+        {},
+      );
+      return raw?.config?.agentEnabled !== false;
     },
   };
 }

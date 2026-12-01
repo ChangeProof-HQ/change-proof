@@ -369,3 +369,67 @@ export function mapAccessStatusToBadge(
       return 'access-unknown';
   }
 }
+
+export const AgentFindingSchema = z
+  .object({
+    id: z.string().min(1),
+    artifactId: z.string().min(1),
+    artifactRef: z.string().min(1),
+    artifactType: ArtifactTypeSchema,
+    citation: z.string().min(1),
+    proposedDisposition: ArtifactDispositionSchema,
+    severity: RiskLevelSchema,
+    rationale: z.string().min(1),
+    accessStatus: AccessStatusSchema,
+    accessBlocked: z.boolean(),
+    redactionNotice: z.string().optional(),
+  })
+  .transform((finding) => {
+    // NFR-034: never expose content citations for access-blocked findings in the UI.
+    if (finding.accessBlocked || finding.accessStatus !== 'available') {
+      return {
+        ...finding,
+        accessBlocked: true,
+        citation: finding.redactionNotice ?? 'Access blocked — content redacted.',
+      };
+    }
+    return finding;
+  });
+
+export const AgentOpenQuestionSchema = z.object({
+  id: z.string().min(1),
+  question: z.string().min(1),
+  relatedArtifactRefs: z.array(z.string().min(1)),
+  blocking: z.boolean(),
+});
+
+export const AgentRecommendedActionSchema = z.object({
+  id: z.string().min(1),
+  action: z.string().min(1),
+  targetArtifactRef: z.string().min(1).optional(),
+  priority: z.enum(['low', 'medium', 'high']),
+});
+
+export const AgentConflictSchema = z.object({
+  artifactRefs: z.array(z.string().min(1)).min(2),
+  description: z.string().min(1),
+});
+
+export const AgentResponseSchema = z.object({
+  status: z.enum(['ok', 'fallback']),
+  fallbackReason: z
+    .enum(['refusal', 'timeout', 'rate_limited', 'invalid_output', 'provider_unavailable', 'disabled'])
+    .optional(),
+  summary: z.string().min(1),
+  findings: z.array(AgentFindingSchema),
+  openQuestions: z.array(AgentOpenQuestionSchema),
+  recommendedActions: z.array(AgentRecommendedActionSchema),
+  conflicts: z.array(AgentConflictSchema).optional(),
+  truncated: z.boolean().optional(),
+  totalArtifactCount: z.number().int().nonnegative().optional(),
+  modelId: z.string().min(1),
+  promptVersion: z.string().min(1),
+});
+
+export type AgentFinding = z.infer<typeof AgentFindingSchema>;
+export type AgentResponse = z.infer<typeof AgentResponseSchema>;

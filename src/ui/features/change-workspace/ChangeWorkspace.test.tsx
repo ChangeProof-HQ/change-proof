@@ -564,4 +564,142 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       expect(removeArtifact).toHaveBeenCalledWith('chg-1', 'art-1');
     });
   });
+
+  it('wires Generate packet to generatePacket and Ask agent Draft Assessment drawer (FEAT-004, FEAT-006)', async () => {
+    const user = userEvent.setup();
+    const generatePacket = vi.fn().mockResolvedValue({ packet: { id: 'pkt-1', version: 1 } });
+    const draftAssessment = vi.fn().mockResolvedValue({
+      status: 'ok',
+      summary: 'Impacts Assembly SOP and a restricted page.',
+      findings: [
+        {
+          id: 'find-1',
+          artifactId: 'art-1',
+          artifactRef: 'CONF-101',
+          artifactType: 'confluence_page',
+          citation: 'Section 3.2 specifies torque.',
+          proposedDisposition: 'affected',
+          severity: 'high',
+          rationale: 'Torque spec updated.',
+          accessStatus: 'available',
+          accessBlocked: false,
+        },
+        {
+          id: 'find-2',
+          artifactId: 'art-2',
+          artifactRef: 'CONF-999',
+          artifactType: 'confluence_page',
+          citation: 'SECRET CITATION',
+          proposedDisposition: 'unknown',
+          severity: 'high',
+          rationale: 'Access blocked.',
+          accessStatus: 'restricted',
+          accessBlocked: true,
+          redactionNotice: 'Access blocked — content redacted.',
+        },
+      ],
+      openQuestions: [
+        {
+          id: 'oq-1',
+          question: 'Confirm supplier cert date.',
+          relatedArtifactRefs: ['CERT-1'],
+          blocking: true,
+        },
+      ],
+      recommendedActions: [
+        {
+          id: 'act-1',
+          action: 'Update Assembly SOP.',
+          priority: 'high',
+        },
+      ],
+      modelId: 'claude-sonnet-4-6',
+      promptVersion: 'v1',
+    });
+    const updateArtifactDisposition = vi
+      .fn()
+      .mockResolvedValue({ ...SAMPLE_ARTIFACTS[0]!, disposition: 'affected' });
+
+    const client = createMockClient({
+      getCoverageSummary: vi.fn().mockResolvedValue({ ...SAMPLE_SUMMARY, packetBlocked: false }),
+      generatePacket,
+      draftAssessment,
+      updateArtifactDisposition,
+      getAgentEnabled: vi.fn().mockResolvedValue(true),
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider initialTheme="light">
+          <MemoryRouter initialEntries={['/changes/ECO-101']}>
+            <Routes>
+              <Route path="/changes/:issueKey" element={<ChangeWorkspace apiClient={client} />} />
+              <Route path="/changes/:issueKey/packet" element={<div>Packet screen</div>} />
+              <Route path="/settings" element={<div>Settings screen</div>} />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
+    expect(await screen.findByText('Impacts Assembly SOP and a restricted page.')).toBeInTheDocument();
+    expect(screen.queryByText('SECRET CITATION')).not.toBeInTheDocument();
+    expect(screen.getByText('Access blocked — content redacted.')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Confirm dispositions' }));
+    expect(screen.getByText('Select at least one finding to confirm.')).toBeInTheDocument();
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    await user.click(checkboxes[0]!);
+    await user.click(screen.getByRole('button', { name: 'Confirm dispositions' }));
+    await user.click(screen.getByRole('button', { name: 'Apply dispositions' }));
+
+    await waitFor(() => {
+      expect(updateArtifactDisposition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          changeId: 'chg-1',
+          artifactId: 'art-1',
+          disposition: 'affected',
+        }),
+      );
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Generate packet' }));
+    await user.click(screen.getAllByRole('button', { name: 'Generate packet' }).at(-1)!);
+    await waitFor(() => {
+      expect(generatePacket).toHaveBeenCalledWith('chg-1');
+    });
+    expect(await screen.findByText('Packet screen')).toBeInTheDocument();
+  });
+
+  it('shows fallback message on agent error and hides Ask agent when disabled by admin (FEAT-006)', async () => {
+    const user = userEvent.setup();
+    const clientDisabled = createMockClient({
+      getAgentEnabled: vi.fn().mockResolvedValue(false),
+    });
+
+    renderChangeWorkspace(clientDisabled);
+    expect(await screen.findByText(/Agent disabled by administrator/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask agent' })).not.toBeInTheDocument();
+
+    const clientFallback = createMockClient({
+      getAgentEnabled: vi.fn().mockResolvedValue(true),
+      draftAssessment: vi.fn().mockResolvedValue({
+        status: 'fallback',
+        fallbackReason: 'timeout',
+        summary: 'Draft unavailable. Continue manually.',
+        findings: [],
+        openQuestions: [],
+        recommendedActions: [],
+        modelId: 'claude-sonnet-4-6',
+        promptVersion: 'v1',
+      }),
+    });
+
+    renderChangeWorkspace(clientFallback);
+    await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
+    expect(await screen.findByText('Draft unavailable. Continue manually.')).toBeInTheDocument();
+  });
 });

@@ -1,0 +1,50 @@
+.cp-approval-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.cp-approval-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.cp-approval-label {
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-approval-select,
+.cp-approval-textarea {
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+}
+
+.cp-approval-textarea {
+  resize: vertical;
+}
+
+.cp-approval-error {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  color: var(--error-700);
+}
+
+.cp-approval-banner-error {
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--error-100);
+  color: var(--error-900);
+  border: var(--border-width) solid var(--error-300);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-body-size);
+}
