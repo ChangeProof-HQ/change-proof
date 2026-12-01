@@ -9,14 +9,25 @@ import {
   CalculateCoverageOutputSchema,
   CalculateCoverageRequestSchema,
   CoverageSummaryOutputSchema,
+  ExportPacketPdfOutputSchema,
+  ExportPacketPdfRequestSchema,
+  GeneratePacketRequestSchema,
   GetCoverageSummaryRequestSchema,
+  GetPacketRequestSchema,
+  IssuePacketRequestSchema,
   ListCoverageGapsOutputSchema,
   ListCoverageGapsRequestSchema,
+  ListPacketsOutputSchema,
+  ListPacketsRequestSchema,
+  PacketDocumentOutputSchema,
   ResolveCoverageGapOutputSchema,
   ResolveCoverageGapRequestSchema,
   type CalculateCoverageOutput,
   type CoverageSummaryOutput,
+  type ExportPacketPdfOutput,
   type ListCoverageGapsOutput,
+  type ListPacketsOutput,
+  type PacketDocumentOutput,
   type ResolveCoverageGapOutput,
 } from './schema';
 
@@ -224,6 +235,174 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         status: result.gap.status,
       });
       return result;
+    },
+
+    async generatePacket(req: ResolverRequest): Promise<PacketDocumentOutput> {
+      const parsed = GeneratePacketRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'generatePacket',
+      });
+
+      await authorizeChangeAccess(ctx, parsed.changeId);
+
+      const { idempotencyKey, ...genInput } = parsed;
+
+      const executeGenerate = async (): Promise<PacketDocumentOutput> => {
+        const result = await deps.coverageService.generatePacket({
+          cloudId: ctx.cloudId,
+          accountId: ctx.accountId,
+          correlationId: ctx.correlationId,
+          ...genInput,
+        });
+        if (!result.ok) {
+          throw mapServiceErrorToAppError(result.error);
+        }
+        return PacketDocumentOutputSchema.parse(result.value);
+      };
+
+      if (deps.idempotencyStore) {
+        const { replayed, result } = await executeIdempotent({
+          store: deps.idempotencyStore,
+          scope: `${ctx.cloudId}:generatePacket`,
+          key: idempotencyKey,
+          payload: genInput,
+          fn: executeGenerate,
+        });
+        logger.info('CCB packet generated', {
+          replayed,
+          changeId: parsed.changeId,
+          packetId: result.packet.id,
+          version: result.packet.version,
+        });
+        return result;
+      }
+
+      const result = await executeGenerate();
+      logger.info('CCB packet generated', {
+        replayed: false,
+        changeId: parsed.changeId,
+        packetId: result.packet.id,
+        version: result.packet.version,
+      });
+      return result;
+    },
+
+    async getPacket(req: ResolverRequest): Promise<PacketDocumentOutput> {
+      const parsed = GetPacketRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      await authorizeChangeAccess(ctx, parsed.changeId);
+
+      const result = await deps.coverageService.getPacket({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        ...parsed,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+      return PacketDocumentOutputSchema.parse(result.value);
+    },
+
+    async listPackets(req: ResolverRequest): Promise<ListPacketsOutput> {
+      const parsed = ListPacketsRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      await authorizeChangeAccess(ctx, parsed.changeId);
+
+      const result = await deps.coverageService.listPackets({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        changeId: parsed.changeId,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+      return ListPacketsOutputSchema.parse({ items: result.value });
+    },
+
+    async issuePacket(req: ResolverRequest): Promise<PacketDocumentOutput> {
+      const parsed = IssuePacketRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'issuePacket',
+      });
+
+      await authorizeChangeAccess(ctx, parsed.changeId);
+
+      const { idempotencyKey, ...issueInput } = parsed;
+
+      const executeIssue = async (): Promise<PacketDocumentOutput> => {
+        const result = await deps.coverageService.issuePacket({
+          cloudId: ctx.cloudId,
+          accountId: ctx.accountId,
+          correlationId: ctx.correlationId,
+          ...issueInput,
+        });
+        if (!result.ok) {
+          throw mapServiceErrorToAppError(result.error);
+        }
+        return PacketDocumentOutputSchema.parse(result.value);
+      };
+
+      if (deps.idempotencyStore) {
+        const { replayed, result } = await executeIdempotent({
+          store: deps.idempotencyStore,
+          scope: `${ctx.cloudId}:issuePacket`,
+          key: idempotencyKey,
+          payload: issueInput,
+          fn: executeIssue,
+        });
+        logger.info('CCB packet issued', {
+          replayed,
+          changeId: parsed.changeId,
+          packetId: result.packet.id,
+          version: result.packet.version,
+        });
+        return result;
+      }
+
+      const result = await executeIssue();
+      logger.info('CCB packet issued', {
+        replayed: false,
+        changeId: parsed.changeId,
+        packetId: result.packet.id,
+        version: result.packet.version,
+      });
+      return result;
+    },
+
+    async exportPacketPdf(req: ResolverRequest): Promise<ExportPacketPdfOutput> {
+      const parsed = ExportPacketPdfRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'exportPacketPdf',
+      });
+
+      await authorizeChangeAccess(ctx, parsed.changeId);
+
+      const result = await deps.coverageService.exportPacketPdf({
+        cloudId: ctx.cloudId,
+        accountId: ctx.accountId,
+        correlationId: ctx.correlationId,
+        ...parsed,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      const validated = ExportPacketPdfOutputSchema.parse(result.value);
+      logger.info('CCB packet PDF exported', {
+        changeId: parsed.changeId,
+        packetId: validated.packetId,
+        version: validated.version,
+        byteLength: validated.byteLength,
+      });
+      return validated;
     },
   };
 }

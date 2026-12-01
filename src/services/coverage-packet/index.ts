@@ -4,11 +4,22 @@ import type { ChangeImpactService } from '../change-impact';
 import type { ConfigService } from '../config';
 import { calculateCoverage, isArtifactCovered } from './coverage';
 import { compareGapsCanonical, detectGaps, reconcileGaps } from './gaps';
+import {
+  buildPacketDocument,
+  detectPacketSupersession,
+  synthesizeCoverageStatement,
+} from './packet';
+import { generatePacketPdf } from './pdf';
 import { createCoveragePacketRepository } from './repository';
 import {
   CalculateCoverageInputSchema,
+  ExportPacketPdfInputSchema,
+  GeneratePacketInputSchema,
   GetCoverageSummaryInputSchema,
+  GetPacketInputSchema,
+  IssuePacketInputSchema,
   ListCoverageGapsInputSchema,
+  ListPacketsInputSchema,
   ResolveCoverageGapInputSchema,
   ServiceLogFieldsSchema,
 } from './schemas';
@@ -23,6 +34,11 @@ import type {
   CoverageRun,
   CoverageSummary,
   ImpactArtifact,
+  Packet,
+  PacketConfluenceStatus,
+  PacketDocument,
+  PacketPartSummary,
+  PacketPdfExportResult,
   Result,
   ServiceError,
   ServiceErrorCode,
@@ -41,6 +57,17 @@ export {
   gapIdentityKey,
   reconcileGaps,
 } from './gaps';
+export {
+  buildPacketDocument,
+  buildRegisterCsv,
+  detectPacketSupersession,
+  extractEvidenceLinks,
+  isImplementationDateRetrospective,
+  PACKET_REGISTER_INLINE_LIMIT,
+  synthesizeCoverageStatement,
+  toPacketArtifactItem,
+} from './packet';
+export { generatePacketPdf } from './pdf';
 export { createCoveragePacketRepository } from './repository';
 
 const COVERAGE_CALCULATOR_VERSION = '1.0.0';
@@ -547,6 +574,7 @@ export function createCoveragePacketService(
           };
 
           await repo.updateGap(data.cloudId, updatedGap, tx);
+          await repo.supersedeActivePackets(data.cloudId, data.changeId, tx);
 
           const allGaps = await repo.listGapsForChange(data.cloudId, data.changeId, {}, tx);
           const summary = calculateCoverage({
@@ -609,6 +637,758 @@ export function createCoveragePacketService(
         });
         return errorResult('INTERNAL_ERROR', 'Failed to resolve coverage gap.');
       }
+    },
+
+    async generatePacket(rawInput: unknown): Promise<Result<PacketDocument>> {
+      const parsed = GeneratePacketInputSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      const startedMs = Date.now();
+
+      try {
+        const [changeResult, artifactsResult, latestRunResult, thresholdResult] = await Promise.all(
+          [
+            deps.changeReadPort.getChange({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.changeReadPort.listAllArtifacts({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.changeReadPort.getLatestRunStatus({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.configPort.getThresholds({
+              cloudId: data.cloudId,
+              correlationId,
+            }),
+          ],
+        );
+
+        if (!changeResult.ok) return changeResult;
+        if (!artifactsResult.ok) return artifactsResult;
+        if (!latestRunResult.ok) return latestRunResult;
+        if (!thresholdResult.ok) return thresholdResult;
+
+        const change = changeResult.value;
+        const artifacts = artifactsResult.value;
+        const latestRun = latestRunResult.value;
+        const config = thresholdResult.value;
+
+        if (!latestRun || (latestRun.status !== 'complete' && latestRun.status !== 'partial')) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'Run an impact scan before generating a CCB packet.',
+          );
+        }
+
+        if (!change.implementationDate || change.implementationDate.trim().length === 0) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'Enter an implementation date before generating a CCB packet.',
+          );
+        }
+
+        let part: PacketPartSummary = {
+          id: change.partId || 'missing',
+          partNumber: change.partId || 'Missing',
+          name: change.partId ? change.partId : 'Missing',
+          status: change.partId ? 'present' : 'missing',
+        };
+        if (deps.partReadPort && change.partId) {
+          const partRes = await deps.partReadPort.getPart({
+            cloudId: data.cloudId,
+            correlationId,
+            partId: change.partId,
+          });
+          if (!partRes.ok || !partRes.value) {
+            part = {
+              id: change.partId,
+              partNumber: 'Missing',
+              name: 'Missing',
+              status: 'missing',
+            };
+          } else {
+            part = {
+              id: partRes.value.id,
+              partNumber: partRes.value.partNumber,
+              name: partRes.value.name,
+              status: 'present',
+            };
+          }
+        }
+
+        const referenceTime = now();
+
+        const txResult = await deps.db.withTransaction(async (tx) => {
+          const gaps = await repo.listGapsForChange(data.cloudId, data.changeId, {}, tx);
+          const summary = calculateCoverage({
+            change,
+            artifacts,
+            gaps,
+            coverageThreshold: config.coverageThreshold,
+            latestRunStatus: latestRun.status,
+          });
+          const statement = synthesizeCoverageStatement({
+            summary,
+            artifacts,
+            gaps,
+          });
+
+          const latestPacket = await repo.findLatestPacket(data.cloudId, data.changeId, tx);
+          if (latestPacket) {
+            const supersession = detectPacketSupersession({
+              packet: latestPacket,
+              change,
+              artifacts,
+              gaps,
+              latestRunId: latestRun.runId,
+            });
+            if (!supersession.isSuperseded) {
+              const confluenceStatus: PacketConfluenceStatus = latestPacket.confluencePageId
+                ? 'published'
+                : 'not_configured';
+              return {
+                created: false,
+                document: buildPacketDocument({
+                  packet: latestPacket,
+                  change,
+                  part,
+                  coverageSummary: summary,
+                  artifacts,
+                  gaps,
+                  referenceTime,
+                  supersededReasons: [],
+                  confluenceStatus,
+                }),
+              };
+            }
+          }
+
+          await repo.supersedeActivePackets(data.cloudId, data.changeId, tx);
+          const nextVersion = await repo.getNextPacketVersion(data.cloudId, data.changeId, tx);
+          const packet: Packet = {
+            id: generateId(),
+            changeId: data.changeId,
+            version: nextVersion,
+            coverageRunId: latestRun.runId,
+            status: 'draft',
+            generatedBy: data.accountId,
+            generatedAt: referenceTime,
+            summary: statement.headline,
+            createdAt: referenceTime,
+          };
+
+          await repo.insertPacket(data.cloudId, packet, tx);
+
+          if (deps.packetAuditPort) {
+            const auditRes = await deps.packetAuditPort.recordPacketEvent({
+              cloudId: data.cloudId,
+              correlationId,
+              actorId: data.accountId,
+              changeId: data.changeId,
+              packetId: packet.id,
+              action: 'packet_generated',
+              afterStatus: 'draft',
+            });
+            if (!auditRes.ok) {
+              throw auditRes.error;
+            }
+          }
+
+          return {
+            created: true,
+            document: buildPacketDocument({
+              packet,
+              change,
+              part,
+              coverageSummary: summary,
+              artifacts,
+              gaps,
+              referenceTime,
+              supersededReasons: [],
+              confluenceStatus: 'not_configured',
+            }),
+          };
+        });
+
+        logSafely(deps.logger, 'info', 'CCB packet generated.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'generatePacket',
+          outcome: 'success',
+          count: txResult.document.packet.version,
+          durationMs: Date.now() - startedMs,
+        });
+
+        return { ok: true, value: txResult.document };
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && 'message' in err) {
+          return { ok: false, error: err as ServiceError };
+        }
+        logSafely(deps.logger, 'error', 'Failed to generate CCB packet.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'generatePacket',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult('INTERNAL_ERROR', 'Failed to generate CCB packet.');
+      }
+    },
+
+    async getPacket(rawInput: unknown): Promise<Result<PacketDocument>> {
+      const parsed = GetPacketInputSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      const startedMs = Date.now();
+
+      try {
+        const [changeResult, artifactsResult, latestRunResult, thresholdResult, gaps] =
+          await Promise.all([
+            deps.changeReadPort.getChange({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.changeReadPort.listAllArtifacts({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.changeReadPort.getLatestRunStatus({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.configPort.getThresholds({
+              cloudId: data.cloudId,
+              correlationId,
+            }),
+            repo.listGapsForChange(data.cloudId, data.changeId),
+          ]);
+
+        if (!changeResult.ok) return changeResult;
+        if (!artifactsResult.ok) return artifactsResult;
+        if (!latestRunResult.ok) return latestRunResult;
+        if (!thresholdResult.ok) return thresholdResult;
+
+        const change = changeResult.value;
+        const artifacts = artifactsResult.value;
+        const latestRun = latestRunResult.value;
+
+        let packet: Packet | null = null;
+        if (data.packetId) {
+          packet = await repo.findPacketById(data.cloudId, data.changeId, data.packetId);
+        } else if (data.version !== undefined) {
+          packet = await repo.findPacketByVersion(data.cloudId, data.changeId, data.version);
+        } else {
+          packet = await repo.findLatestPacket(data.cloudId, data.changeId);
+        }
+
+        if (!packet) {
+          return errorResult('NOT_FOUND', 'CCB packet not found.');
+        }
+
+        const supersession = detectPacketSupersession({
+          packet,
+          change,
+          artifacts,
+          gaps,
+          latestRunId: latestRun?.runId,
+        });
+
+        if (supersession.isSuperseded && packet.status !== 'superseded') {
+          await deps.db.withTransaction(async (tx) => {
+            await repo.updatePacketStatus(data.cloudId, data.changeId, packet!.id, 'superseded', tx);
+          });
+          packet = { ...packet, status: 'superseded' };
+        }
+
+        let part: PacketPartSummary = {
+          id: change.partId || 'missing',
+          partNumber: change.partId || 'Missing',
+          name: change.partId ? change.partId : 'Missing',
+          status: change.partId ? 'present' : 'missing',
+        };
+        if (deps.partReadPort && change.partId) {
+          const partRes = await deps.partReadPort.getPart({
+            cloudId: data.cloudId,
+            correlationId,
+            partId: change.partId,
+          });
+          if (!partRes.ok || !partRes.value) {
+            part = {
+              id: change.partId,
+              partNumber: 'Missing',
+              name: 'Missing',
+              status: 'missing',
+            };
+          } else {
+            part = {
+              id: partRes.value.id,
+              partNumber: partRes.value.partNumber,
+              name: partRes.value.name,
+              status: 'present',
+            };
+          }
+        }
+
+        const summary = calculateCoverage({
+          change,
+          artifacts,
+          gaps,
+          coverageThreshold: thresholdResult.value.coverageThreshold,
+          latestRunStatus: latestRun?.status,
+        });
+
+        const document = buildPacketDocument({
+          packet,
+          change,
+          part,
+          coverageSummary: summary,
+          artifacts,
+          gaps,
+          referenceTime: now(),
+          supersededReasons: supersession.reasons,
+          confluenceStatus: packet.confluencePageId ? 'published' : 'not_configured',
+        });
+
+        logSafely(deps.logger, 'info', 'CCB packet retrieved.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'getPacket',
+          outcome: 'success',
+          count: packet.version,
+          durationMs: Date.now() - startedMs,
+        });
+
+        return { ok: true, value: document };
+      } catch {
+        logSafely(deps.logger, 'error', 'Failed to retrieve CCB packet.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'getPacket',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult('INTERNAL_ERROR', 'Failed to retrieve CCB packet.');
+      }
+    },
+
+    async listPackets(rawInput: unknown): Promise<Result<Packet[]>> {
+      const parsed = ListPacketsInputSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      const startedMs = Date.now();
+
+      try {
+        const [changeResult, artifactsResult, latestRunResult, gaps, packets] = await Promise.all([
+          deps.changeReadPort.getChange({
+            cloudId: data.cloudId,
+            correlationId,
+            changeId: data.changeId,
+          }),
+          deps.changeReadPort.listAllArtifacts({
+            cloudId: data.cloudId,
+            correlationId,
+            changeId: data.changeId,
+          }),
+          deps.changeReadPort.getLatestRunStatus({
+            cloudId: data.cloudId,
+            correlationId,
+            changeId: data.changeId,
+          }),
+          repo.listGapsForChange(data.cloudId, data.changeId),
+          repo.listPacketsForChange(data.cloudId, data.changeId),
+        ]);
+
+        if (!changeResult.ok) return changeResult;
+        if (!artifactsResult.ok) return artifactsResult;
+        if (!latestRunResult.ok) return latestRunResult;
+
+        const resolvedPackets: Packet[] = [];
+        const toSupersede: string[] = [];
+
+        for (const pkt of packets) {
+          if (pkt.status !== 'superseded') {
+            const supersession = detectPacketSupersession({
+              packet: pkt,
+              change: changeResult.value,
+              artifacts: artifactsResult.value,
+              gaps,
+              latestRunId: latestRunResult.value?.runId,
+            });
+            if (supersession.isSuperseded) {
+              toSupersede.push(pkt.id);
+              resolvedPackets.push({ ...pkt, status: 'superseded' });
+              continue;
+            }
+          }
+          resolvedPackets.push(pkt);
+        }
+
+        if (toSupersede.length > 0) {
+          await deps.db.withTransaction(async (tx) => {
+            for (const id of toSupersede) {
+              await repo.updatePacketStatus(data.cloudId, data.changeId, id, 'superseded', tx);
+            }
+          });
+        }
+
+        logSafely(deps.logger, 'info', 'CCB packets listed.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'listPackets',
+          outcome: 'success',
+          count: resolvedPackets.length,
+          durationMs: Date.now() - startedMs,
+        });
+
+        return { ok: true, value: resolvedPackets };
+      } catch {
+        logSafely(deps.logger, 'error', 'Failed to list CCB packets.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'listPackets',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult('INTERNAL_ERROR', 'Failed to list CCB packets.');
+      }
+    },
+
+    async issuePacket(rawInput: unknown): Promise<Result<PacketDocument>> {
+      const parsed = IssuePacketInputSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      const startedMs = Date.now();
+
+      try {
+        const [changeResult, artifactsResult, latestRunResult, thresholdResult] = await Promise.all(
+          [
+            deps.changeReadPort.getChange({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.changeReadPort.listAllArtifacts({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.changeReadPort.getLatestRunStatus({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+            }),
+            deps.configPort.getThresholds({
+              cloudId: data.cloudId,
+              correlationId,
+            }),
+          ],
+        );
+
+        if (!changeResult.ok) return changeResult;
+        if (!artifactsResult.ok) return artifactsResult;
+        if (!latestRunResult.ok) return latestRunResult;
+        if (!thresholdResult.ok) return thresholdResult;
+
+        const change = changeResult.value;
+        const artifacts = artifactsResult.value;
+        const latestRun = latestRunResult.value;
+
+        if (!latestRun || (latestRun.status !== 'complete' && latestRun.status !== 'partial')) {
+          return errorResult('VALIDATION_ERROR', 'Run an impact scan before issuing a CCB packet.');
+        }
+
+        if (!change.implementationDate || change.implementationDate.trim().length === 0) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'Enter an implementation date before issuing a CCB packet.',
+          );
+        }
+
+        let part: PacketPartSummary = {
+          id: change.partId || 'missing',
+          partNumber: change.partId || 'Missing',
+          name: change.partId ? change.partId : 'Missing',
+          status: change.partId ? 'present' : 'missing',
+        };
+        if (deps.partReadPort && change.partId) {
+          const partRes = await deps.partReadPort.getPart({
+            cloudId: data.cloudId,
+            correlationId,
+            partId: change.partId,
+          });
+          if (!partRes.ok || !partRes.value) {
+            part = {
+              id: change.partId,
+              partNumber: 'Missing',
+              name: 'Missing',
+              status: 'missing',
+            };
+          } else {
+            part = {
+              id: partRes.value.id,
+              partNumber: partRes.value.partNumber,
+              name: partRes.value.name,
+              status: 'present',
+            };
+          }
+        }
+
+        const referenceTime = now();
+
+        const txResult = await deps.db.withTransaction(async (tx) => {
+          const gaps = await repo.listGapsForChange(data.cloudId, data.changeId, {}, tx);
+          const packet = data.packetId
+            ? await repo.findPacketById(data.cloudId, data.changeId, data.packetId, tx)
+            : await repo.findLatestPacket(data.cloudId, data.changeId, tx);
+
+          if (!packet) {
+            return { kind: 'not_found' as const };
+          }
+
+          const supersession = detectPacketSupersession({
+            packet,
+            change,
+            artifacts,
+            gaps,
+            latestRunId: latestRun.runId,
+          });
+
+          if (supersession.isSuperseded) {
+            if (packet.status !== 'superseded') {
+              await repo.updatePacketStatus(data.cloudId, data.changeId, packet.id, 'superseded', tx);
+            }
+            return { kind: 'superseded' as const };
+          }
+
+          const summary = calculateCoverage({
+            change,
+            artifacts,
+            gaps,
+            coverageThreshold: thresholdResult.value.coverageThreshold,
+            latestRunStatus: latestRun.status,
+          });
+
+          if (packet.status === 'issued') {
+            return {
+              kind: 'ok' as const,
+              document: buildPacketDocument({
+                packet,
+                change,
+                part,
+                coverageSummary: summary,
+                artifacts,
+                gaps,
+                referenceTime,
+                supersededReasons: [],
+                confluenceStatus: packet.confluencePageId ? 'published' : 'not_configured',
+              }),
+            };
+          }
+
+          await repo.updatePacketStatus(data.cloudId, data.changeId, packet.id, 'issued', tx);
+          const issuedPacket: Packet = { ...packet, status: 'issued' };
+
+          if (deps.packetAuditPort) {
+            const auditRes = await deps.packetAuditPort.recordPacketEvent({
+              cloudId: data.cloudId,
+              correlationId,
+              actorId: data.accountId,
+              changeId: data.changeId,
+              packetId: issuedPacket.id,
+              action: 'packet_issued',
+              beforeStatus: 'draft',
+              afterStatus: 'issued',
+            });
+            if (!auditRes.ok) {
+              throw auditRes.error;
+            }
+          }
+
+          return {
+            kind: 'ok' as const,
+            document: buildPacketDocument({
+              packet: issuedPacket,
+              change,
+              part,
+              coverageSummary: summary,
+              artifacts,
+              gaps,
+              referenceTime,
+              supersededReasons: [],
+              confluenceStatus: issuedPacket.confluencePageId ? 'published' : 'not_configured',
+            }),
+          };
+        });
+
+        if (txResult.kind === 'not_found') {
+          return errorResult('NOT_FOUND', 'CCB packet not found.');
+        }
+        if (txResult.kind === 'superseded') {
+          return errorResult(
+            'CONFLICT',
+            'This packet version is superseded. Generate a new packet version before issuing.',
+          );
+        }
+
+        let finalDoc = txResult.document;
+        if (deps.confluencePacketPort && !finalDoc.packet.confluencePageId) {
+          const publishRes = await deps.confluencePacketPort.publishPacketPage({
+            cloudId: data.cloudId,
+            correlationId,
+            packet: finalDoc.packet,
+            document: finalDoc,
+          });
+          if (publishRes.ok) {
+            await deps.db.withTransaction(async (tx) => {
+              await repo.updatePacketConfluencePageId(
+                data.cloudId,
+                data.changeId,
+                finalDoc.packet.id,
+                publishRes.value.confluencePageId,
+                tx,
+              );
+            });
+            finalDoc = {
+              ...finalDoc,
+              packet: {
+                ...finalDoc.packet,
+                confluencePageId: publishRes.value.confluencePageId,
+              },
+              confluenceStatus: 'published',
+            };
+          } else if (publishRes.error.code === 'DEPENDENCY_UNAVAILABLE') {
+            finalDoc = {
+              ...finalDoc,
+              confluenceStatus: 'queued',
+            };
+          }
+        }
+
+        logSafely(deps.logger, 'info', 'CCB packet issued.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'issuePacket',
+          outcome: 'success',
+          count: finalDoc.packet.version,
+          durationMs: Date.now() - startedMs,
+        });
+
+        return { ok: true, value: finalDoc };
+      } catch (err) {
+        if (err && typeof err === 'object' && 'code' in err && 'message' in err) {
+          return { ok: false, error: err as ServiceError };
+        }
+        logSafely(deps.logger, 'error', 'Failed to issue CCB packet.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'coverage-packet',
+          operation: 'issuePacket',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult('INTERNAL_ERROR', 'Failed to issue CCB packet.');
+      }
+    },
+
+    async exportPacketPdf(rawInput: unknown): Promise<Result<PacketPdfExportResult>> {
+      const parsed = ExportPacketPdfInputSchema.safeParse(rawInput);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      const startedMs = Date.now();
+
+      const packetRes = await this.getPacket({
+        cloudId: data.cloudId,
+        correlationId,
+        changeId: data.changeId,
+        ...(data.packetId !== undefined ? { packetId: data.packetId } : {}),
+        ...(data.version !== undefined ? { version: data.version } : {}),
+      });
+
+      if (!packetRes.ok) {
+        return packetRes;
+      }
+
+      const doc = packetRes.value;
+      const pdf = generatePacketPdf(doc);
+
+      if (deps.packetAuditPort) {
+        const auditRes = await deps.packetAuditPort.recordPacketEvent({
+          cloudId: data.cloudId,
+          correlationId,
+          actorId: data.accountId,
+          changeId: data.changeId,
+          packetId: doc.packet.id,
+          action: 'export_generated',
+        });
+        if (!auditRes.ok) {
+          return auditRes;
+        }
+      }
+
+      logSafely(deps.logger, 'info', 'CCB packet PDF exported.', {
+        correlationId,
+        cloudId: data.cloudId,
+        service: 'coverage-packet',
+        operation: 'exportPacketPdf',
+        outcome: 'success',
+        count: pdf.linkCount,
+        durationMs: Date.now() - startedMs,
+      });
+
+      return {
+        ok: true,
+        value: {
+          packetId: doc.packet.id,
+          version: doc.packet.version,
+          fileName: pdf.fileName,
+          mimeType: 'application/pdf',
+          contentBase64: pdf.contentBase64,
+          byteLength: pdf.byteLength,
+          linkCount: pdf.linkCount,
+          ...(doc.registerCsv !== undefined ? { registerCsv: doc.registerCsv } : {}),
+        },
+      };
     },
   };
 }
