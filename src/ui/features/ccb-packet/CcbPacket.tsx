@@ -12,6 +12,11 @@ import {
   type ApprovalFormValues,
 } from '../../components/dialogs/ApprovalForm';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
+import { openExternalUrl } from '../../bootstrap/forge';
+import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
+import {
+  resolveArtifactHref,
+} from '../change-workspace/ChangeWorkspace';
 import {
   mapAccessStatusToBadge,
   mapDispositionToBadge,
@@ -114,6 +119,7 @@ function downloadTextFile(content: string, fileName: string, mimeType: string): 
  * CCB Packet screen (/changes/:issueKey/packet, FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034).
  */
 export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
+  const { siteUrl } = useForgeRuntimeContext();
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeCcbPacketClient(), [apiClient]);
@@ -287,14 +293,16 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
 
           {packetDoc ? (
             <div className="cp-packet-decision-actions">
-              <button
-                type="button"
-                className="cp-btn cp-btn-secondary"
-                onClick={() => setIsGenerateOpen(true)}
-                disabled={isBlocked || generateMutation.isPending}
-              >
-                {isSuperseded ? 'Generate new version' : 'Generate packet'}
-              </button>
+              {isSuperseded ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setIsGenerateOpen(true)}
+                  disabled={isBlocked || generateMutation.isPending}
+                >
+                  Generate new version
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="cp-btn cp-btn-secondary"
@@ -500,10 +508,10 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                   <h2 className="cp-packet-section-title">Board decision</h2>
                   <p className="cp-packet-muted">
                     {isDraft
-                      ? 'Issue this draft packet to open board voting.'
+                      ? 'Step 1: Issue this draft packet to lock it for review and open board voting.'
                       : isIssued
-                        ? 'Record your board role decision and rationale for this issued packet.'
-                        : 'This packet is superseded and read-only.'}
+                        ? 'Step 2: Record your board role decision (Approve or Reject) for this issued packet.'
+                        : 'This packet is superseded and read-only. Generate a new version to vote.'}
                   </p>
                 </div>
 
@@ -519,28 +527,32 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     </button>
                   ) : null}
 
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-primary"
-                    disabled={isBlocked || !isIssued || isSuperseded}
-                    onClick={() => {
-                      setApprovalError(null);
-                      setApprovalModalDecision('approved');
-                    }}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-destructive"
-                    disabled={isBlocked || !isIssued || isSuperseded}
-                    onClick={() => {
-                      setApprovalError(null);
-                      setApprovalModalDecision('rejected');
-                    }}
-                  >
-                    Reject
-                  </button>
+                  {!isDraft ? (
+                    <>
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-primary"
+                        disabled={isBlocked || !isIssued || isSuperseded}
+                        onClick={() => {
+                          setApprovalError(null);
+                          setApprovalModalDecision('approved');
+                        }}
+                      >
+                        Approve
+                      </button>
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-destructive"
+                        disabled={isBlocked || !isIssued || isSuperseded}
+                        onClick={() => {
+                          setApprovalError(null);
+                          setApprovalModalDecision('rejected');
+                        }}
+                      >
+                        Reject
+                      </button>
+                    </>
+                  ) : null}
                 </div>
               </div>
             </section>
@@ -553,7 +565,6 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                   label={formatLabel(packetDoc.packet.status)}
                 />
               </div>
-              <p className="cp-packet-banner-text">{packetDoc.packet.summary}</p>
               <dl className="cp-packet-meta-grid">
                 <div className="cp-packet-meta-item">
                   <dt>Version</dt>
@@ -574,7 +585,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 <div className="cp-packet-meta-item">
                   <dt>Part</dt>
                   <dd>
-                    {packetDoc.part.partNumber} ({packetDoc.part.name}){' '}
+                    {packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
+                      ? `${packetDoc.part.partNumber} (${packetDoc.part.name})`
+                      : packetDoc.part.partNumber}{' '}
                     {packetDoc.part.status === 'missing' ? (
                       <StatusBadge status="missing" label="Missing" />
                     ) : null}
@@ -628,20 +641,42 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     <tbody>
                       {packetDoc.artifactSummary.map((artifact) => {
                         const isAvailable = artifact.accessStatus === 'available';
+                        const href = resolveArtifactHref(
+                          artifact.artifactType,
+                          artifact.artifactRef,
+                          artifact.accessStatus,
+                          siteUrl,
+                        );
                         return (
                           <tr key={artifact.id}>
                             <td>
-                              {isAvailable && artifact.evidenceUrl ? (
-                                <a
-                                  href={artifact.evidenceUrl}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="cp-packet-link"
-                                >
-                                  {artifact.title ?? artifact.artifactRef}
-                                </a>
+                              {isAvailable && href ? (
+                                <span className="cp-packet-artifact-cell">
+                                  <a
+                                    href={href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="cp-packet-link"
+                                    onClick={(event) => {
+                                      if (
+                                        typeof window !== 'undefined' &&
+                                        window.parent !== window &&
+                                        import.meta.env?.MODE !== 'test'
+                                      ) {
+                                        event.preventDefault();
+                                        void openExternalUrl(href);
+                                      }
+                                    }}
+                                  >
+                                    {artifact.title ?? artifact.artifactRef}
+                                  </a>{' '}
+                                  <span className="cp-packet-mono">({artifact.artifactRef}) ↗</span>
+                                </span>
                               ) : isAvailable && artifact.title ? (
-                                <span>{artifact.title}</span>
+                                <span>
+                                  <span>{artifact.title}</span>{' '}
+                                  <span className="cp-packet-mono">({artifact.artifactRef})</span>
+                                </span>
                               ) : (
                                 <span className="cp-packet-mono">{artifact.artifactRef}</span>
                               )}
@@ -649,7 +684,10 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                             <td>{formatLabel(artifact.artifactType)}</td>
                             <td>{artifact.relationships.map(formatLabel).join(', ')}</td>
                             <td>
-                              <StatusBadge status={mapAccessStatusToBadge(artifact.accessStatus)} />
+                              <StatusBadge
+                                status={mapAccessStatusToBadge(artifact.accessStatus)}
+                                label={isAvailable ? 'Readable' : undefined}
+                              />
                             </td>
                             <td>
                               <StatusBadge status={mapDispositionToBadge(artifact.disposition)} />
