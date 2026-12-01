@@ -1,6 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
+import { useDialogFocus } from './useDialogFocus';
 import {
   mapAccessStatusToBadge,
   mapDispositionToBadge,
@@ -39,6 +40,21 @@ export function DraftAssessmentDrawer({
   const [acceptedIds, setAcceptedIds] = useState<Record<string, boolean>>({});
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const askInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Drawer focus behavior (NFR-031): focus the ask input on open, trap Tab inside the panel,
+  // close on Escape, and restore focus to the Ask agent trigger on close. Escape and Tab are
+  // suppressed while applying; a nested confirmation dialog handles its own events first.
+  useDialogFocus(open, panelRef, {
+    onClose: () => {
+      if (!isConfirmOpen) {
+        onClose();
+      }
+    },
+    isBusy: isApplying,
+    initialFocusRef: askInputRef,
+  });
 
   if (!open) {
     return null;
@@ -79,6 +95,7 @@ export function DraftAssessmentDrawer({
         onClick={isApplying ? undefined : onClose}
       />
       <aside
+        ref={panelRef}
         className="cp-agent-drawer-panel"
         role="dialog"
         aria-modal="true"
@@ -101,13 +118,14 @@ export function DraftAssessmentDrawer({
             Ask agent a question
           </label>
           <input
+            ref={askInputRef}
             id="agent-question-input"
             type="text"
             className="cp-agent-ask-input"
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             placeholder="Ask what this change touches or explain a gap…"
-            disabled={isLoading || isApplying}
+            disabled={isApplying}
           />
           <button
             type="submit"
@@ -175,7 +193,12 @@ export function DraftAssessmentDrawer({
                           />
                         </div>
                       </div>
-                      <p className="cp-change-banner-text">{finding.rationale}</p>
+                      {/* NFR-034: a finding on a restricted or missing artifact carries only
+                          its redacted citation notice — rationale and citation text are agent
+                          content about unreadable content and never reach the DOM. */}
+                      {!finding.accessBlocked ? (
+                        <p className="cp-change-banner-text">{finding.rationale}</p>
+                      ) : null}
                       <p className="cp-agent-citation">
                         {finding.accessBlocked
                           ? (finding.redactionNotice ??
