@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/AppShell';
 import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
@@ -88,7 +88,10 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
   );
 
   const thresholdId = useId();
+  const thresholdErrorId = useId();
   const staleDaysId = useId();
+  const staleDaysErrorId = useId();
+  const projectIdsErrorId = useId();
 
   useEffect(() => {
     function handleOnline() {
@@ -247,6 +250,20 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
     executeSave();
   }
 
+  /**
+   * Enter-key submission mirrors the visible primary action: advancing the
+   * setup wizard while first-run setup is in progress, saving the
+   * configuration otherwise (FEAT-008, 06-settings.md).
+   */
+  function handleFormSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isSetupMode && setupStep < SETUP_STEPS.length - 1) {
+      handleNextStep();
+    } else {
+      handleSaveRequest();
+    }
+  }
+
   function handleRepairMapping(field: IssueTypeMappingField) {
     const firstValid = metadata?.availableIssueTypes[0]?.id ?? '';
     updateDraft(field, firstValid);
@@ -394,9 +411,10 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
                             className={stateClass}
                             aria-current={index === setupStep ? 'step' : undefined}
                           >
-                            <span>
-                              {index + 1}. {label}
+                            <span className="cp-settings-step-number" aria-hidden="true">
+                              {index + 1}
                             </span>
+                            <span className="cp-settings-step-label">{label}</span>
                           </li>
                         );
                       })}
@@ -404,346 +422,373 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
                   </nav>
                 ) : null}
 
-                {!isSetupMode || setupStep === 0 ? (
-                  <section className="cp-settings-card" aria-labelledby="projects-heading">
-                    <h2 id="projects-heading" className="cp-settings-section-title">
-                      Projects &amp; Data Scopes
-                    </h2>
-                    {isSetupMode && metadata.requestedScopes.length > 0 ? (
-                      <div>
-                        <p className="cp-settings-section-desc">
-                          ChangeProof requests the following Atlassian data scopes:
-                        </p>
-                        <ul className="cp-settings-scope-list">
-                          {metadata.requestedScopes.map((scope) => (
-                            <li key={scope}>{scope}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : null}
+                <form
+                  className="cp-settings-form"
+                  aria-label="ChangeProof configuration"
+                  onSubmit={handleFormSubmit}
+                  noValidate
+                >
+                  {!isSetupMode || setupStep === 0 ? (
+                    <section className="cp-settings-section" aria-labelledby="projects-heading">
+                      <h2 id="projects-heading" className="cp-settings-section-title">
+                        Projects &amp; Data Scopes
+                      </h2>
+                      {isSetupMode && metadata.requestedScopes.length > 0 ? (
+                        <div>
+                          <p className="cp-settings-section-desc">
+                            ChangeProof requests the following Atlassian data scopes:
+                          </p>
+                          <ul className="cp-settings-scope-list">
+                            {metadata.requestedScopes.map((scope) => (
+                              <li key={scope}>{scope}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ) : null}
 
-                    <fieldset className="cp-settings-fieldset" disabled={isReadOnly || isSaving}>
-                      <legend className="cp-settings-legend">Jira projects in scope</legend>
-                      <div className="cp-settings-checkbox-list">
-                        {metadata.availableProjects.map((project) => {
-                          const checked = draft.projectIds.includes(project.id);
-                          return (
-                            <label key={project.id} className="cp-settings-checkbox-item">
+                      <fieldset className="cp-settings-fieldset" disabled={isReadOnly || isSaving}>
+                        <legend className="cp-settings-legend">Jira projects in scope</legend>
+                        <div className="cp-settings-checkbox-list">
+                          {metadata.availableProjects.map((project) => {
+                            const checked = draft.projectIds.includes(project.id);
+                            return (
+                              <label key={project.id} className="cp-settings-checkbox-item">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  aria-invalid={Boolean(fieldErrors.projectIds)}
+                                  aria-describedby={
+                                    fieldErrors.projectIds ? projectIdsErrorId : undefined
+                                  }
+                                  onChange={() =>
+                                    updateDraft(
+                                      'projectIds',
+                                      toggleArrayItem(draft.projectIds, project.id),
+                                    )
+                                  }
+                                />
+                                <span>
+                                  {project.key} — {project.name}
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                      {fieldErrors.projectIds ? (
+                        <p id={projectIdsErrorId} className="cp-settings-error-text" role="alert">
+                          {fieldErrors.projectIds}
+                        </p>
+                      ) : null}
+                      {removedProjects.length > 0 ? (
+                        <p className="cp-settings-help-text">
+                          Removing a project keeps existing change records readable but prevents new
+                          scans in that project.
+                        </p>
+                      ) : null}
+                    </section>
+                  ) : null}
+
+                  {!isSetupMode || setupStep === 1 ? (
+                    <section className="cp-settings-section" aria-labelledby="issue-types-heading">
+                      <h2 id="issue-types-heading" className="cp-settings-section-title">
+                        Issue Type Mapping
+                      </h2>
+                      <p className="cp-settings-section-desc">
+                        Map your Jira issue types to ChangeProof change, part, supplier, and
+                        certification records.
+                      </p>
+
+                      {brokenIssueTypeFields.length > 0 ? (
+                        <div
+                          className="cp-settings-banner cp-settings-banner--warning"
+                          role="alert"
+                        >
+                          <div className="cp-settings-banner-body">
+                            <p className="cp-settings-banner-title">Broken issue type mapping</p>
+                            <p className="cp-settings-banner-text">
+                              One or more mapped issue types were deleted in Jira. Use Repair
+                              mapping to select a valid replacement.
+                            </p>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {ISSUE_TYPE_MAPPING_FIELDS.map(({ field, label }) => {
+                        const selectId = `settings-${field}`;
+                        const isBroken = brokenIssueTypeFields.includes(field);
+                        const errorMsg = fieldErrors[field];
+                        return (
+                          <div key={field} className="cp-settings-field">
+                            <div className="cp-settings-field-row">
+                              <label htmlFor={selectId} className="cp-settings-label">
+                                {label}
+                              </label>
+                              {isBroken ? (
+                                <StatusBadge status="missing" label="Broken mapping" />
+                              ) : null}
+                            </div>
+                            <div className="cp-settings-field-row">
+                              <select
+                                id={selectId}
+                                className={
+                                  errorMsg || isBroken
+                                    ? 'cp-settings-select cp-settings-select--error'
+                                    : 'cp-settings-select'
+                                }
+                                value={isBroken ? '' : draft[field]}
+                                disabled={isReadOnly || isSaving}
+                                aria-invalid={Boolean(errorMsg)}
+                                aria-describedby={errorMsg ? `${selectId}-error` : undefined}
+                                onChange={(event) => updateDraft(field, event.target.value)}
+                              >
+                                <option value="">Select an issue type…</option>
+                                {metadata.availableIssueTypes.map((issueType) => (
+                                  <option key={issueType.id} value={issueType.id}>
+                                    {issueType.name}
+                                  </option>
+                                ))}
+                              </select>
+                              {isBroken && !isReadOnly ? (
+                                <button
+                                  type="button"
+                                  className="cp-btn cp-btn-secondary"
+                                  onClick={() => handleRepairMapping(field)}
+                                  disabled={isSaving}
+                                >
+                                  Repair mapping
+                                </button>
+                              ) : null}
+                            </div>
+                            {errorMsg ? (
+                              <p
+                                id={`${selectId}-error`}
+                                className="cp-settings-error-text"
+                                role="alert"
+                              >
+                                {errorMsg}
+                              </p>
+                            ) : null}
+                          </div>
+                        );
+                      })}
+                    </section>
+                  ) : null}
+
+                  {!isSetupMode || setupStep === 2 ? (
+                    <section className="cp-settings-section" aria-labelledby="thresholds-heading">
+                      <h2 id="thresholds-heading" className="cp-settings-section-title">
+                        Thresholds, Notifications &amp; Integrations
+                      </h2>
+
+                      <div className="cp-settings-field">
+                        <label htmlFor={thresholdId} className="cp-settings-label">
+                          Coverage threshold (%)
+                        </label>
+                        <input
+                          id={thresholdId}
+                          type="number"
+                          className={
+                            fieldErrors.coverageThreshold
+                              ? 'cp-settings-input cp-settings-input--error'
+                              : 'cp-settings-input'
+                          }
+                          value={draft.coverageThreshold}
+                          disabled={isReadOnly || isSaving}
+                          aria-invalid={Boolean(fieldErrors.coverageThreshold)}
+                          aria-describedby={
+                            fieldErrors.coverageThreshold ? thresholdErrorId : undefined
+                          }
+                          onChange={(event) =>
+                            updateDraft('coverageThreshold', Number(event.target.value))
+                          }
+                        />
+                        <CoverageBar
+                          value={draft.coverageThreshold}
+                          threshold={draft.coverageThreshold}
+                          ariaLabel="Configured coverage threshold preview"
+                        />
+                        {fieldErrors.coverageThreshold ? (
+                          <p id={thresholdErrorId} className="cp-settings-error-text" role="alert">
+                            {fieldErrors.coverageThreshold}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="cp-settings-field">
+                        <label htmlFor={staleDaysId} className="cp-settings-label">
+                          Stale-document window (days)
+                        </label>
+                        <input
+                          id={staleDaysId}
+                          type="number"
+                          className={
+                            fieldErrors.staleDocumentDays
+                              ? 'cp-settings-input cp-settings-input--error'
+                              : 'cp-settings-input'
+                          }
+                          value={draft.staleDocumentDays}
+                          disabled={isReadOnly || isSaving}
+                          aria-invalid={Boolean(fieldErrors.staleDocumentDays)}
+                          aria-describedby={
+                            fieldErrors.staleDocumentDays ? staleDaysErrorId : undefined
+                          }
+                          onChange={(event) =>
+                            updateDraft('staleDocumentDays', Number(event.target.value))
+                          }
+                        />
+                        {fieldErrors.staleDocumentDays ? (
+                          <p id={staleDaysErrorId} className="cp-settings-error-text" role="alert">
+                            {fieldErrors.staleDocumentDays}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <fieldset className="cp-settings-fieldset" disabled={isReadOnly || isSaving}>
+                        <legend className="cp-settings-legend">Notification recipients</legend>
+                        <div className="cp-settings-checkbox-list">
+                          {metadata.availableRecipients.map((recipient) => (
+                            <label key={recipient.accountId} className="cp-settings-checkbox-item">
                               <input
                                 type="checkbox"
-                                checked={checked}
+                                checked={draft.notificationRecipients.includes(recipient.accountId)}
                                 onChange={() =>
                                   updateDraft(
-                                    'projectIds',
-                                    toggleArrayItem(draft.projectIds, project.id),
+                                    'notificationRecipients',
+                                    toggleArrayItem(
+                                      draft.notificationRecipients,
+                                      recipient.accountId,
+                                    ),
                                   )
                                 }
                               />
-                              <span>
-                                {project.key} — {project.name}
-                              </span>
+                              <span>{recipient.displayName}</span>
                             </label>
-                          );
-                        })}
-                      </div>
-                    </fieldset>
-                    {fieldErrors.projectIds ? (
-                      <p className="cp-settings-error-text" role="alert">
-                        {fieldErrors.projectIds}
-                      </p>
-                    ) : null}
-                    {removedProjects.length > 0 ? (
-                      <p className="cp-settings-help-text">
-                        Removing a project keeps existing change records readable but prevents new
-                        scans in that project.
-                      </p>
-                    ) : null}
-                  </section>
-                ) : null}
-
-                {!isSetupMode || setupStep === 1 ? (
-                  <section className="cp-settings-card" aria-labelledby="issue-types-heading">
-                    <h2 id="issue-types-heading" className="cp-settings-section-title">
-                      Issue Type Mapping
-                    </h2>
-                    <p className="cp-settings-section-desc">
-                      Map your Jira issue types to ChangeProof change, part, supplier, and
-                      certification records.
-                    </p>
-
-                    {brokenIssueTypeFields.length > 0 ? (
-                      <div className="cp-settings-banner cp-settings-banner--warning" role="alert">
-                        <div className="cp-settings-banner-body">
-                          <p className="cp-settings-banner-title">Broken issue type mapping</p>
-                          <p className="cp-settings-banner-text">
-                            One or more mapped issue types were deleted in Jira. Use Repair mapping
-                            to select a valid replacement.
-                          </p>
+                          ))}
                         </div>
-                      </div>
-                    ) : null}
+                      </fieldset>
 
-                    {ISSUE_TYPE_MAPPING_FIELDS.map(({ field, label }) => {
-                      const selectId = `settings-${field}`;
-                      const isBroken = brokenIssueTypeFields.includes(field);
-                      const errorMsg = fieldErrors[field];
-                      return (
-                        <div key={field} className="cp-settings-field">
-                          <div className="cp-settings-field-row">
-                            <label htmlFor={selectId} className="cp-settings-label">
-                              {label}
+                      <div>
+                        <div className="cp-settings-toggle-row">
+                          <div>
+                            <label htmlFor="toggle-agent" className="cp-settings-label">
+                              Enable Rovo agent and AI drafting
                             </label>
-                            {isBroken ? (
-                              <StatusBadge status="missing" label="Broken mapping" />
+                            {!metadata.integrationsAvailability.agentAvailable ? (
+                              <p className="cp-settings-help-text">
+                                {metadata.integrationsAvailability.agentUnavailableReason ??
+                                  'Rovo agent is unavailable in this environment.'}
+                              </p>
                             ) : null}
                           </div>
-                          <div className="cp-settings-field-row">
-                            <select
-                              id={selectId}
-                              className={
-                                errorMsg || isBroken
-                                  ? 'cp-settings-select cp-settings-select--error'
-                                  : 'cp-settings-select'
-                              }
-                              value={isBroken ? '' : draft[field]}
-                              disabled={isReadOnly || isSaving}
-                              onChange={(event) => updateDraft(field, event.target.value)}
-                            >
-                              <option value="">Select an issue type…</option>
-                              {metadata.availableIssueTypes.map((issueType) => (
-                                <option key={issueType.id} value={issueType.id}>
-                                  {issueType.name}
-                                </option>
-                              ))}
-                            </select>
-                            {isBroken && !isReadOnly ? (
-                              <button
-                                type="button"
-                                className="cp-btn cp-btn-secondary"
-                                onClick={() => handleRepairMapping(field)}
-                                disabled={isSaving}
-                              >
-                                Repair mapping
-                              </button>
+                          <input
+                            id="toggle-agent"
+                            type="checkbox"
+                            checked={draft.agentEnabled}
+                            disabled={
+                              isReadOnly ||
+                              isSaving ||
+                              !metadata.integrationsAvailability.agentAvailable
+                            }
+                            onChange={(event) => updateDraft('agentEnabled', event.target.checked)}
+                          />
+                        </div>
+
+                        <div className="cp-settings-toggle-row">
+                          <div>
+                            <label htmlFor="toggle-mcp" className="cp-settings-label">
+                              Enable read-only MCP tools
+                            </label>
+                            {!metadata.integrationsAvailability.mcpAvailable ? (
+                              <p className="cp-settings-help-text">
+                                {metadata.integrationsAvailability.mcpUnavailableReason ??
+                                  'MCP tools are unavailable in this environment.'}
+                              </p>
                             ) : null}
                           </div>
-                          {errorMsg ? (
-                            <p className="cp-settings-error-text" role="alert">
-                              {errorMsg}
-                            </p>
-                          ) : null}
+                          <input
+                            id="toggle-mcp"
+                            type="checkbox"
+                            checked={draft.mcpEnabled}
+                            disabled={
+                              isReadOnly ||
+                              isSaving ||
+                              !metadata.integrationsAvailability.mcpAvailable
+                            }
+                            onChange={(event) => updateDraft('mcpEnabled', event.target.checked)}
+                          />
                         </div>
-                      );
-                    })}
-                  </section>
-                ) : null}
 
-                {!isSetupMode || setupStep === 2 ? (
-                  <section className="cp-settings-card" aria-labelledby="thresholds-heading">
-                    <h2 id="thresholds-heading" className="cp-settings-section-title">
-                      Thresholds, Notifications &amp; Integrations
-                    </h2>
+                        <div className="cp-settings-toggle-row">
+                          <div>
+                            <label htmlFor="toggle-analytics" className="cp-settings-label">
+                              Enable product analytics
+                            </label>
+                          </div>
+                          <input
+                            id="toggle-analytics"
+                            type="checkbox"
+                            checked={draft.analyticsEnabled}
+                            disabled={isReadOnly || isSaving}
+                            onChange={(event) =>
+                              updateDraft('analyticsEnabled', event.target.checked)
+                            }
+                          />
+                        </div>
+                      </div>
+                    </section>
+                  ) : null}
 
-                    <div className="cp-settings-field">
-                      <label htmlFor={thresholdId} className="cp-settings-label">
-                        Coverage threshold (%)
-                      </label>
-                      <input
-                        id={thresholdId}
-                        type="number"
-                        className={
-                          fieldErrors.coverageThreshold
-                            ? 'cp-settings-input cp-settings-input--error'
-                            : 'cp-settings-input'
-                        }
-                        value={draft.coverageThreshold}
-                        disabled={isReadOnly || isSaving}
-                        onChange={(event) =>
-                          updateDraft('coverageThreshold', Number(event.target.value))
-                        }
-                      />
-                      <CoverageBar
-                        value={draft.coverageThreshold}
-                        threshold={draft.coverageThreshold}
-                        ariaLabel="Configured coverage threshold preview"
-                      />
-                      {fieldErrors.coverageThreshold ? (
-                        <p className="cp-settings-error-text" role="alert">
-                          {fieldErrors.coverageThreshold}
-                        </p>
+                  <div className="cp-settings-actions">
+                    <div className="cp-settings-actions-group">
+                      {savedConfig ? (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-secondary"
+                          onClick={handleExportConfig}
+                          disabled={isSaving}
+                        >
+                          Export JSON
+                        </button>
                       ) : null}
                     </div>
 
-                    <div className="cp-settings-field">
-                      <label htmlFor={staleDaysId} className="cp-settings-label">
-                        Stale-document window (days)
-                      </label>
-                      <input
-                        id={staleDaysId}
-                        type="number"
-                        className={
-                          fieldErrors.staleDocumentDays
-                            ? 'cp-settings-input cp-settings-input--error'
-                            : 'cp-settings-input'
-                        }
-                        value={draft.staleDocumentDays}
-                        disabled={isReadOnly || isSaving}
-                        onChange={(event) =>
-                          updateDraft('staleDocumentDays', Number(event.target.value))
-                        }
-                      />
-                      {fieldErrors.staleDocumentDays ? (
-                        <p className="cp-settings-error-text" role="alert">
-                          {fieldErrors.staleDocumentDays}
-                        </p>
+                    <div className="cp-settings-actions-group">
+                      {isSetupMode && setupStep > 0 ? (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-ghost"
+                          onClick={() => {
+                            setFieldErrors({});
+                            setSetupStep((step) => Math.max(0, step - 1));
+                          }}
+                          disabled={isSaving}
+                        >
+                          Back
+                        </button>
                       ) : null}
-                    </div>
 
-                    <fieldset className="cp-settings-fieldset" disabled={isReadOnly || isSaving}>
-                      <legend className="cp-settings-legend">Notification recipients</legend>
-                      <div className="cp-settings-checkbox-list">
-                        {metadata.availableRecipients.map((recipient) => (
-                          <label key={recipient.accountId} className="cp-settings-checkbox-item">
-                            <input
-                              type="checkbox"
-                              checked={draft.notificationRecipients.includes(recipient.accountId)}
-                              onChange={() =>
-                                updateDraft(
-                                  'notificationRecipients',
-                                  toggleArrayItem(
-                                    draft.notificationRecipients,
-                                    recipient.accountId,
-                                  ),
-                                )
-                              }
-                            />
-                            <span>{recipient.displayName}</span>
-                          </label>
-                        ))}
-                      </div>
-                    </fieldset>
-
-                    <div>
-                      <div className="cp-settings-toggle-row">
-                        <div>
-                          <label htmlFor="toggle-agent" className="cp-settings-label">
-                            Enable Rovo agent and AI drafting
-                          </label>
-                          {!metadata.integrationsAvailability.agentAvailable ? (
-                            <p className="cp-settings-help-text">
-                              {metadata.integrationsAvailability.agentUnavailableReason ??
-                                'Rovo agent is unavailable in this environment.'}
-                            </p>
-                          ) : null}
-                        </div>
-                        <input
-                          id="toggle-agent"
-                          type="checkbox"
-                          checked={draft.agentEnabled}
-                          disabled={
-                            isReadOnly ||
-                            isSaving ||
-                            !metadata.integrationsAvailability.agentAvailable
-                          }
-                          onChange={(event) => updateDraft('agentEnabled', event.target.checked)}
-                        />
-                      </div>
-
-                      <div className="cp-settings-toggle-row">
-                        <div>
-                          <label htmlFor="toggle-mcp" className="cp-settings-label">
-                            Enable read-only MCP tools
-                          </label>
-                          {!metadata.integrationsAvailability.mcpAvailable ? (
-                            <p className="cp-settings-help-text">
-                              {metadata.integrationsAvailability.mcpUnavailableReason ??
-                                'MCP tools are unavailable in this environment.'}
-                            </p>
-                          ) : null}
-                        </div>
-                        <input
-                          id="toggle-mcp"
-                          type="checkbox"
-                          checked={draft.mcpEnabled}
-                          disabled={
-                            isReadOnly ||
-                            isSaving ||
-                            !metadata.integrationsAvailability.mcpAvailable
-                          }
-                          onChange={(event) => updateDraft('mcpEnabled', event.target.checked)}
-                        />
-                      </div>
-
-                      <div className="cp-settings-toggle-row">
-                        <div>
-                          <label htmlFor="toggle-analytics" className="cp-settings-label">
-                            Enable product analytics
-                          </label>
-                        </div>
-                        <input
-                          id="toggle-analytics"
-                          type="checkbox"
-                          checked={draft.analyticsEnabled}
+                      {isSetupMode && setupStep < SETUP_STEPS.length - 1 ? (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-primary"
+                          onClick={handleNextStep}
                           disabled={isReadOnly || isSaving}
-                          onChange={(event) =>
-                            updateDraft('analyticsEnabled', event.target.checked)
-                          }
-                        />
-                      </div>
+                        >
+                          Next
+                        </button>
+                      ) : (
+                        <button
+                          type="submit"
+                          className="cp-btn cp-btn-primary"
+                          disabled={isReadOnly || isSaving || isOffline}
+                        >
+                          {isSaving ? 'Saving…' : 'Save configuration'}
+                        </button>
+                      )}
                     </div>
-                  </section>
-                ) : null}
-
-                <div className="cp-settings-actions">
-                  <div className="cp-settings-actions-group">
-                    {savedConfig ? (
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-secondary"
-                        onClick={handleExportConfig}
-                        disabled={isSaving}
-                      >
-                        Export JSON
-                      </button>
-                    ) : null}
                   </div>
-
-                  <div className="cp-settings-actions-group">
-                    {isSetupMode && setupStep > 0 ? (
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-ghost"
-                        onClick={() => {
-                          setFieldErrors({});
-                          setSetupStep((step) => Math.max(0, step - 1));
-                        }}
-                        disabled={isSaving}
-                      >
-                        Back
-                      </button>
-                    ) : null}
-
-                    {isSetupMode && setupStep < SETUP_STEPS.length - 1 ? (
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-primary"
-                        onClick={handleNextStep}
-                        disabled={isReadOnly || isSaving}
-                      >
-                        Next
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-primary"
-                        onClick={handleSaveRequest}
-                        disabled={isReadOnly || isSaving || isOffline}
-                      >
-                        {isSaving ? 'Saving…' : 'Save configuration'}
-                      </button>
-                    )}
-                  </div>
-                </div>
+                </form>
               </>
             )}
           </>

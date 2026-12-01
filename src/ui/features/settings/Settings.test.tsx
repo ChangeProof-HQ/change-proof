@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -297,5 +297,84 @@ describe('Settings screen (FEAT-008, 06-settings.md, NFR-031)', () => {
 
     expect(await screen.findByText('You are offline')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save configuration' })).toBeDisabled();
+
+    // Restore connectivity for the tests that follow: React Query's global
+    // onlineManager also listens to window online/offline events and would
+    // otherwise keep blocking every fetch for the rest of this file.
+    fireEvent(window, new Event('online'));
+    expect(await screen.findByRole('button', { name: 'Save configuration' })).toBeEnabled();
+  });
+
+  it('wires aria-invalid and aria-describedby to the inline error on every validated field (NFR-031)', async () => {
+    const user = userEvent.setup();
+    renderSettings({
+      getSettings: async () => ({ config: SAVED_CONFIG, metadata: BASE_METADATA }),
+      saveSettings: vi.fn(),
+    });
+
+    // Coverage threshold: out of range
+    const thresholdInput = await screen.findByLabelText('Coverage threshold (%)');
+    await user.clear(thresholdInput);
+    await user.type(thresholdInput, '150');
+    await user.click(screen.getByRole('button', { name: 'Save configuration' }));
+
+    const thresholdError = screen.getByText('Coverage threshold must be between 0 and 100.');
+    expect(thresholdInput).toHaveAttribute('aria-invalid', 'true');
+    expect(thresholdInput).toHaveAttribute('aria-describedby', thresholdError.id);
+
+    // Stale-document window: out of range
+    const staleInput = screen.getByLabelText('Stale-document window (days)');
+    await user.clear(staleInput);
+    await user.type(staleInput, '400');
+    await user.click(screen.getByRole('button', { name: 'Save configuration' }));
+
+    const staleError = screen.getByText('Stale-document window must be between 1 and 365 days.');
+    expect(staleInput).toHaveAttribute('aria-invalid', 'true');
+    expect(staleInput).toHaveAttribute('aria-describedby', staleError.id);
+
+    // Issue type mapping: cleared mapping
+    const changeSelect = screen.getByLabelText('Change issue type');
+    await user.selectOptions(changeSelect, '');
+    await user.click(screen.getByRole('button', { name: 'Save configuration' }));
+
+    const changeError = screen.getByText('Select a Change issue type.');
+    expect(changeSelect).toHaveAttribute('aria-invalid', 'true');
+    expect(changeSelect).toHaveAttribute('aria-describedby', changeError.id);
+
+    // Projects: empty scope
+    await user.click(screen.getByLabelText('ENG — Engineering Changes'));
+    await user.click(screen.getByRole('button', { name: 'Save configuration' }));
+
+    const projectError = screen.getByText('Select at least one Jira project.');
+    const projectCheckbox = screen.getByLabelText('ENG — Engineering Changes');
+    expect(projectCheckbox).toHaveAttribute('aria-invalid', 'true');
+    expect(projectCheckbox).toHaveAttribute('aria-describedby', projectError.id);
+  });
+
+  it('reads as one dominant form with a primary save action when configured', async () => {
+    renderSettings({
+      getSettings: async () => ({ config: SAVED_CONFIG, metadata: BASE_METADATA }),
+      saveSettings: vi.fn(),
+    });
+
+    const form = await screen.findByRole('form', { name: 'ChangeProof configuration' });
+    const saveButton = within(form).getByRole('button', { name: 'Save configuration' });
+    expect(saveButton).toHaveClass('cp-btn-primary');
+    expect(within(form).getAllByRole('heading')).toHaveLength(3);
+    // The stepper is a setup-mode component; it must not render once configured
+    expect(screen.queryByRole('navigation', { name: 'Setup steps' })).not.toBeInTheDocument();
+  });
+
+  it('keeps the setup stepper as the visual focus before configuration exists', async () => {
+    renderSettings({
+      getSettings: async () => ({ config: null, metadata: BASE_METADATA }),
+      saveSettings: vi.fn(),
+    });
+
+    const stepper = await screen.findByRole('navigation', { name: 'Setup steps' });
+    const steps = within(stepper).getAllByRole('listitem');
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByRole('form', { name: 'ChangeProof configuration' })).toBeInTheDocument();
   });
 });
