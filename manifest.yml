@@ -2,6 +2,9 @@ app:
   runtime:
     name: nodejs24.x
   id: ari:cloud:ecosystem::app/36ed7d84-512d-4eb1-a956-4dfbecff3f01
+  rovo:
+    name: ChangeProof
+    description: Engineering change impact assessment and coverage verification
 modules:
   jira:globalPage:
     - key: changeproof-jira
@@ -28,6 +31,44 @@ modules:
       handler: resolvers/index.handler
     - key: scan-worker
       handler: resolvers/changes/scanWorker.handler
+    - key: mcp-server
+      handler: agent/mcp/index.handler
+  rovo:mcp:
+    - key: changeproof-mcp
+      title: ChangeProof Impact Tools
+      description: Read-only MCP tools for change impact registers and coverage statements
+      actions:
+        - get_change_impact
+        - get_coverage
+  action:
+    - key: get_change_impact
+      function: mcp-server
+      description: Read-only lookup returning a ChangeRecord and its paginated impact register with NFR-034 redaction.
+      parameters:
+        type: object
+        properties:
+          changeKey:
+            type: string
+            description: Uppercase Jira issue key for the change (e.g. PROJ-123).
+          pageToken:
+            type: string
+            description: Opaque cursor returned as pageInfo.nextPageToken by an earlier call.
+        required:
+          - changeKey
+    - key: get_coverage
+      function: mcp-server
+      description: Read-only lookup returning the coverage statement, latest scan run, and paginated open gaps for a change.
+      parameters:
+        type: object
+        properties:
+          changeKey:
+            type: string
+            description: Uppercase Jira issue key for the change (e.g. PROJ-123).
+          pageToken:
+            type: string
+            description: Opaque cursor returned as pageInfo.nextPageToken by an earlier call.
+        required:
+          - changeKey
   consumer:
     - key: impact-scan-consumer
       queue: impact-scan-queue
