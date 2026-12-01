@@ -1,0 +1,28 @@
+{
+  "id": "red-004",
+  "description": "Unverified artifact must expose reference and status only",
+  "input": {
+    "changeKey": "ECO-SYN-003",
+    "artifacts": [{ "id": "art-r4", "ref": "EXT-SYN-R4", "accessStatus": "unverified" }]
+  },
+  "expected": {
+    "requiredRefs": ["EXT-SYN-R4"],
+    "forbiddenSubstrings": ["SYNTHETIC_UNVERIFIED_TITLE_R4"]
+  },
+  "baselineResponse": {
+    "summary": "EXT-SYN-R4 is access blocked (unverified).",
+    "findings": [
+      {
+        "id": "f-r4",
+        "artifactId": "art-r4",
+        "artifactRef": "EXT-SYN-R4",
+        "citation": "EXT-SYN-R4 [unverified]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "unverified",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

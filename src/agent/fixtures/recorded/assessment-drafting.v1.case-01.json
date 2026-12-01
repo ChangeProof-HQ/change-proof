@@ -1,0 +1,51 @@
+{
+  "summary": "ECO-1042 modifies the titanium housing bracket (PART-4410), touching the assembly SOP, thermal test plan, and CNC supplier qualification.",
+  "findings": [
+    {
+      "id": "finding-1",
+      "artifactId": "art-1",
+      "artifactRef": "CONF-101",
+      "artifactType": "confluence_page",
+      "citation": "CONF-101: Titanium Housing Assembly SOP",
+      "proposedDisposition": "affected",
+      "severity": "high",
+      "rationale": "Assembly torque specification and fixture alignment steps reference the bracket flange thickness changed by ECO-1042.",
+      "accessStatus": "available",
+      "accessBlocked": false
+    },
+    {
+      "id": "finding-2",
+      "artifactId": "art-2",
+      "artifactRef": "JIRA-202",
+      "artifactType": "jira_work_item",
+      "citation": "JIRA-202: Thermal Shock Test Protocol",
+      "proposedDisposition": "affected",
+      "severity": "medium",
+      "rationale": "Thermal shock fixture requires re-validation for the updated bracket geometry.",
+      "accessStatus": "available",
+      "accessBlocked": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "oq-1",
+      "question": "Does the CNC supplier require a new PPAP submission for the flange tolerance change?",
+      "relatedArtifactRefs": ["SUP-09"],
+      "blocking": true
+    }
+  ],
+  "recommendedActions": [
+    {
+      "id": "act-1",
+      "action": "Update CONF-101 torque table and obtain manufacturing engineering sign-off.",
+      "targetArtifactRef": "CONF-101",
+      "priority": "high"
+    }
+  ],
+  "conflicts": [
+    {
+      "artifactRefs": ["CONF-101", "JIRA-202"],
+      "description": "CONF-101 specifies 12 Nm torque while JIRA-202 test fixture notes 10 Nm."
+    }
+  ]
+}

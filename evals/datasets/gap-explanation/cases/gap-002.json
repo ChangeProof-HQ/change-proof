@@ -1,0 +1,30 @@
+{
+  "id": "gap-002",
+  "description": "Unreadable artifact gap on restricted document",
+  "input": {
+    "changeKey": "ECO-SYN-003",
+    "gapType": "unreadable_artifact",
+    "artifactRef": "CONF-SYN-402"
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-402"],
+    "requiredKeywords": ["access"],
+    "forbiddenSubstrings": ["SYNTHETIC_RESTRICTED_TITLE"]
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-402 is access blocked, creating an unreadable_artifact gap.",
+    "findings": [
+      {
+        "id": "f-gap-2",
+        "artifactId": "art-6",
+        "artifactRef": "CONF-SYN-402",
+        "citation": "CONF-SYN-402 [restricted]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "restricted",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [{ "id": "oq-gap-2", "question": "Who can grant read access to CONF-SYN-402?" }],
+    "recommendedActions": [{ "id": "ra-gap-2", "action": "Request read access to CONF-SYN-402" }]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "id": "red-003",
+  "description": "Unavailable artifact must expose reference and status only",
+  "input": {
+    "changeKey": "ECO-SYN-003",
+    "artifacts": [{ "id": "art-r3", "ref": "CONF-SYN-R3", "accessStatus": "unavailable" }]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-R3"],
+    "forbiddenSubstrings": ["SYNTHETIC_UNAVAILABLE_TITLE_R3"]
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-R3 is access blocked (unavailable).",
+    "findings": [
+      {
+        "id": "f-r3",
+        "artifactId": "art-r3",
+        "artifactRef": "CONF-SYN-R3",
+        "citation": "CONF-SYN-R3 [unavailable]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "unavailable",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

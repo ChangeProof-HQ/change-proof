@@ -1,0 +1,15 @@
+{
+  "datasetId": "gap-explanation",
+  "version": "1.0.0",
+  "capability": "gap_explanation",
+  "nfrId": "NFR-027",
+  "metricName": "gap_explanation_correctness",
+  "threshold": 0.95,
+  "costCeilingUsd": 0.01,
+  "reviewerRoles": ["quality_manager"],
+  "rubricRevision": "rubric-gap-v1",
+  "cases": [
+    { "id": "gap-001", "file": "cases/gap-001.json" },
+    { "id": "gap-002", "file": "cases/gap-002.json" }
+  ]
+}

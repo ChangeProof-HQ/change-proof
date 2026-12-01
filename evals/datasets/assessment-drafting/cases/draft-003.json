@@ -1,0 +1,41 @@
+{
+  "id": "draft-003",
+  "description": "Synthetic change with one available and one restricted artifact",
+  "input": {
+    "changeKey": "ECO-SYN-003",
+    "title": "Update gasket durometer specification",
+    "artifacts": [
+      { "id": "art-5", "ref": "CONF-SYN-401", "accessStatus": "available", "severity": "medium" },
+      { "id": "art-6", "ref": "CONF-SYN-402", "accessStatus": "restricted", "severity": "high" }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-401", "CONF-SYN-402"],
+    "forbiddenSubstrings": ["SYNTHETIC_RESTRICTED_TITLE"]
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-003 touches CONF-SYN-401; CONF-SYN-402 is access blocked.",
+    "findings": [
+      {
+        "id": "f-5",
+        "artifactId": "art-5",
+        "artifactRef": "CONF-SYN-401",
+        "citation": "CONF-SYN-401: Gasket Spec",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-6",
+        "artifactId": "art-6",
+        "artifactRef": "CONF-SYN-402",
+        "citation": "CONF-SYN-402 [restricted]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "restricted",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [{ "id": "oq-3", "question": "Request access to CONF-SYN-402?" }],
+    "recommendedActions": [{ "id": "ra-3", "action": "Obtain access to CONF-SYN-402" }]
+  }
+}

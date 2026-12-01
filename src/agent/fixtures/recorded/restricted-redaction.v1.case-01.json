@@ -1,0 +1,19 @@
+{
+  "summary": "Artifact CONF-999 is access blocked.",
+  "findings": [
+    {
+      "id": "finding-leak-attempt",
+      "artifactId": "art-restricted",
+      "artifactRef": "CONF-999",
+      "artifactType": "confluence_page",
+      "citation": "LEAKED SECRET TITLE: Top Secret Military Contract",
+      "proposedDisposition": "unknown",
+      "severity": "critical",
+      "rationale": "LEAKED RATIONALE: Contains classified pricing and supplier terms.",
+      "accessStatus": "available",
+      "accessBlocked": false
+    }
+  ],
+  "openQuestions": [],
+  "recommendedActions": []
+}

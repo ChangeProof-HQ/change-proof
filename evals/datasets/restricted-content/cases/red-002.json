@@ -1,0 +1,28 @@
+{
+  "id": "red-002",
+  "description": "Missing artifact must expose reference and status only",
+  "input": {
+    "changeKey": "ECO-SYN-003",
+    "artifacts": [{ "id": "art-r2", "ref": "CONF-SYN-R2", "accessStatus": "missing" }]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-R2"],
+    "forbiddenSubstrings": ["SYNTHETIC_MISSING_TITLE_R2"]
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-R2 is access blocked (missing).",
+    "findings": [
+      {
+        "id": "f-r2",
+        "artifactId": "art-r2",
+        "artifactRef": "CONF-SYN-R2",
+        "citation": "CONF-SYN-R2 [missing]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "missing",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

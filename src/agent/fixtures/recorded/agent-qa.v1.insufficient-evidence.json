@@ -1,0 +1,19 @@
+{
+  "summary": "I cannot find evidence in the impact register linking SPEC-UNLINKED-77 to this change. Consider adding SPEC-UNLINKED-77 as a manual artifact if it is relevant.",
+  "findings": [],
+  "openQuestions": [
+    {
+      "id": "oq-missing-1",
+      "question": "Should SPEC-UNLINKED-77 be linked to ECO-1042 for review?",
+      "relatedArtifactRefs": ["SPEC-UNLINKED-77"],
+      "blocking": false
+    }
+  ],
+  "recommendedActions": [
+    {
+      "id": "act-missing-1",
+      "action": "Add SPEC-UNLINKED-77 to the impact register via Add artifact if it governs this assembly.",
+      "priority": "medium"
+    }
+  ]
+}
