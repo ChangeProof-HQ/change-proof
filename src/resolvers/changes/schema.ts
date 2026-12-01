@@ -241,6 +241,18 @@ export const RecheckArtifactReadabilityRequestSchema = z
   })
   .strict();
 
+export const RemoveArtifactRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+    artifactId: z.string().min(1),
+  })
+  .strict();
+
+export const RemoveArtifactOutputSchema = z.object({
+  deleted: z.boolean(),
+  artifactId: z.string(),
+});
+
 export const LookupJiraIssueRequestSchema = z
   .object({
     jiraIssueKey: z.string().trim().min(1),
@@ -253,6 +265,16 @@ export const LookupJiraIssueOutputSchema = z.object({
   title: z.string(),
   description: z.string(),
   assigneeAccountId: z.string().optional(),
+});
+
+export const ResolveUsersRequestSchema = z
+  .object({
+    accountIds: z.array(z.string().trim().min(1)).max(50),
+  })
+  .strict();
+
+export const ResolveUsersOutputSchema = z.object({
+  users: z.record(z.string(), z.string()),
 });
 
 export type ChangeRecordOutput = z.infer<typeof ChangeRecordOutputSchema>;

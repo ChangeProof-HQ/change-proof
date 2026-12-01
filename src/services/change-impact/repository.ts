@@ -836,6 +836,27 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       return this.findArtifactById(cloudId, changeId, artifactId, executor);
     },
 
+    async deleteImpactArtifact(
+      cloudId: string,
+      changeId: string,
+      artifactId: string,
+      executor: SqlExecutor = db,
+    ): Promise<ImpactArtifact | null> {
+      const existing = await this.findArtifactById(cloudId, changeId, artifactId, executor);
+      if (!existing) {
+        return null;
+      }
+      await executor.execute(
+        `DELETE FROM coverage_gap WHERE cloud_id = ? AND change_id = ? AND artifact_ref = ?`,
+        [cloudId, changeId, existing.artifactRef],
+      );
+      await executor.execute(
+        `DELETE FROM impact_artifact WHERE cloud_id = ? AND change_id = ? AND id = ?`,
+        [cloudId, changeId, artifactId],
+      );
+      return existing;
+    },
+
     async updateArtifactReadability(
       cloudId: string,
       changeId: string,

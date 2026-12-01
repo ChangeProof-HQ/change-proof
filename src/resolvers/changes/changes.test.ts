@@ -122,6 +122,10 @@ function makeMockService(): ChangeImpactService {
       value: makeArtifact({ disposition: 'affected' }),
     })),
     recheckArtifactReadability: vi.fn(async () => ({ ok: true as const, value: makeArtifact() })),
+    removeArtifact: vi.fn(async () => ({
+      ok: true as const,
+      value: { deleted: true, artifactId: 'art-1' },
+    })),
   };
 }
 

@@ -389,6 +389,21 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     },
   });
 
+  const removeArtifactMutation = useMutation({
+    mutationFn: (artifactId: string) => {
+      if (!client.removeArtifact) {
+        return Promise.reject(new Error('Removing artifacts is not supported.'));
+      }
+      return client.removeArtifact(changeId, artifactId);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      setAnnouncement('Artifact removed from register.');
+    },
+  });
+
   const calculateCoverageMutation = useMutation({
     mutationFn: () => client.calculateCoverage(changeId, activeRunId),
     onSuccess: () => {
@@ -418,6 +433,28 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     [artifactsQuery.data?.items],
   );
   const artifactsTotal = artifactsQuery.data?.total ?? 0;
+
+  const ownerIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (change?.ownerId) {
+      ids.add(change.ownerId);
+    }
+    for (const art of allArtifacts) {
+      if (art.ownerId) {
+        ids.add(art.ownerId);
+      }
+    }
+    return Array.from(ids).sort();
+  }, [change?.ownerId, allArtifacts]);
+
+  const usersQuery = useQuery({
+    queryKey: ['resolveUsers', ownerIds],
+    queryFn: () =>
+      client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({}),
+    enabled: Boolean(client.resolveUsers && ownerIds.length > 0),
+    staleTime: 5 * 60_000,
+  });
+  const userNames: Record<string, string> = usersQuery.data ?? {};
 
   const filteredArtifacts = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -467,6 +504,46 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       evidenceUrl: manualDraft.evidenceUrl.trim() || undefined,
       rationale: manualDraft.rationale.trim() || undefined,
     });
+  }
+
+  function handleExportRegisterCsv() {
+    if (filteredArtifacts.length === 0 || typeof URL.createObjectURL !== 'function') {
+      return;
+    }
+    const escapeCell = (val: string) => `"${val.replaceAll('"', '""')}"`;
+    const headers = [
+      'Reference',
+      'Type',
+      'Title',
+      'Relationships',
+      'Access',
+      'Owner',
+      'Disposition',
+      'Severity',
+      'Required Action',
+      'Evidence URL',
+    ];
+    const rows = filteredArtifacts.map((artifact) => [
+      artifact.artifactRef,
+      artifact.artifactType,
+      artifact.accessStatus === 'available' ? (artifact.title ?? 'Untitled') : 'Redacted',
+      artifact.relationships.join('; '),
+      artifact.accessStatus,
+      artifact.ownerId ?? '',
+      artifact.disposition,
+      artifact.severity,
+      artifact.requiredAction ?? '',
+      artifact.accessStatus === 'available' ? (artifact.evidenceUrl ?? '') : '',
+    ]);
+    const csv = [headers, ...rows].map((row) => row.map(escapeCell).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${issueKey || changeId}-impact-register.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    setAnnouncement('Impact register exported as CSV.');
   }
 
   function handleResolveGapSubmit(event: FormEvent<HTMLFormElement>) {
@@ -780,7 +857,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 </div>
                 <div className="cp-change-meta-item">
                   <dt>Owner</dt>
-                  <dd>{change.ownerId}</dd>
+                  <dd title={change.ownerId}>{userNames[change.ownerId] ?? change.ownerId}</dd>
                 </div>
                 <div className="cp-change-meta-item">
                   <dt>Implementation date</dt>
@@ -889,6 +966,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     setDispositionFilter(val as ArtifactDisposition | '');
                   }}
                   filterLabel="Disposition filter"
+                  onExport={handleExportRegisterCsv}
+                  exportLabel="Export CSV"
+                  exportDisabled={filteredArtifacts.length === 0}
                   resultCountText={`${filteredArtifacts.length} of ${artifactsTotal} artifacts`}
                   extraControls={
                     <button
@@ -991,9 +1071,13 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                               siteUrl,
                             );
                             const draftOwner = ownerDrafts[artifact.id];
-                            const currentOwnerValue = draftOwner ?? artifact.ownerId ?? '';
+                            const resolvedOwnerName = artifact.ownerId
+                              ? (userNames[artifact.ownerId] ?? artifact.ownerId)
+                              : '';
+                            const currentOwnerValue = draftOwner ?? resolvedOwnerName;
                             const isOwnerDirty =
                               draftOwner !== undefined &&
+                              draftOwner.trim() !== resolvedOwnerName &&
                               draftOwner.trim() !== (artifact.ownerId ?? '');
                             const isPendingRow =
                               dispositionMutation.isPending &&
@@ -1184,6 +1268,18 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         onClick={() => setActiveTab('coverage')}
                                       >
                                         Unreadable gap
+                                      </button>
+                                    ) : null}
+                                    {client.removeArtifact ? (
+                                      <button
+                                        type="button"
+                                        className="cp-btn cp-btn-ghost"
+                                        disabled={
+                                          isOffline || isOrphaned || removeArtifactMutation.isPending
+                                        }
+                                        onClick={() => removeArtifactMutation.mutate(artifact.id)}
+                                      >
+                                        Remove
                                       </button>
                                     ) : null}
                                   </div>

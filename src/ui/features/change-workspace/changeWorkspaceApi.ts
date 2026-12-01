@@ -45,9 +45,11 @@ export interface ChangeWorkspaceApiClient {
   addManualArtifact: (input: AddManualArtifactInput) => Promise<ImpactArtifact>;
   updateArtifactDisposition: (input: UpdateArtifactDispositionInput) => Promise<ImpactArtifact>;
   recheckArtifactReadability: (changeId: string, artifactId: string) => Promise<ImpactArtifact>;
+  removeArtifact?: (changeId: string, artifactId: string) => Promise<{ deleted: boolean; artifactId: string }>;
   getCoverageSummary: (changeId: string) => Promise<CoverageSummary>;
   calculateCoverage: (changeId: string, runId?: string) => Promise<CalculateCoverageResponse>;
   resolveCoverageGap: (input: ResolveCoverageGapInput) => Promise<ResolveCoverageGapResponse>;
+  resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
 }
 
 /**
@@ -101,6 +103,15 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
       });
       return ImpactArtifactSchema.parse(raw);
     },
+    async removeArtifact(
+      changeId: string,
+      artifactId: string,
+    ): Promise<{ deleted: boolean; artifactId: string }> {
+      return invokeBridge<{ deleted: boolean; artifactId: string }>('removeArtifact', {
+        changeId,
+        artifactId,
+      });
+    },
     async getCoverageSummary(changeId: string): Promise<CoverageSummary> {
       const raw = await invokeBridge<unknown>('getCoverageSummary', { changeId });
       return CoverageSummarySchema.parse(raw);
@@ -117,6 +128,12 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
       const validated = ResolveCoverageGapInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('resolveCoverageGap', validated);
       return ResolveCoverageGapResponseSchema.parse(raw);
+    },
+    async resolveUsers(accountIds: string[]): Promise<Record<string, string>> {
+      const raw = await invokeBridge<{ users?: Record<string, string> }>('resolveUsers', {
+        accountIds,
+      });
+      return raw?.users ?? {};
     },
   };
 }

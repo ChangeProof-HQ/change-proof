@@ -245,3 +245,13 @@ export const RecheckArtifactReadabilityInputSchema = z
     artifactId: z.string().min(1),
   })
   .strict();
+
+export const RemoveArtifactInputSchema = z
+  .object({
+    cloudId: z.string().min(1),
+    accountId: z.string().min(1),
+    correlationId: z.string().min(1),
+    changeId: z.string().min(1),
+    artifactId: z.string().min(1),
+  })
+  .strict();

@@ -9,6 +9,12 @@ modules:
       resolver:
         function: resolver
       title: ChangeProof
+  jira:issuePanel:
+    - key: changeproof-issue-panel
+      resource: main-ui
+      resolver:
+        function: resolver
+      title: ChangeProof
   confluence:globalPage:
     - key: changeproof-confluence
       resource: main-ui

@@ -11,6 +11,7 @@ import {
   ListImpactArtifactsInputSchema,
   MarkChangeOrphanedInputSchema,
   RecheckArtifactReadabilityInputSchema,
+  RemoveArtifactInputSchema,
   ScanBatchEventPayloadSchema,
   StartScanInputSchema,
   UpdateArtifactDispositionInputSchema,
@@ -809,6 +810,79 @@ export function createChangeImpactService(
         return { ok: true, value: updated };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to re-check artifact readability.');
+      }
+    },
+
+    async removeArtifact(
+      input: unknown,
+    ): Promise<Result<{ deleted: boolean; artifactId: string }>> {
+      const parsed = RemoveArtifactInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        if (change.status === 'orphaned') {
+          return errorResult('CONFLICT', 'Orphaned change records are read-only.');
+        }
+
+        const timestamp = now();
+        const deleted = await deps.db.withTransaction(async (tx) => {
+          const removed = await repo.deleteImpactArtifact(
+            data.cloudId,
+            change.id,
+            data.artifactId,
+            tx,
+          );
+          if (!removed) {
+            return null;
+          }
+
+          const metrics = await repo.computeCoverageMetrics(data.cloudId, change.id, tx);
+          await repo.updateChange(
+            data.cloudId,
+            change.id,
+            {
+              coveragePercent: metrics.coveragePercent,
+              coverageStatus:
+                metrics.artifactCount > 0 && metrics.decidedCount === metrics.artifactCount
+                  ? 'complete'
+                  : 'incomplete',
+              updatedAt: timestamp,
+            },
+            tx,
+          );
+
+          const latestRun = await repo.findLatestCoverageRun(data.cloudId, change.id, tx);
+          if (latestRun) {
+            await repo.updateCoverageRun(
+              data.cloudId,
+              latestRun.id,
+              {
+                artifactCount: metrics.artifactCount,
+                decidedCount: metrics.decidedCount,
+                gapCount: metrics.gapCount,
+                coveragePercent: metrics.coveragePercent,
+              },
+              tx,
+            );
+          }
+
+          return removed;
+        });
+
+        if (!deleted) {
+          return errorResult('NOT_FOUND', 'Impact artifact not found.');
+        }
+
+        return { ok: true, value: { deleted: true, artifactId: data.artifactId } };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to remove impact artifact.');
       }
     },
   };

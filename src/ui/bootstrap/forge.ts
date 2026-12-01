@@ -282,6 +282,21 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       } as unknown as T;
     }
 
+    case 'resolveUsers': {
+      const ids = Array.isArray(p.accountIds) ? (p.accountIds as string[]) : [];
+      const users: Record<string, string> = {};
+      for (const id of ids) {
+        users[id] = id === 'acc-maya' ? 'Maya Lin' : id === 'acc-darius' ? 'Darius Chen' : id;
+      }
+      return { users } as unknown as T;
+    }
+
+    case 'removeArtifact':
+      return {
+        deleted: true,
+        artifactId: (p.artifactId as string) ?? 'art-standalone-1',
+      } as unknown as T;
+
     case 'addManualArtifact':
     case 'updateArtifactDisposition':
     case 'recheckArtifactReadability':

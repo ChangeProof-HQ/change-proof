@@ -11,6 +11,7 @@ import {
 } from '../integrations';
 import {
   createChangeImpactService,
+  createIntegrationDiscoveryPort,
   createIntegrationReadabilityPort,
   createSqlConfigRulePort,
   type AsyncScanDispatcherPort,
@@ -547,6 +548,7 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
 export function createProductionDiscoveryPort(
   integration: IntegrationAdapter,
 ): ChangeDiscoveryPort {
+  const graphPort = createIntegrationDiscoveryPort(integration);
   return {
     async discoverDirectLinks(ctx, params) {
       const candidates: DiscoveredCandidate[] = [];
@@ -584,12 +586,8 @@ export function createProductionDiscoveryPort(
       }
       return candidates;
     },
-    async discoverGraphLinks() {
-      return {
-        candidates: [],
-        partial: false,
-        missingScopes: [],
-      };
+    async discoverGraphLinks(ctx, params) {
+      return graphPort.discoverGraphLinks(ctx, params);
     },
   };
 }

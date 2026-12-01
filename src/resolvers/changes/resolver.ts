@@ -17,6 +17,10 @@ import {
   ListImpactArtifactsOutputSchema,
   ListImpactArtifactsRequestSchema,
   RecheckArtifactReadabilityRequestSchema,
+  RemoveArtifactOutputSchema,
+  RemoveArtifactRequestSchema,
+  ResolveUsersOutputSchema,
+  ResolveUsersRequestSchema,
   LookupJiraIssueRequestSchema,
   StartScanOutputSchema,
   StartScanRequestSchema,
@@ -54,6 +58,10 @@ export interface ChangeResolverDependencies {
       description?: string;
       assigneeAccountId?: string;
     }>;
+    getUsersBulk?(
+      ctx: { correlationId: string; authContext?: 'user' | 'app' },
+      accountIds: string[],
+    ): Promise<Array<{ accountId: string; displayName: string }>>;
   };
 }
 
@@ -423,6 +431,26 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
       return ImpactArtifactOutputSchema.parse(result.value);
     },
 
+    async removeArtifact(req: ResolverRequest) {
+      const parsed = RemoveArtifactRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+
+      const result = await deps.changeImpactService.removeArtifact({
+        cloudId: ctx.cloudId,
+        accountId: ctx.accountId,
+        correlationId: ctx.correlationId,
+        changeId: parsed.changeId,
+        artifactId: parsed.artifactId,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      return RemoveArtifactOutputSchema.parse(result.value);
+    },
+
     async lookupJiraIssue(req: ResolverRequest): Promise<LookupJiraIssueOutput> {
       const parsed = LookupJiraIssueRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
@@ -460,6 +488,29 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
           ERROR_CODES.NOT_FOUND,
           `Jira issue ${parsed.jiraIssueKey} not found or inaccessible.`,
         );
+      }
+    },
+
+    async resolveUsers(req: ResolverRequest) {
+      const parsed = ResolveUsersRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      if (!deps.jira?.getUsersBulk || parsed.accountIds.length === 0) {
+        return ResolveUsersOutputSchema.parse({ users: {} });
+      }
+
+      try {
+        const usersList = await deps.jira.getUsersBulk(
+          { correlationId: ctx.correlationId, authContext: 'user' },
+          parsed.accountIds,
+        );
+        const users: Record<string, string> = {};
+        for (const u of usersList) {
+          users[u.accountId] = u.displayName;
+        }
+        return ResolveUsersOutputSchema.parse({ users });
+      } catch {
+        return ResolveUsersOutputSchema.parse({ users: {} });
       }
     },
   };

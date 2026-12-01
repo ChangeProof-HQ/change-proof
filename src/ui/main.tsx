@@ -8,6 +8,10 @@ async function mount() {
   const { context } = await bootstrapForge();
   const initialTheme = context?.theme?.colorMode === 'dark' ? 'dark' : 'light';
   const siteUrl = context?.siteUrl ?? null;
+  const issueKey =
+    typeof context?.extension?.issue?.key === 'string' && context.extension.issue.key.trim()
+      ? context.extension.issue.key.trim()
+      : null;
 
   const rootElement = document.getElementById('root');
   if (!rootElement) {
@@ -16,7 +20,11 @@ async function mount() {
 
   createRoot(rootElement).render(
     <StrictMode>
-      <App initialTheme={initialTheme} siteUrl={siteUrl} />
+      <App
+        initialTheme={initialTheme}
+        siteUrl={siteUrl}
+        initialEntries={issueKey ? [`/changes/${encodeURIComponent(issueKey)}`] : undefined}
+      />
     </StrictMode>,
   );
 }
