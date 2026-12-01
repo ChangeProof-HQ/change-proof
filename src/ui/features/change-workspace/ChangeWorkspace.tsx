@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
-import { AppShell, PHASE_1_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
 import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { isPastIsoDate } from '../impact-workspace/impactWorkspaceSchema';
+import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
 import {
   createBridgeChangeWorkspaceClient,
   type ChangeWorkspaceApiClient,
@@ -25,6 +26,8 @@ import {
   RiskLevelSchema,
   validateManualArtifactDraft,
   type AddManualArtifactInput,
+  type AgentFinding,
+  type AgentResponse,
   type ArtifactDisposition,
   type ArtifactRelationship,
   type ArtifactType,
@@ -124,6 +127,7 @@ function formatLabel(value: string): string {
  */
 export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspaceProps) {
   const { siteUrl } = useForgeRuntimeContext();
+  const navigate = useNavigate();
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeChangeWorkspaceClient(), [apiClient]);
@@ -181,6 +185,11 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const [isPacketDialogOpen, setIsPacketDialogOpen] = useState(false);
   const [isSubmittingPacket, setIsSubmittingPacket] = useState(false);
   const [packetMessage, setPacketMessage] = useState<string | null>(null);
+  const [packetError, setPacketError] = useState<string | null>(null);
+
+  const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
+  const [agentResponse, setAgentResponse] = useState<AgentResponse | undefined>(undefined);
+  const [agentApplyError, setAgentApplyError] = useState<string | null>(null);
 
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
@@ -445,7 +454,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       }
     }
     return Array.from(ids).sort();
-  }, [change?.ownerId, allArtifacts]);
+  }, [change, allArtifacts]);
 
   const usersQuery = useQuery({
     queryKey: ['resolveUsers', ownerIds],
@@ -587,6 +596,88 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const coverageSummary = coverageQuery.data;
   const isOrphaned = change?.status === 'orphaned';
   const missingImplDate = Boolean(change && !change.implementationDate);
+  const agentEnabledQuery = useQuery({
+    queryKey: ['agentEnabled'],
+    queryFn: () => (client.getAgentEnabled ? client.getAgentEnabled() : Promise.resolve(true)),
+  });
+  const isAgentEnabled = agentEnabledQuery.data !== false;
+
+  const draftAssessmentMutation = useMutation({
+    mutationFn: () =>
+      client.draftAssessment
+        ? client.draftAssessment(change?.id ?? issueKey)
+        : Promise.reject(new Error('Agent unavailable')),
+    onSuccess: (res) => {
+      setAgentResponse(res);
+    },
+  });
+
+  const askAgentMutation = useMutation({
+    mutationFn: (question: string) =>
+      client.askAgent
+        ? client.askAgent(change?.id ?? issueKey, question)
+        : Promise.reject(new Error('Agent unavailable')),
+    onSuccess: (res) => {
+      setAgentResponse(res);
+    },
+  });
+
+  const applyFindingsMutation = useMutation({
+    mutationFn: async (findings: AgentFinding[]) => {
+      const targetChangeId = change?.id ?? issueKey;
+      for (const finding of findings) {
+        await client.updateArtifactDisposition({
+          changeId: targetChangeId,
+          artifactId: finding.artifactId,
+          disposition: finding.proposedDisposition,
+          severity: finding.severity,
+          rationale: finding.rationale,
+          idempotencyKey: `agent-accept-${targetChangeId}-${finding.artifactId}-${Date.now()}`,
+        });
+      }
+    },
+    onSuccess: async () => {
+      setAgentApplyError(null);
+      setIsAgentDrawerOpen(false);
+      setAnnouncement('Proposed dispositions applied.');
+      await queryClient.invalidateQueries({ queryKey: ['impactArtifacts', issueKey] });
+      await queryClient.invalidateQueries({ queryKey: ['coverageSummary', issueKey] });
+      await queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+    },
+    onError: (err) => {
+      setAgentApplyError(
+        err instanceof Error ? err.message : 'Failed to apply proposed dispositions.',
+      );
+    },
+  });
+
+  const generatePacketMutation = useMutation({
+    mutationFn: () => {
+      if (!client.generatePacket) {
+        return Promise.resolve(null);
+      }
+      return client.generatePacket(change?.id ?? issueKey);
+    },
+    onSuccess: async (res) => {
+      setPacketError(null);
+      setIsSubmittingPacket(false);
+      setIsPacketDialogOpen(false);
+      if (res) {
+        await queryClient.invalidateQueries({ queryKey: ['ccbPacket', issueKey] });
+        setPacketMessage('CCB packet generated.');
+        setAnnouncement('CCB packet generated.');
+        navigate(`/changes/${encodeURIComponent(issueKey)}/packet`);
+      } else {
+        setPacketMessage('CCB packet generation queued.');
+        setAnnouncement('CCB packet generation queued.');
+      }
+    },
+    onError: (err) => {
+      setIsSubmittingPacket(false);
+      setPacketError(err instanceof Error ? err.message : 'Failed to generate CCB packet.');
+    },
+  });
+
   const pastImplDate = Boolean(
     change?.implementationDate && isPastIsoDate(change.implementationDate),
   );
@@ -619,16 +710,28 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     <AppShell
       title={change ? change.title : issueKey || 'Change Workspace'}
       context={change ? `${change.jiraIssueKey} · Part ${change.partId}` : issueKey}
-      navItems={PHASE_1_NAV_ITEMS}
+      navItems={PHASE_2_NAV_ITEMS}
     >
       <div className="cp-change-workspace">
         <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
           {announcement || scanAnnouncement}
         </div>
 
-        <div>
+        <div className="cp-change-actions">
           <Link to="/" className="cp-btn cp-btn-ghost">
             Back to Impact Workspace
+          </Link>
+          <Link
+            to={`/changes/${encodeURIComponent(issueKey)}/packet`}
+            className="cp-btn cp-btn-ghost"
+          >
+            View packet
+          </Link>
+          <Link
+            to={`/audit?changeId=${encodeURIComponent(issueKey)}`}
+            className="cp-btn cp-btn-ghost"
+          >
+            Audit trail
           </Link>
         </div>
 
@@ -841,8 +944,35 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   >
                     Generate packet
                   </button>
+
+                  {isAgentEnabled ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-secondary"
+                      disabled={isOffline || isOrphaned}
+                      onClick={() => {
+                        setAgentResponse(undefined);
+                        setAgentApplyError(null);
+                        setIsAgentDrawerOpen(true);
+                        draftAssessmentMutation.mutate();
+                      }}
+                    >
+                      Ask agent
+                    </button>
+                  ) : (
+                    <span className="cp-change-banner-text">
+                      Agent disabled by administrator.{' '}
+                      <Link to="/settings">Settings</Link>
+                    </span>
+                  )}
                 </div>
               </div>
+
+              {packetError ? (
+                <p className="cp-change-error-text" role="alert">
+                  {packetError}
+                </p>
+              ) : null}
 
               {changeUpdateError && !isEditChangeOpen ? (
                 <p className="cp-change-error-text" role="alert">
@@ -2202,15 +2332,24 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
           }
           confirmLabel="Generate packet"
           cancelLabel="Cancel"
-          isSubmitting={isSubmittingPacket}
+          isSubmitting={isSubmittingPacket || generatePacketMutation.isPending}
           onConfirm={() => {
             setIsSubmittingPacket(true);
-            setIsPacketDialogOpen(false);
-            setIsSubmittingPacket(false);
-            setPacketMessage('CCB packet generation queued.');
-            setAnnouncement('CCB packet generation queued.');
+            generatePacketMutation.mutate();
           }}
           onCancel={() => setIsPacketDialogOpen(false)}
+        />
+
+        <DraftAssessmentDrawer
+          open={isAgentDrawerOpen}
+          isLoading={draftAssessmentMutation.isPending || askAgentMutation.isPending}
+          isError={draftAssessmentMutation.isError || askAgentMutation.isError}
+          isApplying={applyFindingsMutation.isPending}
+          response={agentResponse}
+          applyError={agentApplyError}
+          onAskQuestion={(q) => askAgentMutation.mutate(q)}
+          onApplyFindings={(findings) => applyFindingsMutation.mutate(findings)}
+          onClose={() => setIsAgentDrawerOpen(false)}
         />
       </div>
     </AppShell>

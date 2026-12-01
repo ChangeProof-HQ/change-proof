@@ -2,7 +2,7 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
-import { AppShell, PHASE_1_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -306,7 +306,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   );
 
   return (
-    <AppShell title="Impact Workspace" context={contextLine} navItems={PHASE_1_NAV_ITEMS}>
+    <AppShell title="Impact Workspace" context={contextLine} navItems={PHASE_2_NAV_ITEMS}>
       <div className="cp-impact-workspace">
         <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
