@@ -8,6 +8,7 @@ import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
 import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
+import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { isPastIsoDate } from '../impact-workspace/impactWorkspaceSchema';
@@ -1959,9 +1960,15 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 }}
               >
                 <div className="cp-change-field">
-                  <label htmlFor="edit-chg-title" className="cp-change-label">
-                    Title
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-title" className="cp-change-label">
+                      Title
+                    </label>
+                    <FieldInfo
+                      label="Title"
+                      description="Short summary of what is changing. Shown in the Impact Workspace list and on the CCB Packet."
+                    />
+                  </span>
                   <input
                     id="edit-chg-title"
                     type="text"
@@ -1976,62 +1983,15 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   />
                 </div>
                 <div className="cp-change-field">
-                  <label htmlFor="edit-chg-part" className="cp-change-label">
-                    {isPartRequiredForChangeType(editChangeDraft.changeType as ChangeType)
-                      ? 'Part ID'
-                      : 'Part / component ID (optional)'}
-                  </label>
-                  <input
-                    id="edit-chg-part"
-                    type="text"
-                    className="cp-change-input"
-                    value={editChangeDraft.partId}
-                    disabled={updateChangeMutation.isPending}
-                    onChange={(event) =>
-                      setEditChangeDraft((prev) =>
-                        prev ? { ...prev, partId: event.target.value } : prev,
-                      )
-                    }
-                  />
-                </div>
-                <div className="cp-change-field">
-                  <label htmlFor="edit-chg-owner" className="cp-change-label">
-                    Owner
-                  </label>
-                  <input
-                    id="edit-chg-owner"
-                    type="text"
-                    className="cp-change-input"
-                    value={editChangeDraft.ownerId}
-                    disabled={updateChangeMutation.isPending}
-                    onChange={(event) =>
-                      setEditChangeDraft((prev) =>
-                        prev ? { ...prev, ownerId: event.target.value } : prev,
-                      )
-                    }
-                  />
-                </div>
-                <div className="cp-change-field">
-                  <label htmlFor="edit-chg-impl-date" className="cp-change-label">
-                    Implementation date
-                  </label>
-                  <input
-                    id="edit-chg-impl-date"
-                    type="date"
-                    className="cp-change-input"
-                    value={editChangeDraft.implementationDate}
-                    disabled={updateChangeMutation.isPending}
-                    onChange={(event) =>
-                      setEditChangeDraft((prev) =>
-                        prev ? { ...prev, implementationDate: event.target.value } : prev,
-                      )
-                    }
-                  />
-                </div>
-                <div className="cp-change-field">
-                  <label htmlFor="edit-chg-type" className="cp-change-label">
-                    Change type
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-type" className="cp-change-label">
+                      Change type
+                    </label>
+                    <FieldInfo
+                      label="Change type"
+                      description="Design, Material, and Supplier changes require a linked part. Software, Process, Documentation, and Other do not."
+                    />
+                  </span>
                   <select
                     id="edit-chg-type"
                     className="cp-change-select"
@@ -2059,9 +2019,15 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   </select>
                 </div>
                 <div className="cp-change-field">
-                  <label htmlFor="edit-chg-risk" className="cp-change-label">
-                    Risk level
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-risk" className="cp-change-label">
+                      Risk level
+                    </label>
+                    <FieldInfo
+                      label="Risk level"
+                      description="Estimated impact severity (Low, Medium, High, or Critical). Guides review depth and board scrutiny."
+                    />
+                  </span>
                   <select
                     id="edit-chg-risk"
                     className="cp-change-select"
@@ -2081,9 +2047,86 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   </select>
                 </div>
                 <div className="cp-change-field">
-                  <label htmlFor="edit-chg-reason" className="cp-change-label">
-                    Reason
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-part" className="cp-change-label">
+                      {isPartRequiredForChangeType(editChangeDraft.changeType as ChangeType)
+                        ? 'Part ID'
+                        : 'Part / component ID (optional)'}
+                    </label>
+                    <FieldInfo
+                      label="Part ID"
+                      description="Part number (e.g. PART-4402) for hardware changes, or an optional service/module identifier (e.g. AUTH-SVC) for software or process changes."
+                    />
+                  </span>
+                  <input
+                    id="edit-chg-part"
+                    type="text"
+                    className="cp-change-input"
+                    value={editChangeDraft.partId}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, partId: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-owner" className="cp-change-label">
+                      Owner
+                    </label>
+                    <FieldInfo
+                      label="Owner"
+                      description="Atlassian account ID of the person accountable for this change."
+                    />
+                  </span>
+                  <input
+                    id="edit-chg-owner"
+                    type="text"
+                    className="cp-change-input"
+                    value={editChangeDraft.ownerId}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, ownerId: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-impl-date" className="cp-change-label">
+                      Implementation date
+                    </label>
+                    <FieldInfo
+                      label="Implementation date"
+                      description="Target effective date in YYYY-MM-DD. Required before issuing a CCB packet."
+                    />
+                  </span>
+                  <input
+                    id="edit-chg-impl-date"
+                    type="date"
+                    className="cp-change-input"
+                    value={editChangeDraft.implementationDate}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, implementationDate: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-reason" className="cp-change-label">
+                      Reason
+                    </label>
+                    <FieldInfo
+                      label="Reason"
+                      description="Why this change is needed. Recorded in the CCB packet and audit trail."
+                    />
+                  </span>
                   <input
                     id="edit-chg-reason"
                     type="text"
@@ -2098,9 +2141,15 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   />
                 </div>
                 <div className="cp-change-field">
-                  <label htmlFor="edit-chg-desc" className="cp-change-label">
-                    Description
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-chg-desc" className="cp-change-label">
+                      Description
+                    </label>
+                    <FieldInfo
+                      label="Description"
+                      description="Additional technical context, scope notes, or testing considerations for reviewers."
+                    />
+                  </span>
                   <textarea
                     id="edit-chg-desc"
                     rows={3}
