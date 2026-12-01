@@ -74,7 +74,7 @@
 
 .cp-settings-stepper {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-sm);
   list-style: none;
   margin: 0;
@@ -82,47 +82,98 @@
 }
 
 .cp-settings-step {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--space-xs);
-  padding: var(--space-xs) var(--space-md);
-  border-radius: var(--radius-full);
+  gap: var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-md);
   border: var(--border-width) solid var(--border);
   background-color: var(--surface);
-  color: var(--text-secondary);
+}
+
+.cp-settings-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--space-lg);
+  height: var(--space-lg);
+  border-radius: var(--radius-full);
+  border: var(--border-width) solid var(--border);
   font-size: var(--text-caption-size);
   font-weight: var(--text-caption-weight);
+  color: var(--text-secondary);
+}
+
+.cp-settings-step-label {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+  color: var(--text-secondary);
 }
 
 .cp-settings-step--active {
-  background-color: var(--primary-100);
   border-color: var(--primary-500);
-  color: var(--primary-900);
+  background-color: var(--primary-100);
+}
+
+.cp-settings-step--active .cp-settings-step-number {
+  background-color: var(--primary-900);
+  border-color: var(--primary-900);
+  color: var(--primary-100);
+}
+
+.cp-settings-step--active .cp-settings-step-label {
+  font-size: var(--text-body-strong-size);
   font-weight: var(--text-body-strong-weight);
+  color: var(--primary-900);
 }
 
 .cp-settings-step--done {
-  background-color: var(--success-100);
   border-color: var(--success-300);
+  background-color: var(--success-100);
+}
+
+.cp-settings-step--done .cp-settings-step-number {
+  background-color: var(--success-100);
+  border-color: var(--success-500);
   color: var(--success-900);
 }
 
-.cp-settings-card {
+.cp-settings-step--done .cp-settings-step-label {
+  color: var(--success-900);
+}
+
+/* The saved configuration reads as one dominant form: a single bordered
+   surface holding every section, separated by quiet dividers instead of
+   three equal competing cards (06-settings.md Visual Focus). */
+.cp-settings-form {
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   padding: var(--space-lg);
   border-radius: var(--radius-lg);
   border: var(--border-width) solid var(--border);
   background-color: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.cp-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.cp-settings-section + .cp-settings-section {
+  border-top: var(--border-width) solid var(--border);
+  padding-top: var(--space-lg);
 }
 
 .cp-settings-section-title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: var(--text-h2-size);
-  font-weight: var(--text-h2-weight);
-  line-height: var(--text-h2-line-height);
+  font-size: var(--text-h3-size);
+  font-weight: var(--text-h3-weight);
+  line-height: var(--text-h3-line-height);
   color: var(--text-primary);
 }
 
@@ -245,7 +296,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-sm);
-  padding-top: var(--space-sm);
+  border-top: var(--border-width) solid var(--border);
+  padding-top: var(--space-lg);
 }
 
 .cp-settings-actions-group {
