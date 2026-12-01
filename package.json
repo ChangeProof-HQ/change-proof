@@ -34,6 +34,10 @@
     "react-router": "^7.18.7",
     "zod": "^4.6.7"
   },
+  "overrides": {
+    "glob": "^14.0.7",
+    "prosemirror-view": "^1.44.0"
+  },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@testing-library/jest-dom": "^8.0.0",
