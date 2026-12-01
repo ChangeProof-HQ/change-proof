@@ -27,9 +27,13 @@ describe('SemanticIcon (Discipline 1: icons come from the Atlassian set)', () =>
     expect(container.querySelector('svg')).toBeInTheDocument();
   });
 
-  it('sizes through the generated icon tokens via cp-icon classes', () => {
+  it('keeps sizing token-driven through the cp-icon classes, with no inline dimensions', () => {
     const { container, rerender } = render(<SemanticIcon name="impact" />);
-    expect(container.querySelector('.cp-icon:not(.cp-icon--md)')).toBeInTheDocument();
+    const wrapper = container.querySelector('.cp-icon:not(.cp-icon--md)');
+    expect(wrapper).toBeInTheDocument();
+    expect(wrapper?.querySelector('svg')).toBeInTheDocument();
+    expect(wrapper?.getAttribute('style')).toBeNull();
+    expect(wrapper?.getAttribute('width')).toBeNull();
 
     rerender(<SemanticIcon name="impact" size="md" />);
     expect(container.querySelector('.cp-icon--md')).toBeInTheDocument();
