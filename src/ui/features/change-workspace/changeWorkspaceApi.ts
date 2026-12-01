@@ -52,6 +52,7 @@ export interface ChangeWorkspaceApiClient {
   calculateCoverage: (changeId: string, runId?: string) => Promise<CalculateCoverageResponse>;
   resolveCoverageGap: (input: ResolveCoverageGapInput) => Promise<ResolveCoverageGapResponse>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
+  searchUsers?: (query: string) => Promise<Array<{ accountId: string; displayName: string }>>;
   generatePacket?: (changeId: string) => Promise<{ packet: { id: string; version: number } }>;
   draftAssessment?: (changeId: string) => Promise<AgentResponse>;
   askAgent?: (changeId: string, question: string) => Promise<AgentResponse>;
@@ -140,6 +141,12 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
         accountIds,
       });
       return raw?.users ?? {};
+    },
+    async searchUsers(query: string): Promise<Array<{ accountId: string; displayName: string }>> {
+      const raw = await invokeBridge<{
+        users?: Array<{ accountId: string; displayName: string }>;
+      }>('searchUsers', { query });
+      return raw?.users ?? [];
     },
     async generatePacket(changeId: string): Promise<{ packet: { id: string; version: number } }> {
       return invokeBridge<{ packet: { id: string; version: number } }>('generatePacket', {

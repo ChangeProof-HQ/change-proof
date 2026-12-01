@@ -324,13 +324,15 @@ export function createApprovalAuditRepository(db: SqlDatabase): ApprovalAuditRep
       );
       const total = Number(countRes.rows[0]?.total ?? 0);
 
+      const safeLimit = Math.max(1, Math.min(1000, Math.trunc(pagination.limit)));
+      const safeOffset = Math.max(0, Math.trunc(pagination.offset));
       const rowsRes = await executor.query<AuditEventRow>(
         `SELECT ${auditCols}
          FROM audit_event
          WHERE ${whereSql}
          ORDER BY occurred_at DESC, id DESC
-         LIMIT ? OFFSET ?`,
-        [...params, pagination.limit, pagination.offset],
+         LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        params,
       );
 
       return {
@@ -341,13 +343,14 @@ export function createApprovalAuditRepository(db: SqlDatabase): ApprovalAuditRep
 
     async listAllAuditEventsForExport(filter, maxRows, executor = db) {
       const { whereSql, params } = buildAuditWhereClause(filter);
+      const safeLimit = Math.max(1, Math.min(50000, Math.trunc(maxRows)));
       const rowsRes = await executor.query<AuditEventRow>(
         `SELECT ${auditCols}
          FROM audit_event
          WHERE ${whereSql}
          ORDER BY occurred_at DESC, id DESC
-         LIMIT ?`,
-        [...params, maxRows],
+         LIMIT ${safeLimit}`,
+        params,
       );
       return rowsRes.rows.map(mapAuditEventRow);
     },

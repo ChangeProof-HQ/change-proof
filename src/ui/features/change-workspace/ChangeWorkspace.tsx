@@ -10,6 +10,7 @@ import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge } from '../../components/StatusBadge';
+import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { isPastIsoDate } from '../impact-workspace/impactWorkspaceSchema';
 import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
@@ -332,6 +333,71 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
   const dispositionMutation = useMutation({
     mutationFn: (input: UpdateArtifactDispositionInput) => client.updateArtifactDisposition(input),
+    onMutate: async (input) => {
+      await queryClient.cancelQueries({ queryKey: ['impactArtifacts', changeId] });
+      await queryClient.cancelQueries({ queryKey: ['coverageSummary', changeId] });
+
+      const previousArtifactsQueries = queryClient.getQueriesData<{
+        items: ImpactArtifact[];
+        total: number;
+        limit: number;
+        offset: number;
+      }>({ queryKey: ['impactArtifacts', changeId] });
+      const previousCoverage = queryClient.getQueryData<{
+        totalCount: number;
+        coveredCount: number;
+        coveragePercent: number;
+        thresholdPercent: number;
+        meetsThreshold: boolean;
+        openGapCount: number;
+      }>(['coverageSummary', changeId]);
+
+      let nextItemsForCoverage: ImpactArtifact[] | null = null;
+      queryClient.setQueriesData<{
+        items: ImpactArtifact[];
+        total: number;
+        limit: number;
+        offset: number;
+      }>({ queryKey: ['impactArtifacts', changeId] }, (old) => {
+        if (!old) return old;
+        const updatedItems = old.items.map((item) =>
+          item.id === input.artifactId
+            ? {
+                ...item,
+                disposition: input.disposition,
+                ...(input.severity ? { severity: input.severity } : {}),
+                ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
+                ...(input.requiredAction !== undefined
+                  ? { requiredAction: input.requiredAction }
+                  : {}),
+              }
+            : item,
+        );
+        if (!nextItemsForCoverage && !dispositionFilter) {
+          nextItemsForCoverage = updatedItems;
+        }
+        return { ...old, items: updatedItems };
+      });
+
+      if (nextItemsForCoverage && previousCoverage) {
+        const items = nextItemsForCoverage as ImpactArtifact[];
+        const total = previousCoverage.totalCount || items.length;
+        const covered = items.filter(
+          (a) =>
+            a.accessStatus === 'available' &&
+            (a.disposition === 'affected' || a.disposition === 'not_affected'),
+        ).length;
+        const pct = total > 0 ? Math.round((covered / total) * 10000) / 100 : 100;
+        queryClient.setQueryData(['coverageSummary', changeId], {
+          ...previousCoverage,
+          coveredCount: covered,
+          coveragePercent: pct,
+          meetsThreshold: pct >= previousCoverage.thresholdPercent,
+        });
+      }
+
+      return { previousArtifactsQueries, previousCoverage };
+    },
     onSuccess: (updated) => {
       setDispositionError(null);
       setOwnerDrafts((prev) => {
@@ -340,12 +406,33 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         delete next[updated.id];
         return next;
       });
+      queryClient.setQueriesData<{
+        items: ImpactArtifact[];
+        total: number;
+        limit: number;
+        offset: number;
+      }>({ queryKey: ['impactArtifacts', changeId] }, (old) =>
+        old
+          ? {
+              ...old,
+              items: old.items.map((item) => (item.id === updated.id ? updated : item)),
+            }
+          : old,
+      );
       queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
       queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
       queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
       setAnnouncement(`Disposition updated to ${formatLabel(updated.disposition)}.`);
     },
-    onError: (err, input) => {
+    onError: (err, input, context) => {
+      if (context?.previousArtifactsQueries) {
+        for (const [key, data] of context.previousArtifactsQueries) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+      if (context?.previousCoverage !== undefined) {
+        queryClient.setQueryData(['coverageSummary', changeId], context.previousCoverage);
+      }
       setDispositionError({
         artifactId: input.artifactId,
         message: err instanceof Error ? err.message : 'Failed to save disposition.',
@@ -999,7 +1086,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <dd>{change.partId ?? '—'}</dd>
                 </div>
                 <div className="cp-change-meta-item">
-                  <dt>Owner</dt>
+                  <dt>Change owner</dt>
                   <dd title={change.ownerId}>{userNames[change.ownerId] ?? change.ownerId}</dd>
                 </div>
                 <div className="cp-change-meta-item">
@@ -1199,7 +1286,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                             <th scope="col">Title</th>
                             <th scope="col">Relationships</th>
                             <th scope="col">Access</th>
-                            <th scope="col">Owner</th>
+                            <th scope="col">Assigned reviewer</th>
                             <th scope="col">Disposition</th>
                             <th scope="col">Actions</th>
                           </tr>
@@ -1297,31 +1384,33 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                 <td>
                                   <div className="cp-change-owner-cell">
                                     <label htmlFor={`owner-${artifact.id}`} className="cp-sr-only">
-                                      Owner for {artifact.artifactRef}
+                                      Assigned reviewer for {artifact.artifactRef}
                                     </label>
-                                    <input
+                                    <UserPicker
                                       id={`owner-${artifact.id}`}
-                                      type="text"
                                       className="cp-change-owner-input"
                                       value={currentOwnerValue}
+                                      displayValue={
+                                        !isOwnerDirty && currentOwnerValue
+                                          ? (userNames[currentOwnerValue] ?? currentOwnerValue)
+                                          : undefined
+                                      }
                                       placeholder="Unassigned"
                                       disabled={isOffline || isOrphaned || isPendingRow}
-                                      onChange={(event) =>
+                                      searchUsers={client.searchUsers}
+                                      onChange={(nextVal) =>
                                         setOwnerDrafts((prev) => ({
                                           ...prev,
-                                          [artifact.id]: event.target.value,
+                                          [artifact.id]: nextVal,
                                         }))
                                       }
-                                      onKeyDown={(event) => {
-                                        if (event.key === 'Enter' && isOwnerDirty) {
-                                          event.preventDefault();
-                                          dispositionMutation.mutate({
-                                            changeId,
-                                            artifactId: artifact.id,
-                                            disposition: artifact.disposition,
-                                            ownerId: currentOwnerValue.trim() || undefined,
-                                          });
-                                        }
+                                      onSelectUser={(user) => {
+                                        dispositionMutation.mutate({
+                                          changeId,
+                                          artifactId: artifact.id,
+                                          disposition: artifact.disposition,
+                                          ownerId: user.accountId,
+                                        });
                                       }}
                                     />
                                     {isOwnerDirty ? (
@@ -2074,22 +2163,24 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 <div className="cp-change-field">
                   <span className="cp-field-label-wrap">
                     <label htmlFor="edit-chg-owner" className="cp-change-label">
-                      Owner
+                      Change owner
                     </label>
                     <FieldInfo
-                      label="Owner"
-                      description="Atlassian account ID of the person accountable for this change."
+                      label="Change owner"
+                      description="Person accountable for this change. Search by name to select a Jira user."
                     />
                   </span>
-                  <input
+                  <UserPicker
                     id="edit-chg-owner"
-                    type="text"
-                    className="cp-change-input"
+                    className="cp-change-input cp-user-picker-input"
                     value={editChangeDraft.ownerId}
+                    displayValue={userNames[editChangeDraft.ownerId]}
+                    placeholder="Search Jira user by name…"
                     disabled={updateChangeMutation.isPending}
-                    onChange={(event) =>
+                    searchUsers={client.searchUsers}
+                    onChange={(accountId) =>
                       setEditChangeDraft((prev) =>
-                        prev ? { ...prev, ownerId: event.target.value } : prev,
+                        prev ? { ...prev, ownerId: accountId } : prev,
                       )
                     }
                   />
@@ -2298,18 +2389,26 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   </select>
                 </div>
                 <div className="cp-change-field">
-                  <label htmlFor="edit-art-owner" className="cp-change-label">
-                    Owner
-                  </label>
-                  <input
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="edit-art-owner" className="cp-change-label">
+                      Assigned reviewer
+                    </label>
+                    <FieldInfo
+                      label="Assigned reviewer"
+                      description="Teammate responsible for reviewing whether this artifact is affected."
+                    />
+                  </span>
+                  <UserPicker
                     id="edit-art-owner"
-                    type="text"
-                    className="cp-change-input"
+                    className="cp-change-input cp-user-picker-input"
                     value={editArtifactDraft.ownerId}
+                    displayValue={userNames[editArtifactDraft.ownerId]}
+                    placeholder="Search Jira user by name…"
                     disabled={dispositionMutation.isPending}
-                    onChange={(event) =>
+                    searchUsers={client.searchUsers}
+                    onChange={(accountId) =>
                       setEditArtifactDraft((prev) =>
-                        prev ? { ...prev, ownerId: event.target.value } : prev,
+                        prev ? { ...prev, ownerId: accountId } : prev,
                       )
                     }
                   />

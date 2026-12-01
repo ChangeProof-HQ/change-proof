@@ -775,12 +775,51 @@ export function getProductionServices(): ProductionServices {
     coveragePacketService,
     configPort: createConfigServiceAgentPort(configService),
     llmPort: {
-      async invoke() {
-        return {
-          ok: false,
-          reason: 'provider_unavailable',
-          message: 'Forge LLM runtime is not configured in this environment.',
-        };
+      async invoke(params) {
+        try {
+          const { chat: forgeLlmChat } = await import('@forge/llm');
+          const timeoutPromise = new Promise<never>((_, reject) => {
+            setTimeout(() => reject(new Error('LLM request timed out')), params.timeoutMs);
+          });
+          const response = await Promise.race([
+            forgeLlmChat({
+              model: params.modelId,
+              temperature: params.temperature,
+              max_completion_tokens: params.maxTokens,
+              messages: [
+                { role: 'system', content: params.systemPrompt },
+                { role: 'user', content: params.userPrompt },
+              ],
+            }),
+            timeoutPromise,
+          ]);
+          const content = response.choices?.[0]?.message?.content;
+          const text =
+            typeof content === 'string'
+              ? content
+              : Array.isArray(content)
+                ? content.map((part) => ('text' in part ? part.text : '')).join('')
+                : '';
+          if (!text.trim()) {
+            return {
+              ok: false,
+              reason: 'refusal',
+              message: 'Forge LLM returned an empty response.',
+            };
+          }
+          return { ok: true, text };
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          console.error(`[ForgeLlmPort] (${params.correlationId}) invoke failed:`, message);
+          const lower = message.toLowerCase();
+          if (lower.includes('timed out') || lower.includes('timeout')) {
+            return { ok: false, reason: 'timeout', message };
+          }
+          if (lower.includes('rate limit') || lower.includes('429')) {
+            return { ok: false, reason: 'rate_limited', message };
+          }
+          return { ok: false, reason: 'provider_unavailable', message };
+        }
       },
     },
     integration,

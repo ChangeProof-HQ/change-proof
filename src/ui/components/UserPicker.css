@@ -1,0 +1,62 @@
+.cp-user-picker {
+  position: relative;
+  width: 100%;
+}
+
+.cp-user-picker-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.cp-user-picker-dropdown {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + var(--space-xs));
+  z-index: 30;
+  max-height: calc(var(--space-lg) * 8);
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--border);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-md);
+  display: flex;
+  flex-direction: column;
+}
+
+.cp-user-picker-option {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2xs);
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.cp-user-picker-option:hover,
+.cp-user-picker-option:focus-visible {
+  background-color: var(--surface-secondary);
+  outline: none;
+}
+
+.cp-user-picker-name {
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-user-picker-id {
+  font-size: var(--text-caption-size);
+  color: var(--text-secondary);
+}
+
+.cp-user-picker-status {
+  padding: var(--space-xs) var(--space-sm);
+  font-size: var(--text-caption-size);
+  color: var(--text-secondary);
+}

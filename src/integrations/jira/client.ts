@@ -18,6 +18,7 @@ import {
   JiraMetadataProbeSchema,
   JiraPagedProjectsSchema,
   JiraRemoteLinksArraySchema,
+  JiraSearchUsersSchema,
 } from './schemas';
 
 export interface ProjectValidationResult {
@@ -52,6 +53,10 @@ export interface JiraClient {
   getUsersBulk?(
     ctx: RequestContext,
     accountIds: string[],
+  ): Promise<Array<{ accountId: string; displayName: string }>>;
+  searchUsers?(
+    ctx: RequestContext,
+    query: string,
   ): Promise<Array<{ accountId: string; displayName: string }>>;
 }
 
@@ -249,6 +254,22 @@ export function createJiraClient(transport: TransportClient): JiraClient {
         }
         return results;
       }
+    },
+
+    async searchUsers(ctx, query) {
+      const q = query.trim();
+      const raw = await transport.request({
+        product: 'jira',
+        authContext: ctx.authContext ?? 'user',
+        operation: 'jira.searchUsers',
+        method: 'GET',
+        path: `/rest/api/3/user/search?query=${encodeURIComponent(q)}&maxResults=15`,
+        correlationId: ctx.correlationId,
+        schema: JiraSearchUsersSchema,
+      });
+      return raw
+        .filter((u) => u.active !== false && u.accountType !== 'app' && Boolean(u.accountId && u.displayName))
+        .map((u) => ({ accountId: u.accountId, displayName: u.displayName as string }));
     },
   };
 }
