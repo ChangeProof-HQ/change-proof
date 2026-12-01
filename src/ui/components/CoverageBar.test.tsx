@@ -15,9 +15,10 @@ describe('CoverageBar (screens.md, NFR-031)', () => {
 
     const fill = container.querySelector('.cp-coverage-fill');
     expect(fill).not.toHaveClass('cp-coverage-fill--below');
+    expect(fill?.parentElement).toHaveStyle({ '--coverage-value': '85%' });
 
     const marker = container.querySelector('.cp-coverage-threshold-marker');
-    expect(marker).toHaveStyle({ left: '80%' });
+    expect(marker?.parentElement).toHaveStyle({ '--coverage-threshold': '80%' });
   });
 
   it('marks fill as below threshold when value is less than threshold', () => {

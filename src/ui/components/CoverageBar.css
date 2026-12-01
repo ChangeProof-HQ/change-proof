@@ -39,6 +39,7 @@
 
 .cp-coverage-fill {
   height: 100%;
+  width: var(--coverage-value, 0%);
   border-radius: var(--radius-full);
   background-color: var(--coverage-fill-bg);
   transition: width var(--transition-fast);
@@ -50,6 +51,7 @@
 
 .cp-coverage-threshold-marker {
   position: absolute;
+  left: var(--coverage-threshold, 0%);
   top: calc(var(--space-xs) * -1);
   bottom: calc(var(--space-xs) * -1);
   width: var(--focus-ring-width);

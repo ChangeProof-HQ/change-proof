@@ -16,18 +16,18 @@ export const PHASE_0_NAV_ITEMS: readonly NavItem[] = [
 
 export const PHASE_1_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Workspace', to: '/', icon: 'impact' },
-  { label: 'Settings', to: '/settings', icon: 'gap' },
+  { label: 'Settings', to: '/settings', icon: 'settings' },
 ];
 
 export const PHASE_2_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Workspace', to: '/', icon: 'impact' },
-  { label: 'Audit Trail', to: '/audit', icon: 'disposition' },
-  { label: 'Settings', to: '/settings', icon: 'gap' },
+  { label: 'Audit Trail', to: '/audit', icon: 'clock' },
+  { label: 'Settings', to: '/settings', icon: 'settings' },
 ];
 
 export const FULL_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Workspace', to: '/', icon: 'impact' },
-  { label: 'Registry', to: '/registry', icon: 'coverage' },
-  { label: 'Audit Trail', to: '/audit', icon: 'disposition' },
-  { label: 'Settings', to: '/settings', icon: 'gap' },
+  { label: 'Registry', to: '/registry', icon: 'table' },
+  { label: 'Audit Trail', to: '/audit', icon: 'clock' },
+  { label: 'Settings', to: '/settings', icon: 'settings' },
 ];

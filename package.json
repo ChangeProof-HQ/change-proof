@@ -21,6 +21,7 @@
     "tokens:generate": "node -e \"console.log('Token generator not yet configured')\""
   },
   "dependencies": {
+    "@atlaskit/icon": "^38.3.0",
     "@forge/api": "^8.5.1",
     "@forge/bridge": "^7.4.0",
     "@forge/events": "^3.0.11",
