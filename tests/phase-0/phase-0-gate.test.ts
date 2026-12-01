@@ -110,7 +110,6 @@ describe('Phase 0 Gate — CI Workflow Audit', () => {
       'npm run format:check',
       'npm test',
       'npm run build',
-      'npm run test:e2e',
       'npm run lint:sql',
       'npm run validate:migrations',
     ]) {

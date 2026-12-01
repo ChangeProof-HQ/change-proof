@@ -87,7 +87,7 @@ repository. Never copy live state into a file.
 | Styling | Atlassian design tokens as CSS custom properties generated from `docs/ChangeProof/branding.md`; Atlassian icons | tokens generated in Phase 0 |
 | Server | Forge resolvers and functions; Forge SQL; Forge Key-Value Store; async events; scheduled triggers | platform |
 | Agent | Rovo agent, packaged `rovo:skill`, `rovo:mcp` module; Forge LLM pinned to `claude-sonnet-4-6` | pinned in one config module |
-| Tests | Vitest and Testing Library for units; Playwright for end-to-end | current |
+| Tests | Vitest and Testing Library for unit and integration tests; the Browse MCP browser for rendered verification | current |
 | Lint / format | ESLint 9 flat config; Prettier | current |
 | CI | GitHub Actions | current |
 
@@ -111,7 +111,6 @@ src/
 migrations/                # forward-only Forge SQL migrations and their invariant suites
 evals/                     # golden-set model quality harness
 tests/                     # phase gate suites (phase-0, phase-1, ...)
-e2e/                       # Playwright end-to-end specs
 scripts/                   # token generation and repository tooling
 .contracts/                # frozen interface contracts (MCP tools)
 .assets/                   # visual asset ledger and generated source assets
@@ -145,8 +144,7 @@ Every task is exactly one class:
 3. **Phase 0: Foundation.** Before any roadmap feature phase is implemented, Phase 0 (Foundation) must
    be drafted, executed, and verified. Foundation sets up:
    - `package.json` and `package-lock.json`, `tsconfig.json`, `tsconfig.node.json`, `vite.config.ts`,
-     `vitest.config.ts`, `playwright.config.ts`, `eslint.config.js`, `.prettierrc`, `.env.example`, and
-     `manifest.yml`;
+     `vitest.config.ts`, `eslint.config.js`, `.prettierrc`, `.env.example`, and `manifest.yml`;
    - Verified Git and GitHub infrastructure (remote repository configured, `phase` label created, `gh` CLI operational with sub-issues and blocked-by dependencies, and default branch protection enabled);
    - Verified commands (build, test, boot, lint in scripts);
    - CI/CD workflow (`.github/workflows/ci.yml`) ensuring clean build and test runs;
@@ -326,10 +324,13 @@ touched, and the commands in this file.
 4. Verify behavior against the criteria and contracts.
 5. Verify screen completeness: confirm that all declared screen states (empty, loading, filtered,
    error, submitting, success) are implemented and functional rather than stubbed.
-6. Verify appearance: render every declared screen and state at every declared device class. Judge
-   each against the screen's declared Visual Focus, the `src/ui` composition and craft rules, and the
-   design character in `branding.md`. Report what reads wrong — hierarchy, spacing, type, colour,
-   depth, overflow, or a missing state treatment — with the screen and state.
+6. Verify appearance through the Browse MCP browser: start `npm run dev:ui`, open the app, and walk
+   every declared screen and state at Desktop. Snapshot the screen, exercise its primary action and
+   keyboard path, and read the console and network log; a console error, failed request, trapped
+   focus, or stubbed state fails the gate. Capture a screenshot per state and judge each against the
+   screen's declared Visual Focus, the `src/ui` composition and craft rules, and the design character
+   in `branding.md`. Report what reads wrong — hierarchy, spacing, type, colour, depth, overflow, or a
+   missing state treatment — with the screen and state.
 7. Verify telemetry: confirm that the product events `architecture.md` declares fire with schema-valid
    payloads during user flows.
 8. Verify quantitative NFRs: test permission enforcement, rate limits, redaction, and latency budgets
@@ -342,8 +343,9 @@ touched, and the commands in this file.
 Write only test files and test configuration; feature code is read-only. Never tune a threshold or
 the evaluation set to make a run pass. Never disable the build check to reach a green gate. If a
 requirement has no acceptance criterion, report a doc gap; do not invent the test. Behaviour is
-verified by tests; appearance is verified by the rendered screen. Judge appearance against the stated
-criteria, not taste.
+verified by tests; appearance is verified in the rendered app through Browse MCP, outside CI. Judge
+appearance against the stated criteria, not taste. A verifier who cannot start the app or connect the
+browser reports the environment failure and does not pass the gate.
 
 ## Git and GitHub
 
@@ -373,7 +375,6 @@ one.
 | Build | `npm run build` | Vite + `tsc` |
 | Typecheck | `npm run typecheck` | `tsc` |
 | Unit tests | `npm test` | Vitest |
-| End-to-end tests | `npm run test:e2e` | Playwright |
 | Lint | `npm run lint` | ESLint |
 | Format check | `npm run format:check` | Prettier |
 | SQL lint | `npm run lint:sql` | SQL linter |

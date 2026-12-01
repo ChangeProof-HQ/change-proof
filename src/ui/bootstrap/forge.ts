@@ -16,7 +16,7 @@ export function isForgeHost(): boolean {
 
 /**
  * Initializes the @forge/bridge view context and signals readiness to the Atlassian host.
- * Falls back immediately when running standalone in Vite dev or Playwright E2E.
+ * Falls back immediately when running standalone in Vite dev.
  */
 export async function bootstrapForge(): Promise<ForgeBootstrapResult> {
   if (!isForgeHost()) {
@@ -278,7 +278,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
 }
 
 /**
- * Invokes a Forge bridge resolver function, or returns safe mock data in standalone/E2E mode.
+ * Invokes a Forge bridge resolver function, or returns safe mock data in standalone mode.
  */
 export async function invokeBridge<T>(functionKey: string, payload?: unknown): Promise<T> {
   if (isForgeHost()) {

@@ -13,7 +13,6 @@
     "build": "vite build && tsc --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "node -e \"import('node:child_process').then(({spawnSync})=>{const r=spawnSync(process.execPath,['./node_modules/vitest/vitest.mjs','run'],{stdio:'inherit',env:{...process.env,NODE_OPTIONS:[process.env.NODE_OPTIONS,'--experimental-sqlite'].filter(Boolean).join(' ')}});process.exit(r.status??1);})\"",
-    "test:e2e": "playwright test",
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "lint:sql": "node --experimental-sqlite migrations/scripts/lint-sql.mjs",
@@ -35,9 +34,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@axe-core/playwright": "^4.13.0",
     "@eslint/js": "^9.39.5",
-    "@playwright/test": "^1.65.1",
     "@testing-library/jest-dom": "^8.0.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
