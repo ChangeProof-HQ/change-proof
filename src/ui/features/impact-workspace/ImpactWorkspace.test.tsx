@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { ThemeProvider } from '../../theme/ThemeProvider';
@@ -52,6 +52,16 @@ const SAMPLE_CHANGES: ChangeRecord[] = [
   },
 ];
 
+/**
+ * Renders the current location so tests can assert that the URL owns filter state
+ * (src/ui AGENTS.md Discipline 4): seeded query params drive the view, clearing restores
+ * the unfiltered URL.
+ */
+function UrlProbe() {
+  const location = useLocation();
+  return <output data-testid="url-probe">{location.pathname + location.search}</output>;
+}
+
 function renderImpactWorkspace(
   apiClient: Partial<ImpactWorkspaceApiClient> &
     Pick<ImpactWorkspaceApiClient, 'listChanges' | 'createChange'>,
@@ -78,7 +88,15 @@ function renderImpactWorkspace(
       <ThemeProvider initialTheme="light">
         <MemoryRouter initialEntries={initialEntries}>
           <Routes>
-            <Route path="/" element={<ImpactWorkspace apiClient={fullClient} />} />
+            <Route
+              path="/"
+              element={
+                <>
+                  <UrlProbe />
+                  <ImpactWorkspace apiClient={fullClient} />
+                </>
+              }
+            />
             <Route path="/changes/:issueKey" element={<div>Change Workspace Route Target</div>} />
           </Routes>
         </MemoryRouter>
@@ -340,5 +358,110 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
       },
       { timeout: 3000 },
     );
+  });
+
+  it('exposes the table as a grid and navigates rows by keyboard, opening the selection with Enter', async () => {
+    renderImpactWorkspace({
+      listChanges: vi
+        .fn()
+        .mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      createChange: vi.fn(),
+    });
+
+    const table = await screen.findByRole('grid', { name: 'Engineering changes' });
+    const rows = within(table).getAllByRole('row');
+    const firstRow = rows[1] as HTMLElement;
+    const secondRow = rows[2] as HTMLElement;
+
+    // aria-selected is only used with valid grid/table roles; rows are the grid's rows and the
+    // first column header cell is the row header.
+    expect(firstRow).toHaveAttribute('aria-selected', 'false');
+    expect(within(firstRow).getByRole('rowheader', { name: 'ENG-101' })).toBeInTheDocument();
+    expect(firstRow).toHaveAttribute('tabindex', '0');
+    expect(secondRow).toHaveAttribute('tabindex', '-1');
+
+    firstRow.focus();
+    fireEvent.keyDown(firstRow, { key: 'ArrowDown' });
+    expect(secondRow).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(secondRow);
+
+    fireEvent.keyDown(secondRow, { key: 'ArrowUp' });
+    expect(firstRow).toHaveAttribute('aria-selected', 'true');
+    expect(document.activeElement).toBe(firstRow);
+
+    fireEvent.keyDown(firstRow, { key: 'Enter' });
+    expect(await screen.findByText('Change Workspace Route Target')).toBeInTheDocument();
+  });
+
+  it('renders risk and status through StatusBadge with a label and an icon, never label-only', async () => {
+    renderImpactWorkspace({
+      listChanges: vi
+        .fn()
+        .mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      createChange: vi.fn(),
+    });
+
+    const table = await screen.findByRole('grid', { name: 'Engineering changes' });
+    for (const text of ['High', 'Assessing']) {
+      const badges = within(table)
+        .getAllByText(text)
+        .map((element) => element.closest('.cp-status-badge'));
+      expect(badges.length).toBeGreaterThan(0);
+      for (const badge of badges) {
+        expect(badge).not.toBeNull();
+        expect(badge?.querySelector('.cp-icon')).not.toBeNull();
+      }
+    }
+  });
+
+  it('renders the create-change mutation error inline and preserves the draft', async () => {
+    const user = userEvent.setup();
+    const createChange = vi.fn().mockRejectedValue(new Error('Resolver returned 503'));
+    renderImpactWorkspace({
+      listChanges: vi
+        .fn()
+        .mockResolvedValue({ items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 }),
+      createChange,
+    });
+
+    await user.click(await screen.findByRole('button', { name: 'Create change' }));
+    fireEvent.change(screen.getByLabelText('Jira issue key'), { target: { value: 'ENG-206' } });
+    fireEvent.change(screen.getByLabelText('Linked part'), { target: { value: 'PART-778' } });
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Swap bearing seal' } });
+    fireEvent.change(screen.getByLabelText('Change owner'), { target: { value: 'acc-maya' } });
+    fireEvent.change(screen.getByLabelText('Reason for change'), {
+      target: { value: 'Seal wear' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save change' }));
+
+    expect(await screen.findByText('Failed to create change')).toBeInTheDocument();
+    expect(screen.getByText('Resolver returned 503')).toBeInTheDocument();
+    expect(createChange).toHaveBeenCalledTimes(1);
+    // The failed request keeps the form open with the entered values (writes are server-confirmed).
+    expect(screen.getByLabelText('Title')).toHaveValue('Swap bearing seal');
+  });
+
+  it('reads filters from the URL and returns the unfiltered URL after clearing', async () => {
+    const user = userEvent.setup();
+    const listChanges = vi.fn().mockImplementation(async (params) => {
+      if (params.search === 'NOMATCH') {
+        return { items: [], total: 0, limit: 25, offset: 0 };
+      }
+      return { items: SAMPLE_CHANGES, total: 2, limit: 25, offset: 0 };
+    });
+
+    renderImpactWorkspace({ listChanges, createChange: vi.fn() }, ['/?search=NOMATCH&risk=high']);
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'No matching changes' }),
+    ).toBeInTheDocument();
+    expect(listChanges).toHaveBeenCalledWith(
+      expect.objectContaining({ search: 'NOMATCH', riskLevel: 'high' }),
+    );
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('/?search=NOMATCH&risk=high');
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('ENG-101')).toBeInTheDocument();
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('/');
   });
 });

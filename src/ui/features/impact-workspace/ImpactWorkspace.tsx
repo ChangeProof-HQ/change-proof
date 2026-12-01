@@ -1,4 +1,12 @@
-import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
@@ -7,7 +15,8 @@ import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
-import { StatusBadge } from '../../components/StatusBadge';
+import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
+import { SemanticIcon } from '../../components/icons';
 import { UserPicker } from '../../components/UserPicker';
 import { createBridgeImpactWorkspaceClient, type ImpactWorkspaceApiClient } from '../../api/client';
 import {
@@ -61,6 +70,31 @@ const RISK_FILTER_OPTIONS = [
 ] as const;
 
 /**
+ * The shared `StatusBadge` owns a fixed variant set keyed to coverage and disposition states, so
+ * risk levels and change statuses map onto the variant whose tone encodes severity (error, warning,
+ * neutral, success). The visible label always carries the risk level or status name, and the badge
+ * always renders its icon, so the mapping never reads as the variant's own meaning (NFR-031:
+ * status is carried by label and icon as well as tone, never color alone).
+ */
+const RISK_BADGE_VARIANT: Record<RiskLevel, StatusBadgeVariant> = {
+  critical: 'affected',
+  high: 'unavailable',
+  medium: 'unknown',
+  low: 'not-affected',
+};
+
+const STATUS_BADGE_VARIANT: Record<ChangeStatus, StatusBadgeVariant> = {
+  draft: 'unknown',
+  scanning: 'unverified',
+  assessing: 'unverified',
+  in_review: 'deferred',
+  approved: 'not-affected',
+  implementing: 'stale',
+  closed: 'complete',
+  orphaned: 'missing',
+};
+
+/**
  * Impact Workspace screen (/, FEAT-001, FEAT-003, 01-impact-workspace.md, NFR-001, NFR-031).
  */
 export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
@@ -94,6 +128,10 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
+
+  // Row refs for the change grid: arrow-key navigation moves focus programmatically between rows
+  // (roving tabindex, NFR-031), so the handlers need direct element access.
+  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
 
   const riskFilterId = useId();
 
@@ -160,6 +198,11 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   });
   const userNames: Record<string, string> = usersQuery.data ?? {};
 
+  // True when the current selection points at a row the table actually renders; filters or
+  // pagination can leave a stale selection behind, in which case the first row stays tabbable.
+  const selectionPresent =
+    selectedChangeKey !== null && items.some((item) => item.jiraIssueKey === selectedChangeKey);
+
   const summary = useMemo(() => {
     const atRisk = items.filter(
       (item) =>
@@ -202,6 +245,46 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
 
   function clearFilters() {
     setSearchParams({});
+  }
+
+  // Grid keyboard model: ArrowUp/ArrowDown move the selection (and focus) between rows, Home/End
+  // jump to the first/last row, and Enter opens the selected change (NFR-031). Keys pressed while
+  // focus is on a nested control (the key link, a form control) keep their native behavior.
+  function handleRowKeyDown(event: ReactKeyboardEvent<HTMLTableRowElement>, index: number) {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest('a, button, input, select, textarea')) {
+      return;
+    }
+
+    if (event.key === 'Enter') {
+      const change = items[index];
+      if (change) {
+        navigate(`/changes/${encodeURIComponent(change.jiraIssueKey)}`);
+      }
+      return;
+    }
+
+    let nextIndex: number | null = null;
+    if (event.key === 'ArrowDown') {
+      nextIndex = Math.min(index + 1, items.length - 1);
+    } else if (event.key === 'ArrowUp') {
+      nextIndex = Math.max(index - 1, 0);
+    } else if (event.key === 'Home') {
+      nextIndex = 0;
+    } else if (event.key === 'End') {
+      nextIndex = items.length - 1;
+    }
+
+    if (nextIndex === null) {
+      return;
+    }
+    event.preventDefault();
+    const next = items[nextIndex];
+    if (!next) {
+      return;
+    }
+    setSelectedChangeKey(next.jiraIssueKey);
+    rowRefs.current[nextIndex]?.focus();
   }
 
   function updateDraft<K extends keyof ChangeIntakeDraft>(key: K, value: ChangeIntakeDraft[K]) {
@@ -307,35 +390,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
           </div>
         ) : null}
 
-        <div className="cp-impact-header-actions">
-          <div className="cp-impact-action-group">
-            <button
-              type="button"
-              className="cp-btn cp-btn-primary"
-              onClick={() => {
-                setSuccessMessage(null);
-                setIsIntakeOpen((open) => !open);
-              }}
-              aria-expanded={isIntakeOpen}
-            >
-              {isIntakeOpen ? 'Close intake form' : 'Create change'}
-            </button>
-
-            <button
-              type="button"
-              className="cp-btn cp-btn-secondary"
-              disabled={!selectedChangeKey}
-              onClick={() => {
-                if (selectedChangeKey) {
-                  navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
-                }
-              }}
-            >
-              Open change
-            </button>
-          </div>
-        </div>
-
         {isIntakeOpen ? (
           <section className="cp-impact-intake-card" aria-labelledby="intake-heading">
             <h2 id="intake-heading" className="cp-impact-banner-title">
@@ -393,7 +447,8 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                   />
                   {autofillNotice ? (
                     <p className="cp-impact-autofill-hint" role="status">
-                      ✓ {autofillNotice}
+                      <SemanticIcon name="check-mark" size="sm" />
+                      {autofillNotice}
                     </p>
                   ) : null}
                   {fieldErrors.jiraIssueKey ? (
@@ -708,22 +763,57 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
 
         {!changesQuery.isPending && !changesQuery.isError ? (
           <>
-            <section className="cp-impact-summary-grid" aria-label="Workspace summary">
-              <article className="cp-impact-card">
-                <h2 className="cp-impact-card-label">Changes at risk</h2>
-                <p className="cp-impact-card-value">{summary.atRisk}</p>
-              </article>
-              <article className="cp-impact-card">
-                <h2 className="cp-impact-card-label">Average coverage</h2>
-                <p className="cp-impact-card-value">
-                  {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
-                </p>
-              </article>
-              <article className="cp-impact-card">
-                <h2 className="cp-impact-card-label">Open gaps</h2>
-                <p className="cp-impact-card-value">{summary.openGapsCount}</p>
-              </article>
-            </section>
+            {/* Overview strip: quiet summary cards beside the workspace actions so the change
+                table below owns the first view (01-impact-workspace.md Visual Focus). */}
+            <div className="cp-impact-overview">
+              <section className="cp-impact-summary-grid" aria-label="Workspace summary">
+                <article className="cp-impact-card">
+                  <h2 className="cp-impact-card-label">Changes at risk</h2>
+                  <p className="cp-impact-card-value">{summary.atRisk}</p>
+                </article>
+                <article className="cp-impact-card">
+                  <h2 className="cp-impact-card-label">Average coverage</h2>
+                  <p className="cp-impact-card-value">
+                    {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
+                  </p>
+                </article>
+                <article className="cp-impact-card">
+                  <h2 className="cp-impact-card-label">Open gaps</h2>
+                  <p className="cp-impact-card-value">{summary.openGapsCount}</p>
+                </article>
+              </section>
+
+              {/* The empty state owns the create action when nothing is in scope, so the
+                  overview action group only renders alongside actual rows or filtered views. */}
+              {items.length === 0 && !hasActiveFilters ? null : (
+                <div className="cp-impact-action-group">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-primary"
+                    onClick={() => {
+                      setSuccessMessage(null);
+                      setIsIntakeOpen((open) => !open);
+                    }}
+                    aria-expanded={isIntakeOpen}
+                  >
+                    {isIntakeOpen ? 'Close intake form' : 'Create change'}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary"
+                    disabled={!selectedChangeKey}
+                    onClick={() => {
+                      if (selectedChangeKey) {
+                        navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
+                      }
+                    }}
+                  >
+                    Open change
+                  </button>
+                </div>
+              )}
+            </div>
 
             <DataTableToolbar
               searchValue={searchTerm}
@@ -794,7 +884,12 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
             ) : (
               <>
                 <div className="cp-impact-table-wrap">
-                  <table className="cp-impact-table" aria-label="Engineering changes">
+                  <table
+                    className="cp-impact-table"
+                    role="grid"
+                    aria-label="Engineering changes"
+                    aria-rowcount={total > 0 ? total + 1 : undefined}
+                  >
                     <thead>
                       <tr>
                         <th scope="col">Key</th>
@@ -809,12 +904,20 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                       </tr>
                     </thead>
                     <tbody>
-                      {items.map((change) => {
+                      {items.map((change, index) => {
                         const isSelected = selectedChangeKey === change.jiraIssueKey;
+                        // Roving tabindex: exactly one row is tabbable — the selected row, or the
+                        // first row while no selection exists (NFR-031 arrow-key row navigation).
+                        const isTabbable = isSelected || (!selectionPresent && index === 0);
                         return (
                           <tr
                             key={change.id}
+                            ref={(node) => {
+                              rowRefs.current[index] = node;
+                            }}
                             aria-selected={isSelected}
+                            tabIndex={isTabbable ? 0 : -1}
+                            onKeyDown={(event) => handleRowKeyDown(event, index)}
                             onClick={() => setSelectedChangeKey(change.jiraIssueKey)}
                           >
                             <th scope="row">
@@ -831,7 +934,12 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                             <td>{change.partId ?? '—'}</td>
                             <td>{userNames[change.ownerId] ?? change.ownerId}</td>
                             <td>{change.implementationDate ?? 'Not set'}</td>
-                            <td>{formatLabel(change.riskLevel)}</td>
+                            <td>
+                              <StatusBadge
+                                status={RISK_BADGE_VARIANT[change.riskLevel]}
+                                label={formatLabel(change.riskLevel)}
+                              />
+                            </td>
                             <td>
                               <div className="cp-impact-coverage-cell">
                                 <StatusBadge
@@ -844,7 +952,12 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                                 />
                               </div>
                             </td>
-                            <td>{formatLabel(change.status)}</td>
+                            <td>
+                              <StatusBadge
+                                status={STATUS_BADGE_VARIANT[change.status]}
+                                label={formatLabel(change.status)}
+                              />
+                            </td>
                           </tr>
                         );
                       })}
