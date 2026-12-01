@@ -708,13 +708,29 @@ export function getProductionServices(): ProductionServices {
         return changeImpactService.getChange(params);
       },
       async listAllArtifacts(params) {
-        const res = await changeImpactService.listImpactArtifacts({
-          ...params,
-          limit: 500,
-          offset: 0,
-        });
-        if (!res.ok) return res;
-        return { ok: true, value: res.value.items };
+        const items: Awaited<
+          ReturnType<typeof changeImpactService.listImpactArtifacts>
+        > extends infer R
+          ? R extends { ok: true; value: { items: infer I } }
+            ? I
+            : never
+          : never = [];
+        let offset = 0;
+        const limit = 100;
+        while (true) {
+          const res = await changeImpactService.listImpactArtifacts({
+            ...params,
+            limit,
+            offset,
+          });
+          if (!res.ok) return res;
+          items.push(...res.value.items);
+          if (res.value.items.length < limit || items.length >= res.value.total) {
+            break;
+          }
+          offset += limit;
+        }
+        return { ok: true, value: items };
       },
       async getLatestRunStatus(params) {
         const res = await changeImpactService.getScanStatus(params);
