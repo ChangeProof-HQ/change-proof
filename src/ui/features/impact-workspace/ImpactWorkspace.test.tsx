@@ -6,8 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../App';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { ImpactWorkspace } from './ImpactWorkspace';
-import type { ImpactWorkspaceApiClient } from './impactWorkspaceApi';
-import type { ChangeRecord, ListChangesResponse } from './impactWorkspaceSchema';
+import type { ImpactWorkspaceApiClient } from '../../api/client';
+import type { ChangeRecord, ListChangesResponse } from '../../api/schemas';
 
 const SAMPLE_CHANGES: ChangeRecord[] = [
   {

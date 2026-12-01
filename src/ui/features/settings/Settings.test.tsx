@@ -5,8 +5,8 @@ import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { Settings } from './Settings';
-import type { SettingsApiClient } from './settingsApi';
-import type { AppConfig, SettingsLoadResult, SettingsMetadata } from './settingsSchema';
+import type { SettingsApiClient } from '../../api/client';
+import type { AppConfig, SettingsLoadResult, SettingsMetadata } from '../../api/schemas';
 
 const BASE_METADATA: SettingsMetadata = {
   isAdmin: true,

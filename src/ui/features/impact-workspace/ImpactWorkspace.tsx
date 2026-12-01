@@ -9,11 +9,12 @@ import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
+import { createBridgeImpactWorkspaceClient, type ImpactWorkspaceApiClient } from '../../api/client';
 import {
-  createBridgeImpactWorkspaceClient,
-  IMPACT_WORKSPACE_QUERY_KEY,
-  type ImpactWorkspaceApiClient,
-} from './impactWorkspaceApi';
+  changesListQueryKey,
+  invalidateChangesList,
+  resolveUsersQueryKey,
+} from '../../api/queries';
 import {
   ChangeStatusSchema,
   ChangeTypeSchema,
@@ -29,7 +30,8 @@ import {
   type ChangeType,
   type CreateChangeInput,
   type RiskLevel,
-} from './impactWorkspaceSchema';
+} from '../../api/schemas';
+import { formatDisplayError, formatLabel } from '../../lib/format';
 import './ImpactWorkspace.css';
 
 const PAGE_SIZE = 25;
@@ -57,35 +59,6 @@ const RISK_FILTER_OPTIONS = [
   { value: 'medium', label: 'Medium' },
   { value: 'low', label: 'Low' },
 ] as const;
-
-function formatLabel(value: string): string {
-  return value
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
-function formatDisplayError(error: unknown, fallback: string): string {
-  if (error instanceof Error) {
-    if (error.message.startsWith('[') && error.message.includes('"message"')) {
-      try {
-        const parsed = JSON.parse(error.message);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .map(
-              (p: { message?: string; path?: string[] }) =>
-                p.message || p.path?.join('.') || 'Validation error',
-            )
-            .join('; ');
-        }
-      } catch {
-        // use raw message
-      }
-    }
-    return error.message;
-  }
-  return fallback;
-}
 
 /**
  * Impact Workspace screen (/, FEAT-001, FEAT-003, 01-impact-workspace.md, NFR-001, NFR-031).
@@ -151,14 +124,14 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   );
 
   const changesQuery = useQuery({
-    queryKey: [...IMPACT_WORKSPACE_QUERY_KEY, queryParams],
+    queryKey: changesListQueryKey(queryParams),
     queryFn: () => client.listChanges(queryParams),
   });
 
   const createMutation = useMutation({
     mutationFn: (input: CreateChangeInput) => client.createChange(input),
     onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: IMPACT_WORKSPACE_QUERY_KEY });
+      void invalidateChangesList(queryClient);
       setIsIntakeOpen(false);
       setDraft(DEFAULT_CHANGE_INTAKE_DRAFT);
       setFieldErrors({});
@@ -180,7 +153,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     [items],
   );
   const usersQuery = useQuery({
-    queryKey: ['resolveUsers', ownerIds],
+    queryKey: resolveUsersQueryKey(ownerIds),
     queryFn: () => (client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({})),
     enabled: Boolean(client.resolveUsers && ownerIds.length > 0),
     staleTime: 5 * 60_000,

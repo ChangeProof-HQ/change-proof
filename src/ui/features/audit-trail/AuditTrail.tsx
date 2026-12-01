@@ -7,8 +7,10 @@ import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
-import { createBridgeAuditTrailClient, type AuditTrailApiClient } from './auditTrailApi';
-import { AuditActionSchema, type AuditAction, type AuditEventView } from './auditTrailSchema';
+import { createBridgeAuditTrailClient, type AuditTrailApiClient } from '../../api/client';
+import { auditEventsQueryKey, resolveUsersQueryKey } from '../../api/queries';
+import { AuditActionSchema, type AuditAction, type AuditEventView } from '../../api/schemas';
+import { formatDateTime, formatLabel } from '../../lib/format';
 import './AuditTrail.css';
 
 export interface AuditTrailProps {
@@ -30,21 +32,6 @@ const ACTION_FILTER_OPTIONS = [
   { value: 'config_changed', label: 'Config changed' },
   { value: 'permission_denied', label: 'Permission denied' },
 ] as const;
-
-function formatLabel(value: string): string {
-  return value
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleString();
-}
 
 function triggerCsvDownload(csv: string, filename: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
@@ -96,7 +83,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
   }
 
   const eventsQuery = useQuery({
-    queryKey: ['auditEvents', changeId, searchTerm, activeAction],
+    queryKey: auditEventsQueryKey(changeId, searchTerm, activeAction),
     queryFn: () =>
       client.listAuditEvents({
         ...(changeId.trim() ? { changeId: changeId.trim() } : {}),
@@ -119,7 +106,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
   }, [eventsData]);
 
   const usersQuery = useQuery<Record<string, string>>({
-    queryKey: ['resolveUsers', actorIds],
+    queryKey: resolveUsersQueryKey(actorIds),
     queryFn: () => (client.resolveUsers ? client.resolveUsers(actorIds) : Promise.resolve({})),
     enabled: actorIds.length > 0 && Boolean(client.resolveUsers),
   });

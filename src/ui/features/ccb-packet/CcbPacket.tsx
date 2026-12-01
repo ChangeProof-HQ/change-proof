@@ -16,32 +16,23 @@ import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog'
 import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
 import { resolveArtifactHref } from '../../lib/artifact-href';
+import { formatDateTime, formatLabel } from '../../lib/format';
+import { createBridgeCcbPacketClient, type CcbPacketApiClient } from '../../api/client';
 import {
-  mapAccessStatusToBadge,
-  mapDispositionToBadge,
-} from '../change-workspace/changeWorkspaceSchema';
-import { createBridgeCcbPacketClient, type CcbPacketApiClient } from './ccbPacketApi';
-import type { PacketDocument } from './ccbPacketSchema';
+  ccbPacketQueryKey,
+  failFastQueryOptions,
+  invalidateApprovalWrites,
+  invalidatePacketViews,
+  packetApprovalsQueryKey,
+  resolveUsersQueryKey,
+} from '../../api/queries';
+import { mapAccessStatusToBadge, mapDispositionToBadge } from '../../api/schemas';
+import type { PacketDocument } from '../../api/schemas';
 import './CcbPacket.css';
 
 export interface CcbPacketProps {
   apiClient?: CcbPacketApiClient;
   issueKeyOverride?: string;
-}
-
-function formatLabel(value: string): string {
-  return value
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
-
-function formatDateTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) {
-    return iso;
-  }
-  return date.toLocaleString();
 }
 
 function getErrorCode(error: unknown): string | undefined {
@@ -128,10 +119,10 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const packetQuery = useQuery({
-    queryKey: ['ccbPacket', issueKey],
+    queryKey: ccbPacketQueryKey(issueKey),
     queryFn: () => client.getPacket({ changeId: issueKey }),
     enabled: Boolean(issueKey),
-    retry: false,
+    ...failFastQueryOptions,
   });
 
   const packetDoc = packetQuery.data;
@@ -139,7 +130,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const packetVersion = packetDoc?.packet.version;
 
   const approvalsQuery = useQuery({
-    queryKey: ['packetApprovals', issueKey, packetId, packetVersion],
+    queryKey: packetApprovalsQueryKey(issueKey, packetId, packetVersion),
     queryFn: () =>
       client.listApprovals({
         changeId: issueKey,
@@ -168,7 +159,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   }, [packetDoc, approvalsData]);
 
   const usersQuery = useQuery<Record<string, string>>({
-    queryKey: ['resolveUsers', accountIds],
+    queryKey: resolveUsersQueryKey(accountIds),
     queryFn: () => (client.resolveUsers ? client.resolveUsers(accountIds) : Promise.resolve({})),
     enabled: accountIds.length > 0 && Boolean(client.resolveUsers),
   });
@@ -181,8 +172,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
     onSuccess: async () => {
       setActionError(null);
       setIsGenerateOpen(false);
-      await queryClient.invalidateQueries({ queryKey: ['ccbPacket', issueKey] });
-      await queryClient.invalidateQueries({ queryKey: ['packetApprovals', issueKey] });
+      await invalidateApprovalWrites(queryClient, issueKey);
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Failed to generate packet.');
@@ -193,7 +183,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
     mutationFn: () => client.issuePacket(issueKey, packetId),
     onSuccess: async () => {
       setActionError(null);
-      await queryClient.invalidateQueries({ queryKey: ['ccbPacket', issueKey] });
+      await invalidatePacketViews(queryClient, issueKey);
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Failed to issue packet.');
@@ -214,8 +204,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
     onSuccess: async () => {
       setApprovalError(null);
       setApprovalModalDecision(null);
-      await queryClient.invalidateQueries({ queryKey: ['packetApprovals', issueKey] });
-      await queryClient.invalidateQueries({ queryKey: ['ccbPacket', issueKey] });
+      await invalidateApprovalWrites(queryClient, issueKey);
     },
     onError: (err) => {
       setApprovalError(err instanceof Error ? err.message : 'Failed to record decision.');

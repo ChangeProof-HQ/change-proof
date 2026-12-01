@@ -5,11 +5,8 @@ import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
-import {
-  createBridgeSettingsClient,
-  SETTINGS_QUERY_KEY,
-  type SettingsApiClient,
-} from './settingsApi';
+import { createBridgeSettingsClient, type SettingsApiClient } from '../../api/client';
+import { SETTINGS_QUERY_KEY } from '../../api/queries';
 import {
   DEFAULT_SETTINGS_DRAFT,
   getBrokenIssueTypeFields,
@@ -21,7 +18,8 @@ import {
   type IssueTypeMappingField,
   type SettingsDraft,
   type SettingsMetadata,
-} from './settingsSchema';
+} from '../../api/schemas';
+import { formatDisplayError } from '../../lib/format';
 import './Settings.css';
 
 export interface SettingsProps {
@@ -57,28 +55,6 @@ function configToDraft(config: AppConfig | null): SettingsDraft {
 
 function toggleArrayItem(list: readonly string[], item: string): string[] {
   return list.includes(item) ? list.filter((entry) => entry !== item) : [...list, item];
-}
-
-function formatDisplayError(error: unknown, fallback: string): string {
-  if (error instanceof Error) {
-    if (error.message.startsWith('[') && error.message.includes('"message"')) {
-      try {
-        const parsed = JSON.parse(error.message);
-        if (Array.isArray(parsed)) {
-          return parsed
-            .map(
-              (p: { message?: string; path?: string[] }) =>
-                p.message || p.path?.join('.') || 'Validation error',
-            )
-            .join('; ');
-        }
-      } catch {
-        // use raw message
-      }
-    }
-    return error.message;
-  }
-  return fallback;
 }
 
 function triggerJsonDownload(json: string) {
