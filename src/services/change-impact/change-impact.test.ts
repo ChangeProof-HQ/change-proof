@@ -18,6 +18,7 @@ import {
   type SqlExecutor,
   type SqlParameter,
 } from './index';
+import { createChangeImpactRepository } from './repository';
 
 function createMigrationTestDb(): { db: SqlDatabase; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
@@ -614,6 +615,81 @@ describe('ChangeImpactService', () => {
     expect(blockedDisposition.ok).toBe(false);
     if (!blockedDisposition.ok) {
       expect(blockedDisposition.error.code).toBe('CONFLICT');
+    }
+  });
+
+  it('populates ownerId from probe and deduplicates legacy Confluence URL artifacts on re-scan', async () => {
+    const harness = createTestHarness();
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-dedup-1',
+      jiraIssueKey: 'ECO-41',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Clip redesign',
+      description: 'Clip redesign description',
+      changeType: 'design',
+      partId: 'PART-102',
+      reason: 'Fatigue',
+      ownerId: 'acc-maya',
+      riskLevel: 'medium',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const repo = createChangeImpactRepository(harness.db);
+
+    // Simulate legacy pre-v3.7.0 raw-URL Confluence artifact row
+    await repo.upsertImpactArtifact('cloud-1', {
+      id: 'art-legacy-url',
+      changeId: created.value.id,
+      artifactType: 'confluence_page',
+      artifactRef: 'https://one-atlas-ixbx.atlassian.net/wiki/pages/viewpage.action?pageId=4620297',
+      relationships: ['references'],
+      accessStatus: 'unavailable',
+      accessStatusCheckedAt: '2026-05-01T09:00:00.000Z',
+      accessStatusSource: 'scan',
+      accessStatusContext: 'user',
+      disposition: 'affected',
+      severity: 'medium',
+      source: 'link_scan',
+      now: '2026-05-01T09:00:00.000Z',
+    });
+
+    // Now simulate scanWorker saving the normalized pageId '4620297' with an ownerId and deduplicating
+    await repo.upsertImpactArtifact('cloud-1', {
+      id: 'art-canonical-id',
+      changeId: created.value.id,
+      artifactType: 'confluence_page',
+      artifactRef: '4620297',
+      title: 'WI-102',
+      ownerId: 'acc-max',
+      relationships: ['references'],
+      accessStatus: 'available',
+      accessStatusCheckedAt: '2026-05-01T10:00:00.000Z',
+      accessStatusSource: 'scan',
+      accessStatusContext: 'user',
+      disposition: 'unknown',
+      severity: 'medium',
+      source: 'link_scan',
+      now: '2026-05-01T10:00:00.000Z',
+    });
+    await repo.deduplicateConfluenceUrlArtifacts('cloud-1', created.value.id, '4620297');
+
+    const listed = await harness.service.listImpactArtifacts({
+      cloudId: 'cloud-1',
+      correlationId: 'c-dedup-2',
+      changeId: created.value.id,
+      limit: 100,
+      offset: 0,
+    });
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value.items).toHaveLength(1);
+      expect(listed.value.items[0]?.artifactRef).toBe('4620297');
+      expect(listed.value.items[0]?.disposition).toBe('affected');
+      expect(listed.value.items[0]?.ownerId).toBe('acc-max');
     }
   });
 });

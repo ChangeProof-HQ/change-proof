@@ -7,6 +7,7 @@ import './theme/global.css';
 async function mount() {
   const { context } = await bootstrapForge();
   const initialTheme = context?.theme?.colorMode === 'dark' ? 'dark' : 'light';
+  const siteUrl = context?.siteUrl ?? null;
 
   const rootElement = document.getElementById('root');
   if (!rootElement) {
@@ -15,7 +16,7 @@ async function mount() {
 
   createRoot(rootElement).render(
     <StrictMode>
-      <App initialTheme={initialTheme} />
+      <App initialTheme={initialTheme} siteUrl={siteUrl} />
     </StrictMode>,
   );
 }

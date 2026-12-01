@@ -236,6 +236,24 @@
   opacity: 0.8;
 }
 
+.cp-change-owner-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cp-change-owner-input {
+  min-width: 0;
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+}
+
 .cp-change-coverage-card {
   display: flex;
   flex-direction: column;

@@ -51,6 +51,7 @@ export interface ReadabilityProbeResult {
   accessStatusContext: AccessStatusContext;
   reason: string;
   title?: string;
+  ownerAccountId?: string;
   content?: string;
 }
 
@@ -114,6 +115,7 @@ export function redactNonAvailableArtifact<
   T extends {
     accessStatus: AccessStatus;
     title?: string;
+    ownerAccountId?: string;
     content?: string;
     excerpt?: string;
     body?: string;
@@ -125,6 +127,7 @@ export function redactNonAvailableArtifact<
 
   const sanitized = { ...artifact };
   delete sanitized.title;
+  delete sanitized.ownerAccountId;
   delete sanitized.content;
   delete sanitized.excerpt;
   delete sanitized.body;
@@ -245,6 +248,7 @@ export function createReadabilityClassifier(
             accessStatusContext: 'user',
             reason: 'Artifact is readable by the current user.',
             title: issue.title,
+            ...(issue.assigneeAccountId ? { ownerAccountId: issue.assigneeAccountId } : {}),
           };
         }
 
@@ -260,6 +264,7 @@ export function createReadabilityClassifier(
           accessStatusContext: 'user',
           reason: 'Artifact is readable by the current user.',
           title: page.title,
+          ...(page.version.authorId ? { ownerAccountId: page.version.authorId } : {}),
           ...(page.bodyStorage !== undefined ? { content: page.bodyStorage } : {}),
         };
       } catch (err) {

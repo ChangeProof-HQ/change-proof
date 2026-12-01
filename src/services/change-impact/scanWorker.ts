@@ -215,6 +215,7 @@ export async function executeScanBatch(
             artifactType: candidate.artifactType,
             artifactRef: candidate.artifactRef,
             title: probe.accessStatus === 'available' ? probe.title : undefined,
+            ownerId: probe.accessStatus === 'available' ? probe.ownerId : undefined,
             relationships: candidate.relationships,
             accessStatus: probe.accessStatus,
             accessStatusCheckedAt: probe.accessStatusCheckedAt,
@@ -227,6 +228,14 @@ export async function executeScanBatch(
           },
           tx,
         );
+        if (candidate.artifactType === 'confluence_page' && /^\d+$/.test(candidate.artifactRef)) {
+          await deps.repo.deduplicateConfluenceUrlArtifacts(
+            payload.cloudId,
+            change.id,
+            candidate.artifactRef,
+            tx,
+          );
+        }
       }
 
       const metrics = await deps.repo.computeCoverageMetrics(payload.cloudId, change.id, tx);
