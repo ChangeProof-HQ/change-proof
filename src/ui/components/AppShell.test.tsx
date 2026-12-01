@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../theme/ThemeProvider';
-import { AppShell, FULL_NAV_ITEMS } from './AppShell';
+import { AppShell } from './AppShell';
+import { FULL_NAV_ITEMS } from './app-shell-nav';
 
 describe('AppShell', () => {
   it('renders product lockup, full declared navigation, title, context line, and settings action', async () => {

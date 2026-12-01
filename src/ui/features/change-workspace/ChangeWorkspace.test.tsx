@@ -6,7 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ForgeRuntimeProvider } from '../../bootstrap/forgeContext';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import type { ChangeRecord } from '../impact-workspace/impactWorkspaceSchema';
-import { ChangeWorkspace, resolveArtifactHref } from './ChangeWorkspace';
+import { ChangeWorkspace } from './ChangeWorkspace';
+import { resolveArtifactHref } from '../../lib/artifact-href';
 import type { ChangeWorkspaceApiClient } from './changeWorkspaceApi';
 import type {
   CoverageSummary,

@@ -1,5 +1,6 @@
 import { Link } from 'react-router';
-import { AppShell, PHASE_0_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell } from '../../components/AppShell';
+import { PHASE_0_NAV_ITEMS } from '../../components/app-shell-nav';
 
 /**
  * Fallback route rendered for unrecognized paths.

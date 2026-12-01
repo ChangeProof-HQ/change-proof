@@ -12,7 +12,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
-import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell } from '../../components/AppShell';
+import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
@@ -20,6 +21,7 @@ import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
+import { resolveArtifactHref } from '../../lib/artifact-href';
 import { isPastIsoDate } from '../impact-workspace/impactWorkspaceSchema';
 import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
 import {
@@ -56,57 +58,6 @@ import {
 import './ChangeWorkspace.css';
 
 const ARTIFACTS_PAGE_SIZE = 100;
-
-export function resolveArtifactHref(
-  artifactType: string,
-  artifactRef?: string | null,
-  accessStatus?: string,
-  siteUrl?: string | null,
-): string | null {
-  if (!artifactRef || !artifactRef.trim()) {
-    return null;
-  }
-  if (accessStatus === 'restricted' || accessStatus === 'missing') {
-    return null;
-  }
-
-  const trimmed = artifactRef.trim();
-  const baseUrl = siteUrl ? siteUrl.replace(/\/+$/, '') : '';
-
-  if (/^https?:\/\//i.test(trimmed)) {
-    return trimmed;
-  }
-
-  if (
-    artifactType === 'confluence_page' ||
-    (/^\d+$/.test(trimmed) && artifactType !== 'external_link')
-  ) {
-    if (/^\d+$/.test(trimmed)) {
-      return `${baseUrl}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
-    }
-    const queryMatch = /[?&]pageId=(\d+)/i.exec(trimmed);
-    if (queryMatch?.[1]) {
-      return `${baseUrl}/wiki/pages/viewpage.action?pageId=${queryMatch[1]}`;
-    }
-    return `${baseUrl}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
-  }
-
-  if (
-    artifactType === 'jira_work_item' ||
-    artifactType === 'part_record' ||
-    artifactType === 'supplier_record' ||
-    artifactType === 'certification_record' ||
-    /^[A-Z][A-Z0-9]+-\d+$/i.test(trimmed)
-  ) {
-    return `${baseUrl}/browse/${encodeURIComponent(trimmed.toUpperCase())}`;
-  }
-
-  if (artifactType === 'external_link') {
-    return `https://${trimmed}`;
-  }
-
-  return null;
-}
 
 function handleArtifactLinkClick(event: MouseEvent<HTMLAnchorElement>, href: string): void {
   if (
