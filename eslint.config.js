@@ -6,16 +6,7 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: [
-      'dist/',
-      'build/',
-      'out/',
-      'coverage/',
-      'playwright-report/',
-      'test-results/',
-      'docs/',
-      'node_modules/',
-    ],
+    ignores: ['dist/', 'build/', 'out/', 'coverage/', 'docs/', 'node_modules/'],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

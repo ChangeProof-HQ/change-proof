@@ -9,9 +9,6 @@ coverage/
 *.tsbuildinfo
 
 # Test output
-playwright-report/
-test-results/
-blob-report/
 .vitest/
 
 # Forge local state and secrets

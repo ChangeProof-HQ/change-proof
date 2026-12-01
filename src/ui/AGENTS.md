@@ -169,7 +169,7 @@ server data into component state or a second store.
 ## Checks
 
 - `npm run dev:ui` — boots the Vite dev server and renders the Custom UI against a tunneled resolver;
-  confirms entry bootstrap, route rendering, host theme application, and a manual keyboard pass.
+  confirms entry bootstrap, route rendering, and host theme application.
 - `npm run test -- src/ui` — Vitest and Testing Library over the colocated suite: every declared state
   branch, keyboard and focus behavior, restricted-artifact redaction, URL-owned filters, and bridge
   response parsing with Zod, including malformed and failed responses.
@@ -177,8 +177,10 @@ server data into component state or a second store.
   violations, and unused exports.
 - `npm run typecheck` — TypeScript strict over the tree; fails on implicit `any`, mismatched bridge
   payload types, and props that disagree with their Zod-inferred types.
-- `npm run test:e2e` — Playwright against the built app: the end-to-end flow across every screen,
-  including the restricted artifact path, scan progress, and the offline write block.
+- Browse MCP against the running app — the rendered pass over the built UI: every route and declared
+  state at Desktop, the keyboard-only path, restricted-artifact redaction, URL-owned filters, scan
+  progress, and the offline write block, with a clean console and network log and a screenshot per
+  state. This pass is the browser verification; it does not run in CI.
 
 ## Definition of Done
 

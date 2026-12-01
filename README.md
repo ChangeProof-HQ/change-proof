@@ -20,7 +20,6 @@ Phase and task state live in GitHub issues labeled `phase`.
 | `migrations` | Forward-only Forge SQL migrations and their invariant suites |
 | `evals` | Golden-set model quality harness |
 | `tests` | Phase gate suites |
-| `e2e` | Playwright end-to-end specs |
 | `scripts` | Token generation and repository tooling |
 | `.contracts` | Frozen MCP tool contract |
 | `.assets` | Visual asset ledger and generated source assets |
