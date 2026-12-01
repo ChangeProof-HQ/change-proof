@@ -69,6 +69,7 @@ export interface RegisteredResolvers {
   exportAuditCsv?: ResolverFn;
   lookupJiraIssue?: ResolverFn;
   resolveUsers?: ResolverFn;
+  searchUsers?: ResolverFn;
   draftAssessment?: ResolverFn;
   askAgent?: ResolverFn;
   explainGap?: ResolverFn;
@@ -196,6 +197,10 @@ resolver.define(
 resolver.define(
   'resolveUsers',
   withErrorBoundary('resolveUsers', dispatch('resolveUsers')),
+);
+resolver.define(
+  'searchUsers',
+  withErrorBoundary('searchUsers', dispatch('searchUsers')),
 );
 resolver.define(
   'draftAssessment',

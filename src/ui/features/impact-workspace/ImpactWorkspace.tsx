@@ -7,6 +7,7 @@ import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge } from '../../components/StatusBadge';
+import { UserPicker } from '../../components/UserPicker';
 import {
   createBridgeImpactWorkspaceClient,
   IMPACT_WORKSPACE_QUERY_KEY,
@@ -557,28 +558,29 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 <div className="cp-impact-field">
                   <span className="cp-field-label-wrap">
                     <label htmlFor="intake-owner" className="cp-impact-label">
-                      Owner
+                      Change owner
                     </label>
                     <FieldInfo
-                      label="Owner"
-                      description="Atlassian account ID of the person accountable for this change. Auto-filled from the Jira assignee when available."
+                      label="Change owner"
+                      description="Person accountable for this change. Search by name to select a Jira user (auto-filled from the Jira assignee when available)."
                     />
                   </span>
-                  <input
+                  <UserPicker
                     id="intake-owner"
-                    type="text"
                     className={
                       fieldErrors.ownerId
-                        ? 'cp-impact-input cp-impact-input--error'
-                        : 'cp-impact-input'
+                        ? 'cp-impact-input cp-impact-input--error cp-user-picker-input'
+                        : 'cp-impact-input cp-user-picker-input'
                     }
                     value={draft.ownerId}
-                    placeholder="Atlassian account ID (auto-filled from Jira)"
+                    displayValue={userNames[draft.ownerId]}
+                    placeholder="Search Jira user by name…"
                     disabled={createMutation.isPending}
-                    onChange={(event) => updateDraft('ownerId', event.target.value)}
+                    searchUsers={client.searchUsers}
+                    onChange={(accountId) => updateDraft('ownerId', accountId)}
                   />
                   <p className="cp-field-hint">
-                    Atlassian account ID (auto-filled when Jira issue has an assignee).
+                    Select a Jira user (auto-filled when the Jira issue has an assignee).
                   </p>
                   {fieldErrors.ownerId ? (
                     <p className="cp-impact-error-text" role="alert">

@@ -287,6 +287,21 @@ export const ResolveUsersOutputSchema = z.object({
   users: z.record(z.string(), z.string()),
 });
 
+export const SearchUsersRequestSchema = z
+  .object({
+    query: z.string().trim().max(100),
+  })
+  .strict();
+
+export const SearchUsersOutputSchema = z.object({
+  users: z.array(
+    z.object({
+      accountId: z.string().min(1),
+      displayName: z.string().min(1),
+    }),
+  ),
+});
+
 export type ChangeRecordOutput = z.infer<typeof ChangeRecordOutputSchema>;
 export type ImpactArtifactOutput = z.infer<typeof ImpactArtifactOutputSchema>;
 export type CoverageRunOutput = z.infer<typeof CoverageRunOutputSchema>;

@@ -21,6 +21,8 @@ import {
   RemoveArtifactRequestSchema,
   ResolveUsersOutputSchema,
   ResolveUsersRequestSchema,
+  SearchUsersOutputSchema,
+  SearchUsersRequestSchema,
   LookupJiraIssueRequestSchema,
   StartScanOutputSchema,
   StartScanRequestSchema,
@@ -61,6 +63,10 @@ export interface ChangeResolverDependencies {
     getUsersBulk?(
       ctx: { correlationId: string; authContext?: 'user' | 'app' },
       accountIds: string[],
+    ): Promise<Array<{ accountId: string; displayName: string }>>;
+    searchUsers?(
+      ctx: { correlationId: string; authContext?: 'user' | 'app' },
+      query: string,
     ): Promise<Array<{ accountId: string; displayName: string }>>;
   };
 }
@@ -511,6 +517,25 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
         return ResolveUsersOutputSchema.parse({ users });
       } catch {
         return ResolveUsersOutputSchema.parse({ users: {} });
+      }
+    },
+
+    async searchUsers(req: ResolverRequest) {
+      const parsed = SearchUsersRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      if (!deps.jira?.searchUsers) {
+        return SearchUsersOutputSchema.parse({ users: [] });
+      }
+
+      try {
+        const users = await deps.jira.searchUsers(
+          { correlationId: ctx.correlationId, authContext: 'user' },
+          parsed.query,
+        );
+        return SearchUsersOutputSchema.parse({ users });
+      } catch {
+        return SearchUsersOutputSchema.parse({ users: [] });
       }
     },
   };

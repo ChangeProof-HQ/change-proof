@@ -449,7 +449,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     );
     expect(screen.queryByRole('link', { name: /CONF-SECRET-99/ })).not.toBeInTheDocument();
 
-    const ownerInput = screen.getByLabelText('Owner for 4620297');
+    const ownerInput = screen.getByLabelText('Assigned reviewer for 4620297');
     await user.clear(ownerInput);
     await user.type(ownerInput, 'acc-max');
     await user.click(screen.getByRole('button', { name: 'Save' }));

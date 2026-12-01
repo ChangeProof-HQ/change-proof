@@ -109,6 +109,15 @@ export const JiraBulkUsersSchema = z.object({
   ),
 });
 
+export const JiraSearchUsersSchema = z.array(
+  z.object({
+    accountId: z.string(),
+    displayName: z.string().optional(),
+    active: z.boolean().optional(),
+    accountType: z.string().optional(),
+  }),
+);
+
 export type RawJiraProject = z.infer<typeof JiraProjectSchema>;
 export type RawJiraPagedProjects = z.infer<typeof JiraPagedProjectsSchema>;
 export type RawJiraIssueType = z.infer<typeof JiraIssueTypeSchema>;

@@ -218,7 +218,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     fireEvent.change(screen.getByLabelText('Title'), {
       target: { value: 'Replace housing gasket' },
     });
-    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'acc-maya' } });
+    fireEvent.change(screen.getByLabelText('Change owner'), { target: { value: 'acc-maya' } });
     fireEvent.change(screen.getByLabelText('Reason for change'), {
       target: { value: 'Thermal seal improvement' },
     });
@@ -325,7 +325,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     fireEvent.change(screen.getByLabelText('Reason for change'), {
       target: { value: 'Improve stability' },
     });
-    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'acc-1' } });
+    fireEvent.change(screen.getByLabelText('Change owner'), { target: { value: 'acc-1' } });
     await user.click(screen.getByRole('button', { name: 'Save change' }));
 
     await waitFor(

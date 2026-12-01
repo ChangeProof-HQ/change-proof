@@ -31,6 +31,10 @@ modules:
         function: resolver
       title: ChangeProof
       route: changeproof
+  llm:
+    - key: changeproof-llm
+      model:
+        - claude
   rovo:agent:
     - key: changeproof-impact-agent
       name: ChangeProof Impact Agent
