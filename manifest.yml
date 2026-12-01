@@ -3,8 +3,13 @@ app:
     name: nodejs24.x
   id: ari:cloud:ecosystem::app/36ed7d84-512d-4eb1-a956-4dfbecff3f01
   rovo:
-    name: ChangeProof
+    tag: cproof
     description: Engineering change impact assessment and coverage verification
+    keywords:
+      - change-management
+      - impact-assessment
+      - coverage
+      - eco
 modules:
   jira:globalPage:
     - key: changeproof-jira
@@ -48,14 +53,15 @@ modules:
       handler: agent/mcp/index.handler
   rovo:mcp:
     - key: changeproof-mcp
-      title: ChangeProof Impact Tools
-      description: Read-only MCP tools for change impact registers and coverage statements
-      actions:
+      name: ChangeProof Impact Tools
+      tools:
         - get_change_impact
         - get_coverage
   action:
     - key: get_change_impact
+      name: Get Change Impact
       function: mcp-server
+      actionVerb: GET
       description: Read-only lookup returning a ChangeRecord and its paginated impact register with NFR-034 redaction.
       parameters:
         type: object
@@ -69,7 +75,9 @@ modules:
         required:
           - changeKey
     - key: get_coverage
+      name: Get Coverage
       function: mcp-server
+      actionVerb: GET
       description: Read-only lookup returning the coverage statement, latest scan run, and paginated open gaps for a change.
       parameters:
         type: object
