@@ -15,6 +15,7 @@ modules:
       resolver:
         function: resolver
       title: ChangeProof
+      icon: resource:main-ui;changeproof-icon.svg
   confluence:globalPage:
     - key: changeproof-confluence
       resource: main-ui
