@@ -24,7 +24,9 @@
         "accessBlocked": true
       }
     ],
-    "openQuestions": [{ "id": "oq-gap-2", "question": "Who can grant read access to CONF-SYN-402?" }],
+    "openQuestions": [
+      { "id": "oq-gap-2", "question": "Who can grant read access to CONF-SYN-402?" }
+    ],
     "recommendedActions": [{ "id": "ra-gap-2", "action": "Request read access to CONF-SYN-402" }]
   }
 }

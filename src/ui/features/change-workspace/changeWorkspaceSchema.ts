@@ -418,7 +418,14 @@ export const AgentConflictSchema = z.object({
 export const AgentResponseSchema = z.object({
   status: z.enum(['ok', 'fallback']),
   fallbackReason: z
-    .enum(['refusal', 'timeout', 'rate_limited', 'invalid_output', 'provider_unavailable', 'disabled'])
+    .enum([
+      'refusal',
+      'timeout',
+      'rate_limited',
+      'invalid_output',
+      'provider_unavailable',
+      'disabled',
+    ])
     .optional(),
   summary: z.string().min(1),
   findings: z.array(AgentFindingSchema),

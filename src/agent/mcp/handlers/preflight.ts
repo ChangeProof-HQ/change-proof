@@ -9,11 +9,7 @@
 
 import type { ChangeRecord } from '../../../services/change-impact';
 import type { AppConfig } from '../../../services/config';
-import {
-  buildToolError,
-  CHANGE_KEY_MAX_LENGTH,
-  CHANGE_KEY_PATTERN,
-} from '../errors';
+import { buildToolError, CHANGE_KEY_MAX_LENGTH, CHANGE_KEY_PATTERN } from '../errors';
 import { decodePageToken } from '../pagination';
 import type {
   McpCallerContext,
@@ -54,10 +50,7 @@ export async function runToolPreflight(
   }
 
   // 2. Semantic input validation
-  if (
-    args.changeKey.length > CHANGE_KEY_MAX_LENGTH ||
-    !CHANGE_KEY_REGEX.test(args.changeKey)
-  ) {
+  if (args.changeKey.length > CHANGE_KEY_MAX_LENGTH || !CHANGE_KEY_REGEX.test(args.changeKey)) {
     return {
       ok: false,
       result: buildToolError('invalid_change_key', ctx.correlationId),

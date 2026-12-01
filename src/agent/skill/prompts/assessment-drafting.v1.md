@@ -1,7 +1,9 @@
 <!-- version: assessment-drafting-v1 -->
+
 Task: Draft a structured engineering change impact assessment for human review.
 
 Requirements:
+
 - Summarize what the change touches based strictly on the provided change record, impact register, coverage gaps, and available excerpts.
 - For each relevant artifact in the register, produce a finding with:
   - `id`: stable finding identifier (e.g. `finding-1`)

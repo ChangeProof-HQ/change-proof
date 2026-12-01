@@ -15,7 +15,10 @@ describe('0002_approval_immutability_and_indexes.sql (FEAT-005, NFR-021)', () =>
     db = new DatabaseSync(':memory:');
     db.exec('PRAGMA foreign_keys = ON;');
     const migrationsDir = path.join(process.cwd(), 'migrations');
-    for (const file of fs.readdirSync(migrationsDir).filter((f) => f.endsWith('.sql')).sort()) {
+    for (const file of fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith('.sql'))
+      .sort()) {
       db.exec(fs.readFileSync(path.join(migrationsDir, file), 'utf8'));
     }
   });
@@ -63,8 +66,8 @@ describe('0002_approval_immutability_and_indexes.sql (FEAT-005, NFR-021)', () =>
       db.prepare(`UPDATE approval_record SET decision = 'rejected' WHERE id = 'app-1'`).run(),
     ).toThrow(/immutable/i);
 
-    expect(() =>
-      db.prepare(`DELETE FROM approval_record WHERE id = 'app-1'`).run(),
-    ).toThrow(/immutable/i);
+    expect(() => db.prepare(`DELETE FROM approval_record WHERE id = 'app-1'`).run()).toThrow(
+      /immutable/i,
+    );
   });
 });

@@ -9,14 +9,7 @@ describe('ApprovalForm (FEAT-005, 03-ccb-packet.md, NFR-031)', () => {
     const onSubmit = vi.fn();
     const onCancel = vi.fn();
 
-    render(
-      <ApprovalForm
-        open
-        decision="approved"
-        onSubmit={onSubmit}
-        onCancel={onCancel}
-      />,
-    );
+    render(<ApprovalForm open decision="approved" onSubmit={onSubmit} onCancel={onCancel} />);
 
     await user.click(screen.getByRole('button', { name: 'Record approval' }));
     expect(screen.getByText('Select your board role.')).toBeInTheDocument();

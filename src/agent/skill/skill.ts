@@ -16,10 +16,7 @@ export interface PromptAsset {
   content: string;
 }
 
-const PROMPT_ASSETS: Record<
-  AgentCapability,
-  { version: string; relativePath: string }
-> = {
+const PROMPT_ASSETS: Record<AgentCapability, { version: string; relativePath: string }> = {
   assessment_drafting: {
     version: 'assessment-drafting-v1',
     relativePath: 'prompts/assessment-drafting.v1.md',

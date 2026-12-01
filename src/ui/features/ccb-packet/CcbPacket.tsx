@@ -14,17 +14,12 @@ import {
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
-import {
-  resolveArtifactHref,
-} from '../change-workspace/ChangeWorkspace';
+import { resolveArtifactHref } from '../change-workspace/ChangeWorkspace';
 import {
   mapAccessStatusToBadge,
   mapDispositionToBadge,
 } from '../change-workspace/changeWorkspaceSchema';
-import {
-  createBridgeCcbPacketClient,
-  type CcbPacketApiClient,
-} from './ccbPacketApi';
+import { createBridgeCcbPacketClient, type CcbPacketApiClient } from './ccbPacketApi';
 import type { PacketDocument } from './ccbPacketSchema';
 import './CcbPacket.css';
 
@@ -261,7 +256,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
     !isPermissionDenied &&
     (errorCode === 'NOT_FOUND' || /not found|no packet/i.test(errorMessage));
 
-  const isSuperseded = Boolean(packetDoc?.isSuperseded || packetDoc?.packet.status === 'superseded');
+  const isSuperseded = Boolean(
+    packetDoc?.isSuperseded || packetDoc?.packet.status === 'superseded',
+  );
   const isBlocked = Boolean(packetDoc?.coverageSummary.packetBlocked);
   const isIssued = packetDoc?.packet.status === 'issued';
   const isDraft = packetDoc?.packet.status === 'draft';
@@ -384,7 +381,8 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 <div className="cp-packet-banner-body">
                   <p className="cp-packet-banner-title">Packet blocked</p>
                   <p className="cp-packet-banner-text">
-                    Decision actions are disabled until the implementation date is set and a coverage scan completes.
+                    Decision actions are disabled until the implementation date is set and a
+                    coverage scan completes.
                   </p>
                 </div>
               </div>
@@ -395,7 +393,8 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 <div className="cp-packet-banner-body">
                   <p className="cp-packet-banner-title">Superseded packet</p>
                   <p className="cp-packet-banner-text">
-                    The register, gaps, or implementation date changed after this packet was issued. Generate a new version for board review.
+                    The register, gaps, or implementation date changed after this packet was issued.
+                    Generate a new version for board review.
                   </p>
                   {packetDoc.supersededReasons.length > 0 ? (
                     <ul className="cp-packet-banner-list">
@@ -421,7 +420,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 <div className="cp-packet-banner-body">
                   <p className="cp-packet-banner-title">
                     Conditional packet
-                    {unreadableCount > 0 ? ` (${unreadableCount} unreadable artifact${unreadableCount === 1 ? '' : 's'})` : ''}
+                    {unreadableCount > 0
+                      ? ` (${unreadableCount} unreadable artifact${unreadableCount === 1 ? '' : 's'})`
+                      : ''}
                   </p>
                   {packetDoc.conditionalReasons.length > 0 ? (
                     <ul className="cp-packet-banner-list">
@@ -452,7 +453,8 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 <div className="cp-packet-banner-body">
                   <p className="cp-packet-banner-title">Confluence publish queued</p>
                   <p className="cp-packet-banner-text">
-                    Confluence is currently unavailable. Publishing is queued and will complete automatically.
+                    Confluence is currently unavailable. Publishing is queued and will complete
+                    automatically.
                   </p>
                 </div>
               </div>
@@ -695,7 +697,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                               <StatusBadge status={mapDispositionToBadge(artifact.disposition)} />
                             </td>
                             <td>{formatLabel(artifact.severity)}</td>
-                            <td>{artifact.ownerId ? resolveUserName(artifact.ownerId) : 'Unassigned'}</td>
+                            <td>
+                              {artifact.ownerId ? resolveUserName(artifact.ownerId) : 'Unassigned'}
+                            </td>
                           </tr>
                         );
                       })}

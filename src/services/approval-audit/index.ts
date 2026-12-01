@@ -283,11 +283,14 @@ export function createApprovalAuditService(
         const target =
           resolvedPacketVersion !== undefined
             ? pktsRes.value.find((p) => p.version === resolvedPacketVersion)
-            : pktsRes.value.find((p) => p.status === 'issued') ?? pktsRes.value[0];
+            : (pktsRes.value.find((p) => p.status === 'issued') ?? pktsRes.value[0]);
 
         if (target) {
           if (target.status === 'superseded') {
-            return errorResult('CONFLICT', 'Cannot record an approval against a superseded packet.');
+            return errorResult(
+              'CONFLICT',
+              'Cannot record an approval against a superseded packet.',
+            );
           }
           resolvedPacketId = target.id;
           resolvedPacketVersion = target.version;
@@ -582,10 +585,7 @@ export function createApprovalAuditService(
         );
       }
 
-      return errorResult(
-        'FORBIDDEN',
-        'Recorded approvals are immutable and cannot be edited.',
-      );
+      return errorResult('FORBIDDEN', 'Recorded approvals are immutable and cannot be edited.');
     },
 
     async attemptDeleteApproval(input) {
@@ -626,10 +626,7 @@ export function createApprovalAuditService(
         );
       }
 
-      return errorResult(
-        'FORBIDDEN',
-        'Recorded approvals are immutable and cannot be deleted.',
-      );
+      return errorResult('FORBIDDEN', 'Recorded approvals are immutable and cannot be deleted.');
     },
 
     async appendAuditEvent(input, tx) {
@@ -639,8 +636,7 @@ export function createApprovalAuditService(
       }
       const data = parsed.data;
 
-      const sanitize =
-        data.targetType === 'artifact' || data.action === 'access_status_changed';
+      const sanitize = data.targetType === 'artifact' || data.action === 'access_status_changed';
 
       const event: AuditEvent = {
         id: generateId(),

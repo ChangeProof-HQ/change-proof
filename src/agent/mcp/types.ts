@@ -89,8 +89,7 @@ export interface McpToolErrorResult {
 }
 
 export type McpToolResult<T extends Record<string, unknown> = Record<string, unknown>> =
-  | McpToolSuccessResult<T>
-  | McpToolErrorResult;
+  McpToolSuccessResult<T> | McpToolErrorResult;
 
 export interface McpToolAnnotations {
   readOnlyHint: true;
@@ -161,7 +160,9 @@ export interface GetCoverageOutput extends Record<string, unknown> {
 export type ChangeAccessVerdict = 'readable' | 'not_found' | 'forbidden';
 
 export interface McpReadPort {
-  getConfig(ctx: McpCallerContext): Promise<Pick<AppConfig, 'mcpEnabled' | 'coverageThreshold'> | null>;
+  getConfig(
+    ctx: McpCallerContext,
+  ): Promise<Pick<AppConfig, 'mcpEnabled' | 'coverageThreshold'> | null>;
   findChangeByIssueKey(ctx: McpCallerContext, jiraIssueKey: string): Promise<ChangeRecord | null>;
   listAllArtifacts(ctx: McpCallerContext, changeId: string): Promise<ImpactArtifact[]>;
   getLatestCoverageRun(ctx: McpCallerContext, changeId: string): Promise<CoverageRun | null>;

@@ -98,8 +98,7 @@ export function ApprovalForm({
 
   const isReject = decision === 'rejected';
   const heading = isReject ? 'Record rejection' : 'Record approval';
-  const resolvedSubmitLabel =
-    submitLabel ?? (isReject ? 'Record rejection' : 'Record approval');
+  const resolvedSubmitLabel = submitLabel ?? (isReject ? 'Record rejection' : 'Record approval');
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'Escape' && !isSubmitting) {
@@ -149,9 +148,7 @@ export function ApprovalForm({
 
     const trimmedComment = comment.trim();
     if (!trimmedComment) {
-      setCommentError(
-        isReject ? 'A rejection reason is required.' : 'Enter an approval comment.',
-      );
+      setCommentError(isReject ? 'A rejection reason is required.' : 'Enter an approval comment.');
       hasError = true;
     } else {
       setCommentError(null);

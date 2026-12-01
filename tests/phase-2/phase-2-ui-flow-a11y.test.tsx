@@ -202,7 +202,11 @@ describe('Phase 2 Gate — UI Flow, State Completeness & Accessibility (NFR-031,
       recordApproval: vi.fn(),
     };
 
-    renderWithProviders(<CcbPacket apiClient={apiClient} />, '/changes/ECO-200/packet', '/changes/:issueKey/packet');
+    renderWithProviders(
+      <CcbPacket apiClient={apiClient} />,
+      '/changes/ECO-200/packet',
+      '/changes/:issueKey/packet',
+    );
 
     await waitFor(() => {
       expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
@@ -241,7 +245,11 @@ describe('Phase 2 Gate — UI Flow, State Completeness & Accessibility (NFR-031,
       recordApproval: vi.fn(),
     };
 
-    renderWithProviders(<CcbPacket apiClient={apiClient} />, '/changes/ECO-201/packet', '/changes/:issueKey/packet');
+    renderWithProviders(
+      <CcbPacket apiClient={apiClient} />,
+      '/changes/ECO-201/packet',
+      '/changes/:issueKey/packet',
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /Generate packet/i })).toBeInTheDocument();

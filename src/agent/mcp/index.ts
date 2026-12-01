@@ -22,12 +22,7 @@ import {
 } from '../../services/change-impact';
 import { createCoveragePacketRepository } from '../../services/coverage-packet';
 import { createMcpServer, type McpServer } from './registration';
-import type {
-  ChangeAccessVerdict,
-  McpAccessPort,
-  McpCallerContext,
-  McpReadPort,
-} from './types';
+import type { ChangeAccessVerdict, McpAccessPort, McpCallerContext, McpReadPort } from './types';
 
 export * from './types';
 export * from './errors';

@@ -22,7 +22,11 @@ describe('Phase 2 Gate — Golden-Set Model Evals (NFR-025, NFR-026, NFR-027, NF
     const tempResults = mkdtempSync(join(tmpdir(), 'cp-p2-evals-'));
     try {
       const suites = [
-        { dir: 'assessment-drafting', promptVersion: 'assessment-drafting-v1', expectedNfr: 'NFR-025' },
+        {
+          dir: 'assessment-drafting',
+          promptVersion: 'assessment-drafting-v1',
+          expectedNfr: 'NFR-025',
+        },
         { dir: 'agent-qa', promptVersion: 'agent-qa-v1', expectedNfr: 'NFR-026' },
         { dir: 'gap-explanation', promptVersion: 'gap-explanation-v1', expectedNfr: 'NFR-027' },
         { dir: 'restricted-content', promptVersion: 'agent-qa-v1', expectedNfr: 'NFR-034' },

@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type MouseEvent,
+} from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
@@ -101,7 +109,11 @@ export function resolveArtifactHref(
 }
 
 function handleArtifactLinkClick(event: MouseEvent<HTMLAnchorElement>, href: string): void {
-  if (typeof window !== 'undefined' && window.parent !== window && import.meta.env?.MODE !== 'test') {
+  if (
+    typeof window !== 'undefined' &&
+    window.parent !== window &&
+    import.meta.env?.MODE !== 'test'
+  ) {
     event.preventDefault();
     void openExternalUrl(href);
   }
@@ -550,8 +562,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
   const usersQuery = useQuery({
     queryKey: ['resolveUsers', ownerIds],
-    queryFn: () =>
-      client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({}),
+    queryFn: () => (client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({})),
     enabled: Boolean(client.resolveUsers && ownerIds.length > 0),
     staleTime: 5 * 60_000,
   });
@@ -1061,8 +1072,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     </button>
                   ) : (
                     <span className="cp-change-banner-text">
-                      Agent disabled by administrator.{' '}
-                      <Link to="/settings">Settings</Link>
+                      Agent disabled by administrator. <Link to="/settings">Settings</Link>
                     </span>
                   )}
                 </div>
@@ -1332,7 +1342,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                       rel="noopener noreferrer"
                                       className="cp-change-artifact-link"
                                       title={`Open ${artifact.artifactRef} in new tab`}
-                                      onClick={(event) => handleArtifactLinkClick(event, artifactHref)}
+                                      onClick={(event) =>
+                                        handleArtifactLinkClick(event, artifactHref)
+                                      }
                                     >
                                       {artifact.artifactRef}
                                       <span className="cp-change-external-icon" aria-hidden="true">
@@ -1508,7 +1520,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         type="button"
                                         className="cp-btn cp-btn-ghost"
                                         disabled={
-                                          isOffline || isOrphaned || removeArtifactMutation.isPending
+                                          isOffline ||
+                                          isOrphaned ||
+                                          removeArtifactMutation.isPending
                                         }
                                         onClick={() => removeArtifactMutation.mutate(artifact.id)}
                                       >
@@ -2179,9 +2193,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     disabled={updateChangeMutation.isPending}
                     searchUsers={client.searchUsers}
                     onChange={(accountId) =>
-                      setEditChangeDraft((prev) =>
-                        prev ? { ...prev, ownerId: accountId } : prev,
-                      )
+                      setEditChangeDraft((prev) => (prev ? { ...prev, ownerId: accountId } : prev))
                     }
                   />
                 </div>

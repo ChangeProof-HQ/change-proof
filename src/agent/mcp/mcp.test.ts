@@ -307,7 +307,11 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         caller,
       );
 
-      const result = (res as { result: { content: Array<{ text: string }>; structuredContent: Record<string, unknown> } }).result;
+      const result = (
+        res as {
+          result: { content: Array<{ text: string }>; structuredContent: Record<string, unknown> };
+        }
+      ).result;
       const sc = result.structuredContent;
       const rows = sc.artifacts as Array<Record<string, unknown>>;
 
@@ -376,7 +380,16 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         },
         caller,
       );
-      const p1 = (page1Res as { result: { structuredContent: { artifacts: ImpactArtifact[]; pageInfo: { returned: number; nextPageToken: string | null } } } }).result.structuredContent;
+      const p1 = (
+        page1Res as {
+          result: {
+            structuredContent: {
+              artifacts: ImpactArtifact[];
+              pageInfo: { returned: number; nextPageToken: string | null };
+            };
+          };
+        }
+      ).result.structuredContent;
       expect(p1.artifacts).toHaveLength(100);
       expect(p1.pageInfo.returned).toBe(100);
       expect(p1.pageInfo.nextPageToken).toBeTruthy();
@@ -411,7 +424,16 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         },
         caller,
       );
-      const p2 = (page2Res as { result: { structuredContent: { artifacts: ImpactArtifact[]; pageInfo: { returned: number; nextPageToken: string | null } } } }).result.structuredContent;
+      const p2 = (
+        page2Res as {
+          result: {
+            structuredContent: {
+              artifacts: ImpactArtifact[];
+              pageInfo: { returned: number; nextPageToken: string | null };
+            };
+          };
+        }
+      ).result.structuredContent;
       expect(p2.artifacts).toHaveLength(25);
       expect(p2.pageInfo).toEqual({ returned: 25, nextPageToken: null });
     });
@@ -440,7 +462,8 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         },
         caller,
       );
-      const sc = (res as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent;
+      const sc = (res as { result: { structuredContent: Record<string, unknown> } }).result
+        .structuredContent;
 
       expect(sc.changeId).toBe('chg-1');
       expect(sc.changeKey).toBe('ENG-101');
@@ -473,7 +496,8 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         },
         caller,
       );
-      const sc = (res as { result: { structuredContent: Record<string, unknown> } }).result.structuredContent;
+      const sc = (res as { result: { structuredContent: Record<string, unknown> } }).result
+        .structuredContent;
 
       expect(sc.coverageStatus).toBe('not_started');
       expect(sc.latestRun).toBeNull();
@@ -557,7 +581,9 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         caller,
       );
 
-      const result = (res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result;
+      const result = (
+        res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }
+      ).result;
       expect(result.isError).toBe(true);
       expect(Object.keys(result.structuredContent)).toEqual(['error']);
       expect(result.structuredContent.error).toMatchObject({
@@ -579,7 +605,9 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         caller,
       );
 
-      const result = (res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result;
+      const result = (
+        res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }
+      ).result;
       expect(result.isError).toBe(true);
       expect(Object.keys(result.structuredContent)).toEqual(['error']);
       expect(result.structuredContent.error).toMatchObject({
@@ -601,7 +629,9 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
         caller,
       );
 
-      const result = (res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result;
+      const result = (
+        res as { result: { isError: boolean; structuredContent: Record<string, unknown> } }
+      ).result;
       expect(result.isError).toBe(true);
       expect(Object.keys(result.structuredContent)).toEqual(['error']);
       expect(result.structuredContent.error).toMatchObject({

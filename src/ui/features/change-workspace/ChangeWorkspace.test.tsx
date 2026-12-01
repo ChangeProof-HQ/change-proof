@@ -478,7 +478,12 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       ),
     ).toBe('https://one-atlas-ixbx.atlassian.net/browse/ENGS-2');
     expect(
-      resolveArtifactHref('jira_work_item', 'ENGS-2', 'restricted', 'https://one-atlas-ixbx.atlassian.net'),
+      resolveArtifactHref(
+        'jira_work_item',
+        'ENGS-2',
+        'restricted',
+        'https://one-atlas-ixbx.atlassian.net',
+      ),
     ).toBeNull();
   });
 
@@ -644,7 +649,9 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     );
 
     await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
-    expect(await screen.findByText('Impacts Assembly SOP and a restricted page.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Impacts Assembly SOP and a restricted page.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('SECRET CITATION')).not.toBeInTheDocument();
     expect(screen.getByText('Access blocked — content redacted.')).toBeInTheDocument();
 

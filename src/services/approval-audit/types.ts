@@ -3,7 +3,12 @@
  * Specs: FEAT-005, schema.md (ApprovalRecord, AuditEvent), architecture.md, NFR-010, NFR-021, NFR-024, NFR-033, NFR-034.
  */
 
-import type { AccessStatus, AccessStatusContext, AccessStatusSource, ChangeRecord } from '../change-impact';
+import type {
+  AccessStatus,
+  AccessStatusContext,
+  AccessStatusSource,
+  ChangeRecord,
+} from '../change-impact';
 import type { SqlDatabase, SqlExecutor, SqlParameter, SqlQueryResult } from '../config';
 import type { Packet } from '../coverage-packet';
 
@@ -65,13 +70,7 @@ export type AuditAction =
   | 'model_fallback'
   | 'access_status_changed';
 
-export type AuditTargetType =
-  | 'change'
-  | 'artifact'
-  | 'gap'
-  | 'packet'
-  | 'config'
-  | 'certification';
+export type AuditTargetType = 'change' | 'artifact' | 'gap' | 'packet' | 'config' | 'certification';
 
 export interface AuditEvent {
   id: string;

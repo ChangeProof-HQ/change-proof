@@ -89,9 +89,7 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
       await authorizeChangeAccess(ctx, changeId);
       return;
     }
-    const allowed = deps.auth.canAccessSiteAudit
-      ? await deps.auth.canAccessSiteAudit(ctx)
-      : false;
+    const allowed = deps.auth.canAccessSiteAudit ? await deps.auth.canAccessSiteAudit(ctx) : false;
     if (!allowed) {
       throw new AppError(
         ERROR_CODES.FORBIDDEN,
