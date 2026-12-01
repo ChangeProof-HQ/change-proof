@@ -5,6 +5,7 @@ import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench
 import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
+import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge } from '../../components/StatusBadge';
 import {
   createBridgeImpactWorkspaceClient,
@@ -382,11 +383,17 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
 
             <form onSubmit={handleIntakeSubmit} noValidate>
               <div className="cp-impact-intake-grid">
-                <div className="cp-impact-field">
+                <div className="cp-impact-field cp-impact-field--full">
                   <div className="cp-impact-label-row">
-                    <label htmlFor="intake-issue-key" className="cp-impact-label">
-                      Jira issue key
-                    </label>
+                    <span className="cp-field-label-wrap">
+                      <label htmlFor="intake-issue-key" className="cp-impact-label">
+                        Jira issue key
+                      </label>
+                      <FieldInfo
+                        label="Jira issue key"
+                        description="Existing Jira issue this change tracks (for example, ENGS-02). Click Autofill from Jira to pull its title, description, and assignee."
+                      />
+                    </span>
                     <button
                       type="button"
                       className="cp-btn cp-btn-secondary cp-impact-autofill-btn"
@@ -422,40 +429,16 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                   ) : null}
                 </div>
 
-                <div className="cp-impact-field">
-                  <label htmlFor="intake-part-id" className="cp-impact-label">
-                    {isPartRequiredForChangeType(draft.changeType)
-                      ? 'Linked part'
-                      : 'Linked part / component (optional)'}
-                  </label>
-                  <input
-                    id="intake-part-id"
-                    type="text"
-                    className={
-                      fieldErrors.partId
-                        ? 'cp-impact-input cp-impact-input--error'
-                        : 'cp-impact-input'
-                    }
-                    value={draft.partId}
-                    placeholder={
-                      isPartRequiredForChangeType(draft.changeType)
-                        ? 'PART-4402'
-                        : 'Optional (e.g. AUTH-SVC)'
-                    }
-                    disabled={createMutation.isPending}
-                    onChange={(event) => updateDraft('partId', event.target.value)}
-                  />
-                  {fieldErrors.partId ? (
-                    <p className="cp-impact-error-text" role="alert">
-                      {fieldErrors.partId}
-                    </p>
-                  ) : null}
-                </div>
-
                 <div className="cp-impact-field cp-impact-field--full">
-                  <label htmlFor="intake-title" className="cp-impact-label">
-                    Title
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-title" className="cp-impact-label">
+                      Title
+                    </label>
+                    <FieldInfo
+                      label="Title"
+                      description="Short summary of what is changing. Shown in the Impact Workspace list and on the CCB Packet."
+                    />
+                  </span>
                   <input
                     id="intake-title"
                     type="text"
@@ -465,6 +448,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.title}
+                    placeholder="e.g. Update retry backoff algorithm"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('title', event.target.value)}
                   />
@@ -476,9 +460,15 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
 
                 <div className="cp-impact-field">
-                  <label htmlFor="intake-type" className="cp-impact-label">
-                    Change type
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-type" className="cp-impact-label">
+                      Change type
+                    </label>
+                    <FieldInfo
+                      label="Change type"
+                      description="Design, Material, and Supplier changes require a linked part. Software, Process, Documentation, and Other do not."
+                    />
+                  </span>
                   <select
                     id="intake-type"
                     className="cp-impact-select"
@@ -497,9 +487,15 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
 
                 <div className="cp-impact-field">
-                  <label htmlFor="intake-risk" className="cp-impact-label">
-                    Risk level
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-risk" className="cp-impact-label">
+                      Risk level
+                    </label>
+                    <FieldInfo
+                      label="Risk level"
+                      description="Estimated impact severity (Low, Medium, High, or Critical). Guides review depth and board scrutiny."
+                    />
+                  </span>
                   <select
                     id="intake-risk"
                     className="cp-impact-select"
@@ -518,9 +514,56 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
 
                 <div className="cp-impact-field">
-                  <label htmlFor="intake-owner" className="cp-impact-label">
-                    Owner
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-part-id" className="cp-impact-label">
+                      {isPartRequiredForChangeType(draft.changeType)
+                        ? 'Linked part'
+                        : 'Linked part / component (optional)'}
+                    </label>
+                    <FieldInfo
+                      label="Linked part"
+                      description="Part number (e.g. PART-4402) for hardware changes, or an optional service/module identifier (e.g. AUTH-SVC) for software or process changes."
+                    />
+                  </span>
+                  <input
+                    id="intake-part-id"
+                    type="text"
+                    className={
+                      fieldErrors.partId
+                        ? 'cp-impact-input cp-impact-input--error'
+                        : 'cp-impact-input'
+                    }
+                    value={draft.partId}
+                    placeholder={
+                      isPartRequiredForChangeType(draft.changeType)
+                        ? 'PART-4402'
+                        : 'Optional (e.g. AUTH-SVC)'
+                    }
+                    disabled={createMutation.isPending}
+                    onChange={(event) => updateDraft('partId', event.target.value)}
+                  />
+                  <p className="cp-field-hint">
+                    {isPartRequiredForChangeType(draft.changeType)
+                      ? 'Required for Design, Material, and Supplier changes.'
+                      : 'Optional for this change type — leave blank if no part applies.'}
+                  </p>
+                  {fieldErrors.partId ? (
+                    <p className="cp-impact-error-text" role="alert">
+                      {fieldErrors.partId}
+                    </p>
+                  ) : null}
+                </div>
+
+                <div className="cp-impact-field">
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-owner" className="cp-impact-label">
+                      Owner
+                    </label>
+                    <FieldInfo
+                      label="Owner"
+                      description="Atlassian account ID of the person accountable for this change. Auto-filled from the Jira assignee when available."
+                    />
+                  </span>
                   <input
                     id="intake-owner"
                     type="text"
@@ -530,10 +573,13 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.ownerId}
-                    placeholder="acc-maya"
+                    placeholder="Atlassian account ID (auto-filled from Jira)"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('ownerId', event.target.value)}
                   />
+                  <p className="cp-field-hint">
+                    Atlassian account ID (auto-filled when Jira issue has an assignee).
+                  </p>
                   {fieldErrors.ownerId ? (
                     <p className="cp-impact-error-text" role="alert">
                       {fieldErrors.ownerId}
@@ -542,9 +588,15 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
 
                 <div className="cp-impact-field">
-                  <label htmlFor="intake-date" className="cp-impact-label">
-                    Implementation date (optional)
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-date" className="cp-impact-label">
+                      Implementation date (optional)
+                    </label>
+                    <FieldInfo
+                      label="Implementation date"
+                      description="Target effective date in YYYY-MM-DD. Optional during intake, but required before issuing a CCB packet."
+                    />
+                  </span>
                   <input
                     id="intake-date"
                     type="date"
@@ -570,9 +622,15 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
 
                 <div className="cp-impact-field cp-impact-field--full">
-                  <label htmlFor="intake-reason" className="cp-impact-label">
-                    Reason for change
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-reason" className="cp-impact-label">
+                      Reason for change
+                    </label>
+                    <FieldInfo
+                      label="Reason for change"
+                      description="Why this change is needed (e.g. fix latency spike, resolve fatigue failure). Recorded in the CCB packet and audit trail."
+                    />
+                  </span>
                   <input
                     id="intake-reason"
                     type="text"
@@ -582,6 +640,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.reason}
+                    placeholder="e.g. Reduce p99 timeout errors under peak load"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('reason', event.target.value)}
                   />
@@ -593,14 +652,21 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
 
                 <div className="cp-impact-field cp-impact-field--full">
-                  <label htmlFor="intake-description" className="cp-impact-label">
-                    Description
-                  </label>
+                  <span className="cp-field-label-wrap">
+                    <label htmlFor="intake-description" className="cp-impact-label">
+                      Description
+                    </label>
+                    <FieldInfo
+                      label="Description"
+                      description="Additional technical context, scope notes, or testing considerations for reviewers."
+                    />
+                  </span>
                   <textarea
                     id="intake-description"
                     rows={3}
                     className="cp-impact-textarea"
                     value={draft.description}
+                    placeholder="Optional technical details or scope notes"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('description', event.target.value)}
                   />
