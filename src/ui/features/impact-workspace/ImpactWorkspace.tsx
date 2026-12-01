@@ -171,6 +171,19 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   const items: ChangeRecord[] = changesQuery.data?.items ?? [];
   const total = changesQuery.data?.total ?? 0;
 
+  const ownerIds = useMemo(
+    () => Array.from(new Set(items.map((item) => item.ownerId).filter(Boolean))).sort(),
+    [items],
+  );
+  const usersQuery = useQuery({
+    queryKey: ['resolveUsers', ownerIds],
+    queryFn: () =>
+      client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({}),
+    enabled: Boolean(client.resolveUsers && ownerIds.length > 0),
+    staleTime: 5 * 60_000,
+  });
+  const userNames: Record<string, string> = usersQuery.data ?? {};
+
   const summary = useMemo(() => {
     const atRisk = items.filter(
       (item) =>
@@ -768,7 +781,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                             <td className="cp-impact-title-cell">{change.title}</td>
                             <td>{formatLabel(change.changeType)}</td>
                             <td>{change.partId}</td>
-                            <td>{change.ownerId}</td>
+                            <td>{userNames[change.ownerId] ?? change.ownerId}</td>
                             <td>{change.implementationDate ?? 'Not set'}</td>
                             <td>{formatLabel(change.riskLevel)}</td>
                             <td>

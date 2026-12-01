@@ -99,6 +99,16 @@ export const JiraRemoteLinkSchema = z.object({
 
 export const JiraRemoteLinksArraySchema = z.array(JiraRemoteLinkSchema);
 
+export const JiraBulkUsersSchema = z.object({
+  values: z.array(
+    z.object({
+      accountId: z.string(),
+      displayName: z.string().optional(),
+      active: z.boolean().optional(),
+    }),
+  ),
+});
+
 export type RawJiraProject = z.infer<typeof JiraProjectSchema>;
 export type RawJiraPagedProjects = z.infer<typeof JiraPagedProjectsSchema>;
 export type RawJiraIssueType = z.infer<typeof JiraIssueTypeSchema>;

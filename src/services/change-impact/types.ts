@@ -343,4 +343,5 @@ export interface ChangeImpactService {
   addManualArtifact(input: unknown): Promise<Result<ImpactArtifact>>;
   updateArtifactDisposition(input: unknown): Promise<Result<ImpactArtifact>>;
   recheckArtifactReadability(input: unknown): Promise<Result<ImpactArtifact>>;
+  removeArtifact(input: unknown): Promise<Result<{ deleted: boolean; artifactId: string }>>;
 }

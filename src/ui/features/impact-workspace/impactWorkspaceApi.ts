@@ -18,6 +18,7 @@ export interface ImpactWorkspaceApiClient {
   listChanges: (params: Partial<ListChangesParams>) => Promise<ListChangesResponse>;
   createChange: (input: CreateChangeInput) => Promise<ChangeRecord>;
   lookupJiraIssue: (params: { jiraIssueKey: string }) => Promise<LookupJiraIssueResponse>;
+  resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
 }
 
 /**
@@ -38,6 +39,12 @@ export function createBridgeImpactWorkspaceClient(): ImpactWorkspaceApiClient {
     async lookupJiraIssue(params: { jiraIssueKey: string }): Promise<LookupJiraIssueResponse> {
       const raw = await invokeBridge<unknown>('lookupJiraIssue', params);
       return LookupJiraIssueResponseSchema.parse(raw);
+    },
+    async resolveUsers(accountIds: string[]): Promise<Record<string, string>> {
+      const raw = await invokeBridge<{ users?: Record<string, string> }>('resolveUsers', {
+        accountIds,
+      });
+      return raw?.users ?? {};
     },
   };
 }

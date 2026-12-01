@@ -52,10 +52,12 @@ export interface RegisteredResolvers {
   addManualArtifact?: ResolverFn;
   updateArtifactDisposition?: ResolverFn;
   recheckArtifactReadability?: ResolverFn;
+  removeArtifact?: ResolverFn;
   getCoverageSummary?: ResolverFn;
   calculateCoverage?: ResolverFn;
   resolveCoverageGap?: ResolverFn;
   lookupJiraIssue?: ResolverFn;
+  resolveUsers?: ResolverFn;
 }
 
 let activeResolvers: RegisteredResolvers = {};
@@ -123,6 +125,10 @@ resolver.define(
   withErrorBoundary('recheckArtifactReadability', dispatch('recheckArtifactReadability')),
 );
 resolver.define(
+  'removeArtifact',
+  withErrorBoundary('removeArtifact', dispatch('removeArtifact')),
+);
+resolver.define(
   'getCoverageSummary',
   withErrorBoundary('getCoverageSummary', dispatch('getCoverageSummary')),
 );
@@ -137,6 +143,10 @@ resolver.define(
 resolver.define(
   'lookupJiraIssue',
   withErrorBoundary('lookupJiraIssue', dispatch('lookupJiraIssue')),
+);
+resolver.define(
+  'resolveUsers',
+  withErrorBoundary('resolveUsers', dispatch('resolveUsers')),
 );
 
 export const handler = resolver.getDefinitions();

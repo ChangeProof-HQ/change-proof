@@ -12,6 +12,7 @@ import {
   type JiraRemoteLink,
 } from './mappers';
 import {
+  JiraBulkUsersSchema,
   JiraIssueSchema,
   JiraIssueTypesArraySchema,
   JiraMetadataProbeSchema,
@@ -48,6 +49,10 @@ export interface JiraClient {
     issueIdOrKey: string,
   ): Promise<JiraMetadataProbe>;
   getRemoteLinks(ctx: RequestContext, issueIdOrKey: string): Promise<JiraRemoteLink[]>;
+  getUsersBulk?(
+    ctx: RequestContext,
+    accountIds: string[],
+  ): Promise<Array<{ accountId: string; displayName: string }>>;
 }
 
 /**
@@ -203,6 +208,29 @@ export function createJiraClient(transport: TransportClient): JiraClient {
       });
 
       return raw.map(mapJiraRemoteLink);
+    },
+
+    async getUsersBulk(ctx, accountIds) {
+      const uniqueIds = Array.from(new Set(accountIds.map((id) => id.trim()).filter(Boolean)));
+      if (uniqueIds.length === 0) {
+        return [];
+      }
+      const qs = uniqueIds
+        .slice(0, 50)
+        .map((id) => `accountId=${encodeURIComponent(id)}`)
+        .join('&');
+      const raw = await transport.request({
+        product: 'jira',
+        authContext: ctx.authContext ?? 'user',
+        operation: 'jira.getUsersBulk',
+        method: 'GET',
+        path: `/rest/api/3/user/bulk?${qs}`,
+        correlationId: ctx.correlationId,
+        schema: JiraBulkUsersSchema,
+      });
+      return raw.values
+        .filter((u) => Boolean(u.accountId && u.displayName))
+        .map((u) => ({ accountId: u.accountId, displayName: u.displayName as string }));
     },
   };
 }

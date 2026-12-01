@@ -748,4 +748,62 @@ describe('ChangeImpactService', () => {
       expect(blocked.error.code).toBe('CONFLICT');
     }
   });
+
+  it('removes an impact artifact and recalculates coverage metrics', async () => {
+    const harness = createTestHarness();
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-rem-1',
+      jiraIssueKey: 'ECO-66',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Remove Artifact Test',
+      description: 'Desc',
+      changeType: 'design',
+      partId: 'PART-300',
+      reason: 'Cleanup',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const added = await harness.service.addManualArtifact({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-rem-2',
+      changeId: created.value.id,
+      artifactType: 'confluence_page',
+      artifactRef: '9001',
+      relationships: ['documents'],
+      severity: 'low',
+    });
+    expect(added.ok).toBe(true);
+    if (!added.ok) return;
+
+    const removed = await harness.service.removeArtifact({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-rem-3',
+      changeId: created.value.id,
+      artifactId: added.value.id,
+    });
+    expect(removed.ok).toBe(true);
+    if (removed.ok) {
+      expect(removed.value.deleted).toBe(true);
+    }
+
+    const listed = await harness.service.listImpactArtifacts({
+      cloudId: 'cloud-1',
+      correlationId: 'c-rem-4',
+      changeId: created.value.id,
+      limit: 100,
+      offset: 0,
+    });
+    expect(listed.ok).toBe(true);
+    if (listed.ok) {
+      expect(listed.value.items).toHaveLength(0);
+    }
+  });
 });

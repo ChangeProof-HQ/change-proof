@@ -542,4 +542,26 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       );
     });
   });
+
+  it('resolves user display names, exports Register CSV, and removes an artifact', async () => {
+    const user = userEvent.setup();
+    const removeArtifact = vi.fn().mockResolvedValue({ deleted: true, artifactId: 'art-1' });
+    const resolveUsers = vi.fn().mockResolvedValue({ 'acc-maya': 'Maya Lin' });
+
+    renderChangeWorkspace(
+      createMockClient({
+        removeArtifact,
+        resolveUsers,
+      }),
+    );
+
+    expect(await screen.findByText('Maya Lin')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled();
+
+    const removeButtons = screen.getAllByRole('button', { name: 'Remove' });
+    await user.click(removeButtons[0]!);
+    await waitFor(() => {
+      expect(removeArtifact).toHaveBeenCalledWith('chg-1', 'art-1');
+    });
+  });
 });
