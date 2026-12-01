@@ -3,9 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { ForgeRuntimeProvider } from '../../bootstrap/forgeContext';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import type { ChangeRecord } from '../impact-workspace/impactWorkspaceSchema';
-import { ChangeWorkspace } from './ChangeWorkspace';
+import { ChangeWorkspace, resolveArtifactHref } from './ChangeWorkspace';
 import type { ChangeWorkspaceApiClient } from './changeWorkspaceApi';
 import type {
   CoverageSummary,
@@ -383,5 +384,101 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     expect(
       await screen.findByRole('heading', { level: 2, name: 'No artifacts in the impact register' }),
     ).toBeInTheDocument();
+  });
+
+  it('resolves site-scoped clickable links for Register and Coverage Gaps, keeps restricted unlinked, and saves Owner', async () => {
+    const user = userEvent.setup();
+    const updateDisposition = vi.fn().mockResolvedValue({
+      ...SAMPLE_ARTIFACTS[0],
+      ownerId: 'acc-max',
+    });
+    const client = createMockClient({
+      updateArtifactDisposition: updateDisposition,
+      listImpactArtifacts: vi.fn().mockResolvedValue({
+        items: [
+          {
+            ...SAMPLE_ARTIFACTS[0],
+            artifactRef: '4620297',
+            title: 'Wire Clip WI-102',
+          },
+          SAMPLE_ARTIFACTS[1],
+        ],
+        total: 2,
+        limit: 100,
+        offset: 0,
+      } as ListImpactArtifactsResponse),
+      getCoverageSummary: vi.fn().mockResolvedValue({
+        ...SAMPLE_SUMMARY,
+        gaps: [
+          {
+            id: 'gap-owner-conf',
+            runId: 'run-1',
+            changeId: 'chg-1',
+            gapType: 'missing_owner',
+            artifactRef: '4620297',
+            description: 'Confluence page missing owner',
+            severity: 'medium',
+            status: 'open',
+            createdAt: '2026-05-01T10:00:00.000Z',
+          },
+        ],
+      }),
+    });
+
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    render(
+      <ForgeRuntimeProvider value={{ siteUrl: 'https://one-atlas-ixbx.atlassian.net' }}>
+        <QueryClientProvider client={queryClient}>
+          <ThemeProvider initialTheme="light">
+            <MemoryRouter initialEntries={['/changes/ENG-101']}>
+              <Routes>
+                <Route path="/changes/:issueKey" element={<ChangeWorkspace apiClient={client} />} />
+              </Routes>
+            </MemoryRouter>
+          </ThemeProvider>
+        </QueryClientProvider>
+      </ForgeRuntimeProvider>,
+    );
+
+    const confLink = await screen.findByRole('link', { name: /4620297/ });
+    expect(confLink).toHaveAttribute(
+      'href',
+      'https://one-atlas-ixbx.atlassian.net/wiki/pages/viewpage.action?pageId=4620297',
+    );
+    expect(screen.queryByRole('link', { name: /CONF-SECRET-99/ })).not.toBeInTheDocument();
+
+    const ownerInput = screen.getByLabelText('Owner for 4620297');
+    await user.clear(ownerInput);
+    await user.type(ownerInput, 'acc-max');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(updateDisposition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          artifactId: 'art-1',
+          ownerId: 'acc-max',
+        }),
+      );
+    });
+
+    await user.click(screen.getByRole('tab', { name: /Coverage & Gaps/i }));
+    const gapLink = await screen.findByRole('link', { name: /4620297/ });
+    expect(gapLink).toHaveAttribute(
+      'href',
+      'https://one-atlas-ixbx.atlassian.net/wiki/pages/viewpage.action?pageId=4620297',
+    );
+
+    expect(
+      resolveArtifactHref(
+        'jira_work_item',
+        'ENGS-2',
+        'available',
+        'https://one-atlas-ixbx.atlassian.net/',
+      ),
+    ).toBe('https://one-atlas-ixbx.atlassian.net/browse/ENGS-2');
+    expect(
+      resolveArtifactHref('jira_work_item', 'ENGS-2', 'restricted', 'https://one-atlas-ixbx.atlassian.net'),
+    ).toBeNull();
   });
 });

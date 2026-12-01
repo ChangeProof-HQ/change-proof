@@ -202,6 +202,9 @@ export function createIntegrationReadabilityPort(
         ...(sanitized.accessStatus === 'available' && sanitized.title
           ? { title: sanitized.title }
           : {}),
+        ...(sanitized.accessStatus === 'available' && sanitized.ownerAccountId
+          ? { ownerId: sanitized.ownerAccountId }
+          : {}),
       };
     },
   };

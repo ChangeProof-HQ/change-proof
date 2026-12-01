@@ -571,7 +571,7 @@ export function createChangeImpactService(
               accessStatusContext: probe.accessStatusContext,
               disposition: 'unknown',
               severity: data.severity,
-              ownerId: data.ownerId,
+              ownerId: data.ownerId ?? (probe.accessStatus === 'available' ? probe.ownerId : undefined),
               requiredAction: data.requiredAction,
               evidenceUrl: data.evidenceUrl,
               rationale: data.rationale,
@@ -719,6 +719,7 @@ export function createChangeImpactService(
               accessStatusSource: 'manual',
               accessStatusContext: probe.accessStatusContext,
               title: probe.accessStatus === 'available' ? probe.title : undefined,
+              ownerId: probe.accessStatus === 'available' ? probe.ownerId : undefined,
             },
             tx,
           );

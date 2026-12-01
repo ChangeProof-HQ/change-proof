@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
+import { openExternalUrl } from '../../bootstrap/forge';
+import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
 import { AppShell, PHASE_1_NAV_ITEMS } from '../../components/AppShell';
 import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
@@ -41,6 +43,7 @@ export function resolveArtifactHref(
   artifactType: string,
   artifactRef?: string | null,
   accessStatus?: string,
+  siteUrl?: string | null,
 ): string | null {
   if (!artifactRef || !artifactRef.trim()) {
     return null;
@@ -50,24 +53,34 @@ export function resolveArtifactHref(
   }
 
   const trimmed = artifactRef.trim();
+  const baseUrl = siteUrl ? siteUrl.replace(/\/+$/, '') : '';
 
   if (/^https?:\/\//i.test(trimmed)) {
     return trimmed;
   }
 
-  if (artifactType === 'jira_work_item' || /^[A-Z0-9]+-\d+$/i.test(trimmed)) {
-    return `/browse/${encodeURIComponent(trimmed.toUpperCase())}`;
-  }
-
-  if (artifactType === 'confluence_page') {
+  if (
+    artifactType === 'confluence_page' ||
+    (/^\d+$/.test(trimmed) && artifactType !== 'external_link')
+  ) {
     if (/^\d+$/.test(trimmed)) {
-      return `/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
+      return `${baseUrl}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
     }
     const queryMatch = /[?&]pageId=(\d+)/i.exec(trimmed);
     if (queryMatch?.[1]) {
-      return `/wiki/pages/viewpage.action?pageId=${queryMatch[1]}`;
+      return `${baseUrl}/wiki/pages/viewpage.action?pageId=${queryMatch[1]}`;
     }
-    return `/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
+    return `${baseUrl}/wiki/pages/viewpage.action?pageId=${encodeURIComponent(trimmed)}`;
+  }
+
+  if (
+    artifactType === 'jira_work_item' ||
+    artifactType === 'part_record' ||
+    artifactType === 'supplier_record' ||
+    artifactType === 'certification_record' ||
+    /^[A-Z][A-Z0-9]+-\d+$/i.test(trimmed)
+  ) {
+    return `${baseUrl}/browse/${encodeURIComponent(trimmed.toUpperCase())}`;
   }
 
   if (artifactType === 'external_link') {
@@ -75,6 +88,13 @@ export function resolveArtifactHref(
   }
 
   return null;
+}
+
+function handleArtifactLinkClick(event: MouseEvent<HTMLAnchorElement>, href: string): void {
+  if (typeof window !== 'undefined' && window.parent !== window && import.meta.env?.MODE !== 'test') {
+    event.preventDefault();
+    void openExternalUrl(href);
+  }
 }
 
 export interface ChangeWorkspaceProps {
@@ -102,6 +122,7 @@ function formatLabel(value: string): string {
  * 02-change-workspace.md, NFR-001, NFR-004, NFR-031, NFR-034).
  */
 export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspaceProps) {
+  const { siteUrl } = useForgeRuntimeContext();
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeChangeWorkspaceClient(), [apiClient]);
@@ -114,6 +135,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const [focusedRowIndex, setFocusedRowIndex] = useState(0);
   const [activeRunId, setActiveRunId] = useState<string | undefined>(undefined);
   const [announcement, setAnnouncement] = useState('');
+  const [ownerDrafts, setOwnerDrafts] = useState<Record<string, string>>({});
   const [dispositionError, setDispositionError] = useState<{
     artifactId: string;
     message: string;
@@ -274,6 +296,12 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     mutationFn: (input: UpdateArtifactDispositionInput) => client.updateArtifactDisposition(input),
     onSuccess: (updated) => {
       setDispositionError(null);
+      setOwnerDrafts((prev) => {
+        if (!(updated.id in prev)) return prev;
+        const next = { ...prev };
+        delete next[updated.id];
+        return next;
+      });
       queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
       queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
       queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
@@ -836,6 +864,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                             <th scope="col">Title</th>
                             <th scope="col">Relationships</th>
                             <th scope="col">Access</th>
+                            <th scope="col">Owner</th>
                             <th scope="col">Disposition</th>
                             <th scope="col">Actions</th>
                           </tr>
@@ -847,7 +876,13 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                               artifact.artifactType,
                               artifact.artifactRef,
                               artifact.accessStatus,
+                              siteUrl,
                             );
+                            const draftOwner = ownerDrafts[artifact.id];
+                            const currentOwnerValue = draftOwner ?? artifact.ownerId ?? '';
+                            const isOwnerDirty =
+                              draftOwner !== undefined &&
+                              draftOwner.trim() !== (artifact.ownerId ?? '');
                             const isPendingRow =
                               dispositionMutation.isPending &&
                               dispositionMutation.variables?.artifactId === artifact.id;
@@ -871,6 +906,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                       rel="noopener noreferrer"
                                       className="cp-change-artifact-link"
                                       title={`Open ${artifact.artifactRef} in new tab`}
+                                      onClick={(event) => handleArtifactLinkClick(event, artifactHref)}
                                     >
                                       {artifact.artifactRef}
                                       <span className="cp-change-external-icon" aria-hidden="true">
@@ -891,6 +927,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         rel="noopener noreferrer"
                                         className="cp-change-artifact-link"
                                         title={`Open ${artifact.title ?? artifact.artifactRef} in new tab`}
+                                        onClick={(event) =>
+                                          handleArtifactLinkClick(event, artifactHref)
+                                        }
                                       >
                                         {artifact.title ?? 'Untitled'}
                                         <span className="cp-change-external-icon" aria-hidden="true">
@@ -909,6 +948,55 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                   <StatusBadge
                                     status={mapAccessStatusToBadge(artifact.accessStatus)}
                                   />
+                                </td>
+                                <td>
+                                  <div className="cp-change-owner-cell">
+                                    <label htmlFor={`owner-${artifact.id}`} className="cp-sr-only">
+                                      Owner for {artifact.artifactRef}
+                                    </label>
+                                    <input
+                                      id={`owner-${artifact.id}`}
+                                      type="text"
+                                      className="cp-change-owner-input"
+                                      value={currentOwnerValue}
+                                      placeholder="Unassigned"
+                                      disabled={isOffline || isOrphaned || isPendingRow}
+                                      onChange={(event) =>
+                                        setOwnerDrafts((prev) => ({
+                                          ...prev,
+                                          [artifact.id]: event.target.value,
+                                        }))
+                                      }
+                                      onKeyDown={(event) => {
+                                        if (event.key === 'Enter' && isOwnerDirty) {
+                                          event.preventDefault();
+                                          dispositionMutation.mutate({
+                                            changeId,
+                                            artifactId: artifact.id,
+                                            disposition: artifact.disposition,
+                                            ownerId: currentOwnerValue.trim() || undefined,
+                                          });
+                                        }
+                                      }}
+                                    />
+                                    {isOwnerDirty ? (
+                                      <button
+                                        type="button"
+                                        className="cp-btn cp-btn-secondary"
+                                        disabled={isOffline || isOrphaned || isPendingRow}
+                                        onClick={() =>
+                                          dispositionMutation.mutate({
+                                            changeId,
+                                            artifactId: artifact.id,
+                                            disposition: artifact.disposition,
+                                            ownerId: currentOwnerValue.trim() || undefined,
+                                          })
+                                        }
+                                      >
+                                        Save
+                                      </button>
+                                    ) : null}
+                                  </div>
                                 </td>
                                 <td>
                                   <div className="cp-change-actions">
@@ -1117,12 +1205,24 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                           </thead>
                           <tbody>
                             {coverageSummary.gaps.map((gap) => {
+                              const matchedArtifact = gap.artifactRef
+                                ? (artifactsQuery.data?.items ?? []).find(
+                                    (item) => item.artifactRef === gap.artifactRef,
+                                  )
+                                : undefined;
+                              const inferredArtifactType =
+                                matchedArtifact?.artifactType ??
+                                (gap.artifactRef && /^\d+$/.test(gap.artifactRef.trim())
+                                  ? 'confluence_page'
+                                  : gap.artifactRef && /^https?:\/\//i.test(gap.artifactRef.trim())
+                                    ? 'external_link'
+                                    : 'jira_work_item');
                               const gapHref = gap.artifactRef
                                 ? resolveArtifactHref(
-                                    gap.gapType === 'unreadable_artifact'
-                                      ? 'confluence_page'
-                                      : 'jira_work_item',
+                                    inferredArtifactType,
                                     gap.artifactRef,
+                                    matchedArtifact?.accessStatus,
+                                    siteUrl,
                                   )
                                 : null;
 
@@ -1137,6 +1237,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         rel="noopener noreferrer"
                                         className="cp-change-artifact-link"
                                         title={`Open ${gap.artifactRef} in new tab`}
+                                        onClick={(event) => handleArtifactLinkClick(event, gapHref)}
                                       >
                                         {gap.artifactRef}
                                         <span className="cp-change-external-icon" aria-hidden="true">

@@ -222,6 +222,7 @@ export interface ReadabilityProbeOutput {
   accessStatusSource: AccessStatusSource;
   accessStatusContext: AccessStatusContext;
   title?: string;
+  ownerId?: string;
 }
 
 export interface ReadabilityProbePort {

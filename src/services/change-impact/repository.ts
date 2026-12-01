@@ -645,6 +645,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
              access_status_checked_at = ?,
              access_status_source = ?,
              access_status_context = ?,
+             owner_id = COALESCE(owner_id, ?),
              last_verified_at = ?,
              updated_at = ?
          WHERE cloud_id = ? AND id = ?`,
@@ -655,6 +656,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
           params.accessStatusCheckedAt,
           params.accessStatusSource,
           params.accessStatusContext,
+          params.accessStatus === 'available' ? (params.ownerId ?? null) : null,
           params.accessStatusCheckedAt,
           params.now,
           cloudId,
@@ -668,6 +670,75 @@ export function createChangeImpactRepository(db: SqlDatabase) {
         existing.id,
         executor,
       )) as ImpactArtifact;
+    },
+
+    async deduplicateConfluenceUrlArtifacts(
+      cloudId: string,
+      changeId: string,
+      pageId: string,
+      executor: SqlExecutor = db,
+    ): Promise<void> {
+      const canonical = await this.findArtifactByRef(
+        cloudId,
+        changeId,
+        'confluence_page',
+        pageId,
+        executor,
+      );
+      if (!canonical) {
+        return;
+      }
+
+      const res = await executor.query<ImpactArtifactRow>(
+        `SELECT ${ARTIFACT_SELECT}
+         FROM impact_artifact
+         WHERE cloud_id = ? AND change_id = ? AND artifact_type = 'confluence_page' AND artifact_ref <> ?`,
+        [cloudId, changeId, pageId],
+      );
+
+      const pageIdQueryPattern = new RegExp(`[?&]pageId=${pageId}(?:&|$)`, 'i');
+      const pagesPathPattern = new RegExp(`/wiki/spaces/[^/]+/pages/${pageId}(?:/|\\?|$)`, 'i');
+
+      for (const row of res.rows) {
+        if (!pageIdQueryPattern.test(row.artifact_ref) && !pagesPathPattern.test(row.artifact_ref)) {
+          continue;
+        }
+        const legacy = mapArtifactRow(row);
+        const mergedRelationships = canonicalizeRelationships([
+          ...canonical.relationships,
+          ...legacy.relationships,
+        ]);
+        const nextDisposition =
+          canonical.disposition === 'unknown' && legacy.disposition !== 'unknown'
+            ? legacy.disposition
+            : canonical.disposition;
+        const nextOwnerId = canonical.ownerId ?? legacy.ownerId ?? null;
+
+        await executor.execute(
+          `UPDATE impact_artifact
+           SET relationships = ?,
+               disposition = ?,
+               owner_id = ?
+           WHERE cloud_id = ? AND change_id = ? AND id = ?`,
+          [
+            JSON.stringify(mergedRelationships),
+            nextDisposition,
+            nextOwnerId,
+            cloudId,
+            changeId,
+            canonical.id,
+          ],
+        );
+
+        await executor.execute(
+          `DELETE FROM coverage_gap WHERE cloud_id = ? AND change_id = ? AND artifact_ref = ?`,
+          [cloudId, changeId, legacy.artifactRef],
+        );
+        await executor.execute(
+          `DELETE FROM impact_artifact WHERE cloud_id = ? AND change_id = ? AND id = ?`,
+          [cloudId, changeId, legacy.id],
+        );
+      }
     },
 
     async updateArtifactDisposition(
@@ -732,6 +803,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
         accessStatusSource: AccessStatusSource;
         accessStatusContext: AccessStatusContext;
         title?: string;
+        ownerId?: string;
       },
       executor: SqlExecutor = db,
     ): Promise<ImpactArtifact | null> {
@@ -743,6 +815,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
              access_status_checked_at = ?,
              access_status_source = ?,
              access_status_context = ?,
+             owner_id = COALESCE(owner_id, ?),
              last_verified_at = ?,
              updated_at = ?
          WHERE cloud_id = ? AND change_id = ? AND id = ?`,
@@ -752,6 +825,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
           patch.accessStatusCheckedAt,
           patch.accessStatusSource,
           patch.accessStatusContext,
+          patch.accessStatus === 'available' ? (patch.ownerId ?? null) : null,
           patch.accessStatusCheckedAt,
           patch.accessStatusCheckedAt,
           cloudId,

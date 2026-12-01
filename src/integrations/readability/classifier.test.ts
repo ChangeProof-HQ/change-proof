@@ -34,6 +34,7 @@ describe('Two-step readability probe and NFR-034 redaction (FEAT-002, NFR-017, N
     expect(jiraResult.accessStatus).toBe('available');
     expect(jiraResult.accessStatusContext).toBe('user');
     expect(jiraResult.title).toBe('Replace bracket fastener on chassis');
+    expect(jiraResult.ownerAccountId).toBe(JIRA_CHANGE_ISSUE_FIXTURE.fields.assignee?.accountId);
     expect(calls[0]?.authContext).toBe('user');
 
     const confResult = await adapter.readability.probe({
@@ -46,6 +47,7 @@ describe('Two-step readability probe and NFR-034 redaction (FEAT-002, NFR-017, N
 
     expect(confResult.accessStatus).toBe('available');
     expect(confResult.title).toBe('Thermal Qualification Protocol');
+    expect(confResult.ownerAccountId).toBe(CONFLUENCE_PAGE_FIXTURE.version.authorId);
     expect(confResult.content).toContain('85C');
     expect(calls[1]?.authContext).toBe('user');
 
@@ -189,12 +191,14 @@ describe('Two-step readability probe and NFR-034 redaction (FEAT-002, NFR-017, N
         artifactRef: 'ENG-42',
         accessStatus,
         title: 'Confidential Title',
+        ownerAccountId: 'acc-secret',
         content: 'Confidential Content',
         excerpt: 'Confidential Excerpt',
         body: 'Confidential Body',
       });
 
       expect('title' in sanitized).toBe(false);
+      expect('ownerAccountId' in sanitized).toBe(false);
       expect('content' in sanitized).toBe(false);
       expect('excerpt' in sanitized).toBe(false);
       expect('body' in sanitized).toBe(false);

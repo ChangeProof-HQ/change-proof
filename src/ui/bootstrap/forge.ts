@@ -15,6 +15,26 @@ export function isForgeHost(): boolean {
 }
 
 /**
+ * Opens an external or Atlassian site URL using @forge/bridge router.open when inside
+ * an Atlassian Forge iframe, falling back to window.open in standalone mode.
+ */
+export async function openExternalUrl(url: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+
+  if (window.parent !== window && import.meta.env?.MODE !== 'test') {
+    try {
+      const { router } = await import('@forge/bridge');
+      await router.open(url);
+      return;
+    } catch {
+      // Fall back to standard browser open if bridge router fails.
+    }
+  }
+
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+/**
  * Initializes the @forge/bridge view context and signals readiness to the Atlassian host.
  * Falls back immediately when running standalone in Vite dev or Playwright E2E.
  */
