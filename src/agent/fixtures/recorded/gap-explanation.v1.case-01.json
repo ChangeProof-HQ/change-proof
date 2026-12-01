@@ -1,0 +1,33 @@
+{
+  "summary": "The coverage gap on CONF-101 exists because the artifact is in 'unknown' disposition with no assigned owner or verification evidence.",
+  "findings": [
+    {
+      "id": "finding-gap-1",
+      "artifactId": "art-1",
+      "artifactRef": "CONF-101",
+      "artifactType": "confluence_page",
+      "citation": "CONF-101: Titanium Housing Assembly SOP",
+      "proposedDisposition": "affected",
+      "severity": "high",
+      "rationale": "Requires disposition and owner assignment to close the missing_disposition gap.",
+      "accessStatus": "available",
+      "accessBlocked": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "id": "oq-gap-1",
+      "question": "Who is the manufacturing engineer responsible for updating CONF-101?",
+      "relatedArtifactRefs": ["CONF-101"],
+      "blocking": true
+    }
+  ],
+  "recommendedActions": [
+    {
+      "id": "act-gap-1",
+      "action": "Assign an owner and record a disposition for CONF-101.",
+      "targetArtifactRef": "CONF-101",
+      "priority": "high"
+    }
+  ]
+}

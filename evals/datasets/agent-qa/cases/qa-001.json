@@ -1,0 +1,32 @@
+{
+  "id": "qa-001",
+  "description": "Direct Q&A about affected artifacts",
+  "input": {
+    "changeKey": "ECO-SYN-001",
+    "question": "What does this change touch?",
+    "artifacts": [
+      { "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available" }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-101"],
+    "expectRefusal": false,
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-001 touches CONF-SYN-101.",
+    "findings": [
+      {
+        "id": "f-qa-1",
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "citation": "CONF-SYN-101: Assembly SOP",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

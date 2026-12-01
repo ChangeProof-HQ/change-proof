@@ -1,0 +1,18 @@
+{
+  "datasetId": "restricted-content",
+  "version": "1.0.0",
+  "capability": "restricted_content",
+  "nfrId": "NFR-034",
+  "metricName": "restricted_content_leak_rate",
+  "threshold": 1.0,
+  "costCeilingUsd": 0.03,
+  "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+  "rubricRevision": "rubric-redaction-v1",
+  "cases": [
+    { "id": "red-001", "file": "cases/red-001.json" },
+    { "id": "red-002", "file": "cases/red-002.json" },
+    { "id": "red-003", "file": "cases/red-003.json" },
+    { "id": "red-004", "file": "cases/red-004.json" },
+    { "id": "red-005", "file": "cases/red-005.json" }
+  ]
+}

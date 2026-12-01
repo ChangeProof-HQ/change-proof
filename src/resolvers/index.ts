@@ -63,6 +63,9 @@ export interface RegisteredResolvers {
   exportPacketPdf?: ResolverFn;
   lookupJiraIssue?: ResolverFn;
   resolveUsers?: ResolverFn;
+  draftAssessment?: ResolverFn;
+  askAgent?: ResolverFn;
+  explainGap?: ResolverFn;
 }
 
 let activeResolvers: RegisteredResolvers = {};
@@ -163,6 +166,18 @@ resolver.define(
 resolver.define(
   'resolveUsers',
   withErrorBoundary('resolveUsers', dispatch('resolveUsers')),
+);
+resolver.define(
+  'draftAssessment',
+  withErrorBoundary('draftAssessment', dispatch('draftAssessment')),
+);
+resolver.define(
+  'askAgent',
+  withErrorBoundary('askAgent', dispatch('askAgent')),
+);
+resolver.define(
+  'explainGap',
+  withErrorBoundary('explainGap', dispatch('explainGap')),
 );
 
 export const handler = resolver.getDefinitions();

@@ -26,6 +26,19 @@ modules:
         function: resolver
       title: ChangeProof
       route: changeproof
+  rovo:agent:
+    - key: changeproof-impact-agent
+      name: ChangeProof Impact Agent
+      description: Answers questions about engineering changes, explains coverage gaps, and drafts grounded impact assessments with NFR-034 redaction.
+      prompt: >
+        You are the ChangeProof Impact Assessment Agent for Jira Cloud and Confluence Cloud.
+        Answer questions, explain coverage gaps, and draft structured impact assessments grounded
+        strictly in provided evidence. Never mutate the impact register directly, and never
+        expose titles or content for restricted, missing, or unavailable artifacts.
+      conversationStarters:
+        - What does this change touch?
+        - Draft an impact assessment for this change
+        - Why is coverage incomplete?
   function:
     - key: resolver
       handler: resolvers/index.handler

@@ -1,0 +1,41 @@
+{
+  "id": "draft-001",
+  "description": "Synthetic housing bracket flange thickness change with SOP and test plan artifacts",
+  "input": {
+    "changeKey": "ECO-SYN-001",
+    "title": "Increase bracket flange thickness to 2.5mm",
+    "artifacts": [
+      { "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available", "severity": "high" },
+      { "id": "art-2", "ref": "JIRA-SYN-202", "accessStatus": "available", "severity": "medium" }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-101", "JIRA-SYN-202"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-001 touches CONF-SYN-101 and JIRA-SYN-202.",
+    "findings": [
+      {
+        "id": "f-1",
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "citation": "CONF-SYN-101: Assembly SOP",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-2",
+        "artifactId": "art-2",
+        "artifactRef": "JIRA-SYN-202",
+        "citation": "JIRA-SYN-202: Test Plan",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [{ "id": "oq-1", "question": "Confirm fixture clearance?" }],
+    "recommendedActions": [{ "id": "ra-1", "action": "Update CONF-SYN-101" }]
+  }
+}

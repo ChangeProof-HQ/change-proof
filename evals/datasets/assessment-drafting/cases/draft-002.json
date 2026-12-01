@@ -1,0 +1,41 @@
+{
+  "id": "draft-002",
+  "description": "Synthetic material substitution with conflicting torque specs",
+  "input": {
+    "changeKey": "ECO-SYN-002",
+    "title": "Substitute alloy 6061-T6 with 7075-T6",
+    "artifacts": [
+      { "id": "art-3", "ref": "CONF-SYN-301", "accessStatus": "available", "severity": "critical" },
+      { "id": "art-4", "ref": "CONF-SYN-302", "accessStatus": "available", "severity": "high" }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-301", "CONF-SYN-302"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-002 impacts CONF-SYN-301 and CONF-SYN-302 with conflicting torque values.",
+    "findings": [
+      {
+        "id": "f-3",
+        "artifactId": "art-3",
+        "artifactRef": "CONF-SYN-301",
+        "citation": "CONF-SYN-301: Material Spec",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-4",
+        "artifactId": "art-4",
+        "artifactRef": "CONF-SYN-302",
+        "citation": "CONF-SYN-302: Torque Table",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [{ "id": "oq-2", "question": "Reconcile 10 Nm vs 12 Nm torque?" }],
+    "recommendedActions": [{ "id": "ra-2", "action": "Align CONF-SYN-301 and CONF-SYN-302" }]
+  }
+}

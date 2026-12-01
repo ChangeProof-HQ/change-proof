@@ -1,0 +1,30 @@
+{
+  "id": "gap-001",
+  "description": "Missing disposition gap on available Confluence SOP",
+  "input": {
+    "changeKey": "ECO-SYN-001",
+    "gapType": "missing_disposition",
+    "artifactRef": "CONF-SYN-101"
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-101"],
+    "requiredKeywords": ["disposition"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-101 has a missing_disposition gap because its disposition is still unknown.",
+    "findings": [
+      {
+        "id": "f-gap-1",
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "citation": "CONF-SYN-101: Assembly SOP",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [{ "id": "ra-gap-1", "action": "Set disposition for CONF-SYN-101" }]
+  }
+}

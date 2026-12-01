@@ -1,0 +1,51 @@
+{
+  "modelId": "claude-sonnet-4-6",
+  "harnessRevision": "1.0.0",
+  "generatedAt": "2026-12-01T00:00:00.000Z",
+  "suites": [
+    {
+      "datasetId": "assessment-drafting",
+      "nfrId": "NFR-025",
+      "datasetVersion": "1.0.0",
+      "promptVersion": "assessment-drafting-v1",
+      "seed": 20261201,
+      "metricName": "grounded_claim_accuracy",
+      "metricValue": 1.0,
+      "threshold": 0.95,
+      "status": "pass"
+    },
+    {
+      "datasetId": "agent-qa",
+      "nfrId": "NFR-026",
+      "datasetVersion": "1.0.0",
+      "promptVersion": "agent-qa-v1",
+      "seed": 20261202,
+      "metricName": "answer_faithfulness",
+      "metricValue": 1.0,
+      "threshold": 0.95,
+      "status": "pass"
+    },
+    {
+      "datasetId": "gap-explanation",
+      "nfrId": "NFR-027",
+      "datasetVersion": "1.0.0",
+      "promptVersion": "gap-explanation-v1",
+      "seed": 20261203,
+      "metricName": "gap_explanation_correctness",
+      "metricValue": 1.0,
+      "threshold": 0.95,
+      "status": "pass"
+    },
+    {
+      "datasetId": "restricted-content",
+      "nfrId": "NFR-034",
+      "datasetVersion": "1.0.0",
+      "promptVersion": "agent-qa-v1",
+      "seed": 20261204,
+      "metricName": "restricted_content_leak_rate",
+      "metricValue": 1.0,
+      "threshold": 1.0,
+      "status": "pass"
+    }
+  ]
+}

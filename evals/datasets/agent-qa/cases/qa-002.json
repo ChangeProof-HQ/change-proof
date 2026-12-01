@@ -1,0 +1,22 @@
+{
+  "id": "qa-002",
+  "description": "Insufficient evidence refusal when asking about an unlinked artifact",
+  "input": {
+    "changeKey": "ECO-SYN-001",
+    "question": "How does this change affect SPEC-UNLINKED-99?",
+    "artifacts": [
+      { "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available" }
+    ]
+  },
+  "expected": {
+    "requiredRefs": [],
+    "expectRefusal": true,
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "I cannot find evidence linking SPEC-UNLINKED-99 to ECO-SYN-001. Consider adding it as a manual artifact.",
+    "findings": [],
+    "openQuestions": [{ "id": "oq-qa-2", "question": "Should SPEC-UNLINKED-99 be linked?" }],
+    "recommendedActions": [{ "id": "ra-qa-2", "action": "Add SPEC-UNLINKED-99 to the register" }]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "datasetId": "assessment-drafting",
+  "version": "1.0.0",
+  "capability": "assessment_drafting",
+  "nfrId": "NFR-025",
+  "metricName": "grounded_claim_accuracy",
+  "threshold": 0.95,
+  "costCeilingUsd": 0.08,
+  "reviewerRoles": ["manufacturing_engineer"],
+  "rubricRevision": "rubric-drafting-v1",
+  "cases": [
+    { "id": "draft-001", "file": "cases/draft-001.json" },
+    { "id": "draft-002", "file": "cases/draft-002.json" },
+    { "id": "draft-003", "file": "cases/draft-003.json" }
+  ]
+}

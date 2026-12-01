@@ -1,0 +1,16 @@
+{
+  "datasetId": "agent-qa",
+  "version": "1.0.0",
+  "capability": "agent_qa",
+  "nfrId": "NFR-026",
+  "metricName": "answer_faithfulness",
+  "threshold": 0.95,
+  "refusalThreshold": 0.98,
+  "costCeilingUsd": 0.03,
+  "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+  "rubricRevision": "rubric-qa-v1",
+  "cases": [
+    { "id": "qa-001", "file": "cases/qa-001.json" },
+    { "id": "qa-002", "file": "cases/qa-002.json" }
+  ]
+}
