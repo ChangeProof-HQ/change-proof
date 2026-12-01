@@ -198,6 +198,18 @@ export interface ApprovalAuditRepository {
     updatedAt: string,
     executor: SqlExecutor,
   ): Promise<void>;
+  markChangeApproved(
+    cloudId: string,
+    changeId: string,
+    updatedAt: string,
+    executor: SqlExecutor,
+  ): Promise<void>;
+  getPacketRequiredRoles(
+    cloudId: string,
+    changeId: string,
+    packetVersion: number,
+    executor: SqlExecutor,
+  ): Promise<Array<{ role: string; required: boolean; assigneeId?: string }>>;
   insertAuditEvent(cloudId: string, event: AuditEvent, executor?: SqlExecutor): Promise<void>;
   queryAuditEvents(
     filter: AuditEventFilter,
@@ -285,6 +297,37 @@ export function createApprovalAuditRepository(db: SqlDatabase): ApprovalAuditRep
          WHERE cloud_id = ? AND id = ?`,
         ['in_review', 'rejected', updatedAt, cloudId, changeId],
       );
+    },
+
+    async markChangeApproved(cloudId: string, changeId: string, updatedAt: string, executor: SqlExecutor) {
+      await executor.execute(
+        `UPDATE change_record
+         SET status = ?, disposition = ?, updated_at = ?
+         WHERE cloud_id = ? AND id = ?`,
+        ['approved', 'approved', updatedAt, cloudId, changeId],
+      );
+    },
+
+    async getPacketRequiredRoles(
+      cloudId: string,
+      changeId: string,
+      packetVersion: number,
+      executor: SqlExecutor,
+    ): Promise<Array<{ role: string; required: boolean; assigneeId?: string }>> {
+      const res = await executor.query<{ required_roles: string | null }>(
+        `SELECT required_roles FROM packet WHERE cloud_id = ? AND change_id = ? AND version = ? LIMIT 1`,
+        [cloudId, changeId, packetVersion],
+      );
+      const raw = res.rows[0]?.required_roles;
+      if (!raw) return [];
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        return Array.isArray(parsed)
+          ? (parsed as Array<{ role: string; required: boolean; assigneeId?: string }>)
+          : [];
+      } catch {
+        return [];
+      }
     },
 
     async insertAuditEvent(cloudId, event, executor = db) {

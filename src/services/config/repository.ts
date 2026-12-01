@@ -19,6 +19,7 @@ export const APP_CONFIG_COLUMNS = [
   'mcp_enabled',
   'analytics_enabled',
   'data_retention_days',
+  'approval_policy',
   'updated_by',
   'updated_at',
   'created_at',
@@ -39,6 +40,7 @@ export interface AppConfigRow {
   mcp_enabled: number | boolean;
   analytics_enabled: number | boolean;
   data_retention_days: number;
+  approval_policy: string | null;
   updated_by: string;
   updated_at: string;
   created_at: string;
@@ -63,10 +65,11 @@ const INSERT_CONFIG_SQL = `INSERT INTO app_config (
   mcp_enabled,
   analytics_enabled,
   data_retention_days,
+  approval_policy,
   updated_by,
   updated_at,
   created_at
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 const UPDATE_CONFIG_SQL = `UPDATE app_config SET
   project_ids = ?,
@@ -81,6 +84,7 @@ const UPDATE_CONFIG_SQL = `UPDATE app_config SET
   mcp_enabled = ?,
   analytics_enabled = ?,
   data_retention_days = ?,
+  approval_policy = ?,
   updated_by = ?,
   updated_at = ?
 WHERE cloud_id = ? AND id = ?`;
@@ -112,6 +116,7 @@ export function mapRowToAppConfig(row: AppConfigRow): AppConfig {
     mcpEnabled: toBoolean(row.mcp_enabled),
     analyticsEnabled: toBoolean(row.analytics_enabled),
     dataRetentionDays: Number(row.data_retention_days),
+    ...(row.approval_policy ? { approvalPolicy: JSON.parse(row.approval_policy) } : {}),
     updatedBy: row.updated_by,
     updatedAt: row.updated_at,
     createdAt: row.created_at,
@@ -148,6 +153,9 @@ export function createConfigRepository(db: SqlDatabase): ConfigRepository {
         const existing = await this.findByCloudId(cloudId, tx);
         const projectIdsJson = JSON.stringify(input.projectIds);
         const recipientsJson = JSON.stringify(input.notificationRecipients);
+        const approvalPolicyJson = input.approvalPolicy
+          ? JSON.stringify(input.approvalPolicy)
+          : null;
 
         if (existing) {
           await tx.execute(UPDATE_CONFIG_SQL, [
@@ -163,6 +171,7 @@ export function createConfigRepository(db: SqlDatabase): ConfigRepository {
             input.mcpEnabled ? 1 : 0,
             input.analyticsEnabled ? 1 : 0,
             input.dataRetentionDays,
+            approvalPolicyJson,
             accountId,
             nowIso,
             cloudId,
@@ -194,6 +203,7 @@ export function createConfigRepository(db: SqlDatabase): ConfigRepository {
           input.mcpEnabled ? 1 : 0,
           input.analyticsEnabled ? 1 : 0,
           input.dataRetentionDays,
+          approvalPolicyJson,
           accountId,
           nowIso,
           nowIso,

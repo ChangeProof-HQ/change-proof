@@ -13,6 +13,8 @@ import {
 export const ApprovalRoleSchema = z.enum([
   'change_owner',
   'quality',
+  'manufacturing',
+  'engineering',
   'manufacturing_engineering',
   'supplier_quality',
   'document_control',

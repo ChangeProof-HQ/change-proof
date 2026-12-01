@@ -3,6 +3,23 @@
  * Specs: FEAT-008, schema.md (AppConfig), architecture.md, NFR-017, NFR-020, NFR-024.
  */
 
+export type ApprovalPolicyRole =
+  | 'change_owner'
+  | 'quality'
+  | 'manufacturing'
+  | 'engineering'
+  | 'manufacturing_engineering'
+  | 'supplier_quality'
+  | 'document_control'
+  | 'plant_operations'
+  | 'compliance';
+
+export interface ApprovalPolicy {
+  rules: Record<string, ApprovalPolicyRole[]>;
+  defaultVotingDays: number;
+  roleAssignees?: Record<string, string[]>;
+}
+
 export interface AppConfig {
   id: string;
   projectIds: string[];
@@ -17,6 +34,7 @@ export interface AppConfig {
   mcpEnabled: boolean;
   analyticsEnabled: boolean;
   dataRetentionDays: number;
+  approvalPolicy?: ApprovalPolicy;
   updatedBy: string;
   updatedAt: string;
   createdAt: string;

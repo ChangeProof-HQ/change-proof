@@ -33,6 +33,7 @@ function createSqliteTestDb(): { db: SqlDatabase; raw: DatabaseSync } {
       mcp_enabled INTEGER NOT NULL CHECK (mcp_enabled IN (0, 1)),
       analytics_enabled INTEGER NOT NULL CHECK (analytics_enabled IN (0, 1)),
       data_retention_days INTEGER NOT NULL CHECK (data_retention_days >= 365 AND data_retention_days <= 3650),
+      approval_policy TEXT CHECK (approval_policy IS NULL OR (json_valid(approval_policy) AND json_type(approval_policy) = 'object')),
       updated_by TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       created_at TEXT NOT NULL,

@@ -12,6 +12,7 @@ import type {
   CoverageRun,
   CoverageRunStatus,
   Packet,
+  PacketRequiredRole,
   PacketStatus,
   SqlDatabase,
   SqlExecutor,
@@ -64,6 +65,8 @@ export const PACKET_COLUMNS = [
   'generated_by',
   'generated_at',
   'summary',
+  'required_roles',
+  'approval_due_at',
   'created_at',
 ] as const;
 
@@ -78,10 +81,23 @@ interface PacketRow {
   generated_by: string;
   generated_at: string;
   summary: string;
+  required_roles: string | null;
+  approval_due_at: string | null;
   created_at: string;
 }
 
 function mapPacketRow(row: PacketRow): Packet {
+  let requiredRoles: PacketRequiredRole[] | undefined;
+  if (row.required_roles) {
+    try {
+      const parsed = JSON.parse(row.required_roles) as unknown;
+      if (Array.isArray(parsed)) {
+        requiredRoles = parsed as PacketRequiredRole[];
+      }
+    } catch {
+      requiredRoles = undefined;
+    }
+  }
   return {
     id: row.id,
     changeId: row.change_id,
@@ -92,6 +108,8 @@ function mapPacketRow(row: PacketRow): Packet {
     generatedBy: row.generated_by,
     generatedAt: row.generated_at,
     summary: row.summary,
+    ...(requiredRoles !== undefined ? { requiredRoles } : {}),
+    ...(row.approval_due_at !== null ? { approvalDueAt: row.approval_due_at } : {}),
     createdAt: row.created_at,
   };
 }
@@ -417,7 +435,7 @@ export function createCoveragePacketRepository(db: SqlDatabase) {
       const sql = `
         INSERT INTO packet (
           ${PACKET_COLUMNS.join(', ')}
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `;
       await executor.execute(sql, [
         cloudId,
@@ -430,6 +448,8 @@ export function createCoveragePacketRepository(db: SqlDatabase) {
         packet.generatedBy,
         packet.generatedAt,
         packet.summary,
+        packet.requiredRoles ? JSON.stringify(packet.requiredRoles) : null,
+        packet.approvalDueAt ?? null,
         packet.createdAt,
       ]);
     },
@@ -447,6 +467,29 @@ export function createCoveragePacketRepository(db: SqlDatabase) {
         WHERE cloud_id = ? AND change_id = ? AND id = ?
       `;
       const res = await executor.execute(sql, [status, cloudId, changeId, packetId]);
+      return res.changes;
+    },
+
+    async issuePacketWithPolicy(
+      cloudId: string,
+      changeId: string,
+      packetId: string,
+      requiredRoles: PacketRequiredRole[],
+      approvalDueAt: string,
+      executor: SqlExecutor = db,
+    ): Promise<number> {
+      const sql = `
+        UPDATE packet
+        SET status = 'issued', required_roles = ?, approval_due_at = ?
+        WHERE cloud_id = ? AND change_id = ? AND id = ?
+      `;
+      const res = await executor.execute(sql, [
+        JSON.stringify(requiredRoles),
+        approvalDueAt,
+        cloudId,
+        changeId,
+        packetId,
+      ]);
       return res.changes;
     },
 

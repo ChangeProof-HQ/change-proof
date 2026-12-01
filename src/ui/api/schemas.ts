@@ -10,6 +10,7 @@ import { z } from 'zod';
 import {
   ApprovalDecisionSchema,
   ApprovalRoleSchema,
+  type ApprovalRole,
 } from '../components/dialogs/approval-form-model';
 
 /**
@@ -665,6 +666,13 @@ export type AgentResponse = z.infer<typeof AgentResponseSchema>;
  */
 export const PacketStatusSchema = z.enum(['draft', 'issued', 'superseded']);
 
+export const PacketRequiredRoleSchema = z.object({
+  role: z.string().min(1),
+  required: z.boolean(),
+  assigneeId: z.string().min(1).optional(),
+});
+export type PacketRequiredRole = z.infer<typeof PacketRequiredRoleSchema>;
+
 export const PacketSchema = z.object({
   id: z.string().min(1),
   changeId: z.string().min(1),
@@ -675,6 +683,8 @@ export const PacketSchema = z.object({
   generatedBy: z.string().min(1),
   generatedAt: z.string(),
   summary: z.string().min(1).max(5000),
+  requiredRoles: z.array(PacketRequiredRoleSchema).optional(),
+  approvalDueAt: z.string().optional(),
   createdAt: z.string(),
 });
 
@@ -911,6 +921,72 @@ export type ExportAuditCsvResponse = z.infer<typeof ExportAuditCsvResponseSchema
 /**
  * Settings boundary schemas matching docs/ChangeProof/schema.md (FEAT-008).
  */
+export const ApprovalPolicySchema = z.object({
+  rules: z.record(z.string().min(1), z.array(ApprovalRoleSchema)),
+  defaultVotingDays: z.number().int().min(1).max(90),
+  roleAssignees: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
+});
+export type ApprovalPolicy = z.infer<typeof ApprovalPolicySchema>;
+
+export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = {
+  rules: {
+    'software:low': ['engineering'],
+    'software:medium': ['engineering', 'quality'],
+    'software:high': ['engineering', 'quality', 'document_control'],
+    'software:critical': ['engineering', 'quality', 'document_control'],
+    'process:low': ['engineering'],
+    'process:medium': ['engineering', 'quality'],
+    'process:high': ['engineering', 'quality', 'document_control'],
+    'process:critical': ['engineering', 'quality', 'document_control'],
+    'documentation:low': ['engineering'],
+    'documentation:medium': ['engineering', 'quality'],
+    'documentation:high': ['engineering', 'quality', 'document_control'],
+    'documentation:critical': ['engineering', 'quality', 'document_control'],
+    'other:low': ['engineering'],
+    'other:medium': ['engineering', 'quality'],
+    'other:high': ['engineering', 'quality', 'document_control'],
+    'other:critical': ['engineering', 'quality', 'document_control'],
+    'design:low': ['engineering', 'quality'],
+    'design:medium': ['engineering', 'quality', 'manufacturing'],
+    'design:high': ['engineering', 'quality', 'manufacturing', 'document_control'],
+    'design:critical': ['engineering', 'quality', 'manufacturing', 'document_control'],
+    'material:low': ['engineering', 'quality'],
+    'material:medium': ['engineering', 'quality', 'manufacturing'],
+    'material:high': ['engineering', 'quality', 'manufacturing', 'document_control'],
+    'material:critical': ['engineering', 'quality', 'manufacturing', 'document_control'],
+    'supplier:low': ['engineering', 'quality'],
+    'supplier:medium': ['engineering', 'quality', 'manufacturing'],
+    'supplier:high': [
+      'engineering',
+      'quality',
+      'manufacturing',
+      'document_control',
+      'supplier_quality',
+    ],
+    'supplier:critical': [
+      'engineering',
+      'quality',
+      'manufacturing',
+      'document_control',
+      'supplier_quality',
+    ],
+  },
+  defaultVotingDays: 3,
+};
+
+export function resolveRequiredRolesFromPolicy(
+  policy: ApprovalPolicy | undefined,
+  changeType: string,
+  riskLevel: string,
+): ApprovalRole[] {
+  const key = `${changeType}:${riskLevel}`;
+  const configured = policy?.rules?.[key];
+  if (configured && configured.length > 0) {
+    return Array.from(new Set(configured));
+  }
+  return DEFAULT_APPROVAL_POLICY.rules[key] ?? ['engineering', 'quality'];
+}
+
 export const AppConfigSchema = z.object({
   id: z.string().min(1),
   projectIds: z.array(z.string().min(1)).min(1, 'Select at least one Jira project.'),
@@ -932,6 +1008,7 @@ export const AppConfigSchema = z.object({
   mcpEnabled: z.boolean(),
   analyticsEnabled: z.boolean(),
   dataRetentionDays: z.number().int().min(365).max(3650),
+  approvalPolicy: ApprovalPolicySchema.optional(),
   updatedBy: z.string().min(1),
   updatedAt: z.string().min(1),
   createdAt: z.string().min(1),
@@ -1002,6 +1079,7 @@ export interface SettingsDraft {
   mcpEnabled: boolean;
   analyticsEnabled: boolean;
   dataRetentionDays: number;
+  approvalPolicy?: ApprovalPolicy;
 }
 
 export const DEFAULT_SETTINGS_DRAFT: SettingsDraft = {

@@ -4,6 +4,8 @@ import { z } from 'zod';
 export const ApprovalRoleSchema = z.enum([
   'change_owner',
   'quality',
+  'manufacturing',
+  'engineering',
   'manufacturing_engineering',
   'supplier_quality',
   'document_control',
@@ -17,11 +19,13 @@ export type ApprovalRole = z.infer<typeof ApprovalRoleSchema>;
 export type ApprovalDecision = z.infer<typeof ApprovalDecisionSchema>;
 
 export const APPROVAL_ROLE_OPTIONS: readonly { value: ApprovalRole; label: string }[] = [
-  { value: 'change_owner', label: 'Change owner' },
+  { value: 'engineering', label: 'Engineering' },
   { value: 'quality', label: 'Quality' },
-  { value: 'manufacturing_engineering', label: 'Manufacturing engineering' },
-  { value: 'supplier_quality', label: 'Supplier quality' },
+  { value: 'manufacturing', label: 'Manufacturing' },
   { value: 'document_control', label: 'Document control' },
+  { value: 'supplier_quality', label: 'Supplier quality' },
+  { value: 'change_owner', label: 'Change owner' },
+  { value: 'manufacturing_engineering', label: 'Manufacturing engineering' },
   { value: 'plant_operations', label: 'Plant operations' },
   { value: 'compliance', label: 'Compliance' },
 ];

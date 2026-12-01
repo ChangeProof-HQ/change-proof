@@ -16,6 +16,7 @@ import type {
   ApprovalAuditServiceDependencies,
   ApprovalRecord,
   ApprovalRecordView,
+  ApprovalRole,
   AuditEvent,
   AuditEventView,
   AuditRetentionStatus,
@@ -370,7 +371,7 @@ export function createApprovalAuditService(
 
           await repo.insertApproval(data.cloudId, approval, tx);
 
-          let changeStatusUpdated = false;
+          let changeStatusUpdatedTo: 'in_review' | 'approved' | undefined;
           if (data.decision === 'rejected') {
             if (deps.changePacketPort?.returnChangeToInReview) {
               await deps.changePacketPort.returnChangeToInReview(tx, {
@@ -381,7 +382,32 @@ export function createApprovalAuditService(
             } else {
               await repo.returnChangeToInReview(data.cloudId, data.changeId, timestamp, tx);
             }
-            changeStatusUpdated = true;
+            changeStatusUpdatedTo = 'in_review';
+          } else if (data.decision === 'approved') {
+            const requiredRoles = await repo.getPacketRequiredRoles(
+              data.cloudId,
+              data.changeId,
+              packetVersion,
+              tx,
+            );
+            const mandatoryRoles = requiredRoles.filter((r) => r.required).map((r) => r.role);
+            if (mandatoryRoles.length > 0) {
+              const allForVersion = await repo.listApprovals(
+                {
+                  cloudId: data.cloudId,
+                  changeId: data.changeId,
+                  packetVersion,
+                },
+                tx,
+              );
+              const approvedRoles = new Set(
+                allForVersion.filter((a) => a.decision === 'approved').map((a) => a.role),
+              );
+              if (mandatoryRoles.every((role) => approvedRoles.has(role as ApprovalRole))) {
+                await repo.markChangeApproved(data.cloudId, data.changeId, timestamp, tx);
+                changeStatusUpdatedTo = 'approved';
+              }
+            }
           }
 
           const auditEvent: AuditEvent = {
@@ -399,7 +425,7 @@ export function createApprovalAuditService(
               role: approval.role,
               decision: approval.decision,
               packetVersion: approval.packetVersion,
-              ...(changeStatusUpdated ? { changeStatus: 'in_review' } : {}),
+              ...(changeStatusUpdatedTo ? { changeStatus: changeStatusUpdatedTo } : {}),
             }),
             ...(normalizedComment !== undefined ? { reason: normalizedComment } : {}),
             correlationId: data.correlationId,
@@ -411,7 +437,7 @@ export function createApprovalAuditService(
           return {
             kind: 'created' as const,
             approval,
-            changeStatusUpdated,
+            changeStatusUpdated: Boolean(changeStatusUpdatedTo),
             auditEventId: auditEvent.id,
           };
         });

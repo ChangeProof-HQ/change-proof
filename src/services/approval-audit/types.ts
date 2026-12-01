@@ -27,6 +27,8 @@ export type {
 export type ApprovalRole =
   | 'change_owner'
   | 'quality'
+  | 'manufacturing'
+  | 'engineering'
   | 'manufacturing_engineering'
   | 'supplier_quality'
   | 'document_control'

@@ -26,6 +26,8 @@ import type {
 export type {
   AppConfig,
   AppConfigInput,
+  ApprovalPolicy,
+  ApprovalPolicyRole,
   CanScanProjectResult,
   ConfigCacheStore,
   ConfigExport,
@@ -55,6 +57,12 @@ export {
   GetConfigInputSchema,
   SaveConfigInputSchema,
   ServiceLogFieldsSchema,
+} from './schemas';
+export {
+  ApprovalPolicyRoleSchema,
+  ApprovalPolicySchema,
+  DEFAULT_APPROVAL_POLICY,
+  resolveRequiredRolesFromPolicy,
 } from './schemas';
 
 export { createJiraConfigValidationPort } from './ports';
