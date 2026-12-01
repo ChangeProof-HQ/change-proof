@@ -481,4 +481,65 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       resolveArtifactHref('jira_work_item', 'ENGS-2', 'restricted', 'https://one-atlas-ixbx.atlassian.net'),
     ).toBeNull();
   });
+
+  it('updates implementation date inline and saves Edit change and Edit artifact modals', async () => {
+    const user = userEvent.setup();
+    const updateChange = vi.fn().mockResolvedValue({
+      ...BASE_CHANGE,
+      implementationDate: '2026-12-25',
+      title: 'Updated clip title',
+    });
+    const updateDisposition = vi.fn().mockResolvedValue({
+      ...SAMPLE_ARTIFACTS[0],
+      severity: 'critical',
+      requiredAction: 'Update drawing',
+      evidenceUrl: 'https://example.com/ev/1',
+    });
+
+    renderChangeWorkspace(
+      createMockClient({
+        getChange: vi.fn().mockResolvedValue({ ...BASE_CHANGE, implementationDate: undefined }),
+        updateChange,
+        updateArtifactDisposition: updateDisposition,
+      }),
+    );
+
+    const dateInput = await screen.findByLabelText('Implementation date');
+    fireEvent.change(dateInput, { target: { value: '2026-12-25' } });
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => {
+      expect(updateChange).toHaveBeenCalledWith({
+        changeId: 'chg-1',
+        implementationDate: '2026-12-25',
+      });
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Edit change' }));
+    const editTitle = await screen.findByLabelText('Title');
+    await user.clear(editTitle);
+    await user.type(editTitle, 'Updated clip title');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(updateChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          changeId: 'chg-1',
+          title: 'Updated clip title',
+        }),
+      );
+    });
+
+    const editButtons = screen.getAllByRole('button', { name: 'Edit' });
+    await user.click(editButtons[0]!);
+    const reqAction = await screen.findByLabelText('Required action');
+    await user.type(reqAction, 'Update drawing');
+    await user.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => {
+      expect(updateDisposition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          artifactId: 'art-1',
+          requiredAction: 'Update drawing',
+        }),
+      );
+    });
+  });
 });

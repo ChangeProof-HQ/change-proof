@@ -240,6 +240,26 @@ export const AddManualArtifactInputSchema = z.object({
 
 export type AddManualArtifactInput = z.infer<typeof AddManualArtifactInputSchema>;
 
+export const UpdateChangeInputSchema = z.object({
+  changeId: z.string().min(1),
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().max(10000).optional(),
+  changeType: z
+    .enum(['design', 'material', 'process', 'supplier', 'software', 'documentation', 'other'])
+    .optional(),
+  partId: z.string().trim().min(1, 'Part ID is required.').optional(),
+  reason: z.string().trim().min(1).max(2000).optional(),
+  ownerId: z.string().trim().min(1).optional(),
+  implementationDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format.')
+    .nullable()
+    .optional(),
+  riskLevel: RiskLevelSchema.optional(),
+});
+
+export type UpdateChangeInput = z.infer<typeof UpdateChangeInputSchema>;
+
 export const UpdateArtifactDispositionInputSchema = z.object({
   idempotencyKey: z.string().min(1).optional(),
   changeId: z.string().min(1),

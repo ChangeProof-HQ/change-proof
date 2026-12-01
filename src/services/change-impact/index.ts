@@ -14,6 +14,7 @@ import {
   ScanBatchEventPayloadSchema,
   StartScanInputSchema,
   UpdateArtifactDispositionInputSchema,
+  UpdateChangeInputSchema,
 } from './schemas';
 import type {
   ChangeImpactService,
@@ -263,6 +264,65 @@ export function createChangeImpactService(
         return { ok: true, value: record };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to load change record.');
+      }
+    },
+
+    async updateChange(input: unknown): Promise<Result<ChangeRecord>> {
+      const parsed = UpdateChangeInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const existing = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!existing) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        if (existing.status === 'orphaned') {
+          return errorResult('CONFLICT', 'Orphaned change records are read-only.');
+        }
+
+        const timestamp = now();
+        await deps.db.withTransaction(async (tx) => {
+          if (data.partId && data.partId !== existing.partId) {
+            await repo.ensurePart(
+              data.cloudId,
+              data.partId,
+              data.ownerId ?? existing.ownerId,
+              timestamp,
+              tx,
+            );
+          }
+
+          await repo.updateChange(
+            data.cloudId,
+            existing.id,
+            {
+              ...(data.title !== undefined ? { title: data.title } : {}),
+              ...(data.description !== undefined ? { description: data.description } : {}),
+              ...(data.changeType !== undefined ? { changeType: data.changeType } : {}),
+              ...(data.partId !== undefined ? { partId: data.partId } : {}),
+              ...(data.reason !== undefined ? { reason: data.reason } : {}),
+              ...(data.ownerId !== undefined ? { ownerId: data.ownerId } : {}),
+              ...(data.implementationDate !== undefined
+                ? { implementationDate: data.implementationDate }
+                : {}),
+              ...(data.riskLevel !== undefined ? { riskLevel: data.riskLevel } : {}),
+              updatedAt: timestamp,
+            },
+            tx,
+          );
+        });
+
+        const updated = await repo.findChangeById(data.cloudId, existing.id);
+        if (!updated) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        return { ok: true, value: updated };
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return errorResult('INTERNAL_ERROR', `Unable to update change record: ${msg}`);
       }
     },
 

@@ -21,6 +21,7 @@ import {
   StartScanOutputSchema,
   StartScanRequestSchema,
   UpdateArtifactDispositionRequestSchema,
+  UpdateChangeRequestSchema,
   type ChangeRecordOutput,
   type GetScanStatusOutput,
   type ImpactArtifactOutput,
@@ -223,6 +224,25 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
       const ctx = extractRequestContext(req.context);
       const change = await loadAuthorizedChange(ctx, parsed.changeId);
       return ChangeRecordOutputSchema.parse(change);
+    },
+
+    async updateChange(req: ResolverRequest): Promise<ChangeRecordOutput> {
+      const parsed = UpdateChangeRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({ correlationId: ctx.correlationId, resolver: 'updateChange' });
+
+      await loadAuthorizedChange(ctx, parsed.changeId);
+      const result = await deps.changeImpactService.updateChange({
+        cloudId: ctx.cloudId,
+        accountId: ctx.accountId,
+        correlationId: ctx.correlationId,
+        ...parsed,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+      logger.info('Change record updated', { changeId: result.value.id });
+      return ChangeRecordOutputSchema.parse(result.value);
     },
 
     async startScan(req: ResolverRequest): Promise<StartScanOutput> {
