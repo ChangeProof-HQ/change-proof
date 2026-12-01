@@ -23,7 +23,7 @@ describe('StatusBadge (screens.md, NFR-031)', () => {
     const badge = container.querySelector(`.cp-status-badge--${variant}`);
     expect(badge).toBeInTheDocument();
 
-    const icon = badge?.querySelector('img[aria-hidden="true"]');
+    const icon = badge?.querySelector('svg');
     expect(icon).toBeInTheDocument();
     expect(badge?.textContent?.trim().length).toBeGreaterThan(0);
   });

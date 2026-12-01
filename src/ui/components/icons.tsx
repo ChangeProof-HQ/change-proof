@@ -1,15 +1,65 @@
-import impactIconUrl from '../../../.assets/icons/impact.svg';
-import dispositionIconUrl from '../../../.assets/icons/disposition.svg';
-import coverageIconUrl from '../../../.assets/icons/coverage.svg';
-import gapIconUrl from '../../../.assets/icons/gap.svg';
+import type { ComponentType } from 'react';
+import type { NewCoreIconProps } from '@atlaskit/icon/types';
+import ChartBarIcon from '@atlaskit/icon/core/chart-bar';
+import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
+import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
+import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
+import ClockIcon from '@atlaskit/icon/core/clock';
+import CloseIcon from '@atlaskit/icon/core/close';
+import DataFlowIcon from '@atlaskit/icon/core/data-flow';
+import DownloadIcon from '@atlaskit/icon/core/download';
+import FilterIcon from '@atlaskit/icon/core/filter';
+import LinkBrokenIcon from '@atlaskit/icon/core/link-broken';
+import PersonIcon from '@atlaskit/icon/core/person';
+import SearchIcon from '@atlaskit/icon/core/search';
+import SettingsIcon from '@atlaskit/icon/core/settings';
+import ShieldIcon from '@atlaskit/icon/core/shield';
+import TableIcon from '@atlaskit/icon/core/table';
+import './icons.css';
 
-export type SemanticIconName = 'impact' | 'disposition' | 'coverage' | 'gap';
+export type SemanticIconName =
+  | 'impact'
+  | 'disposition'
+  | 'coverage'
+  | 'gap'
+  | 'settings'
+  | 'search'
+  | 'filter'
+  | 'download'
+  | 'chevron-down'
+  | 'close'
+  | 'clock'
+  | 'table'
+  | 'person'
+  | 'shield'
+  | 'check-mark';
 
-const ICON_URLS: Record<SemanticIconName, string> = {
-  impact: impactIconUrl,
-  disposition: dispositionIconUrl,
-  coverage: coverageIconUrl,
-  gap: gapIconUrl,
+/**
+ * Semantic product names mapped onto Atlassian core glyphs (Discipline 1: icons come from the
+ * Atlassian set, never glyph characters or inline SVG art). Each entry picks the glyph whose
+ * meaning matches the product concept it stands for:
+ *
+ * - `impact` — change propagation across linked artifacts (data-flow diagram).
+ * - `disposition` — a recorded disposition decision (check circle).
+ * - `coverage` — the covered share of a range (bar chart).
+ * - `gap` — a break in an otherwise connected chain (broken link).
+ */
+const ICON_GLYPHS: Record<SemanticIconName, ComponentType<NewCoreIconProps>> = {
+  impact: DataFlowIcon,
+  disposition: CheckCircleIcon,
+  coverage: ChartBarIcon,
+  gap: LinkBrokenIcon,
+  settings: SettingsIcon,
+  search: SearchIcon,
+  filter: FilterIcon,
+  download: DownloadIcon,
+  'chevron-down': ChevronDownIcon,
+  close: CloseIcon,
+  clock: ClockIcon,
+  table: TableIcon,
+  person: PersonIcon,
+  shield: ShieldIcon,
+  'check-mark': CheckMarkIcon,
 };
 
 export interface SemanticIconProps {
@@ -19,17 +69,19 @@ export interface SemanticIconProps {
 }
 
 /**
- * Renders a semantic ChangeProof icon from .assets/icons/ using token-defined sizing.
+ * Renders a semantic ChangeProof icon as an Atlassian glyph, sized through the generated
+ * `--icon-sm`/`--icon-md` tokens and marked presentation-only (screen text carries the meaning).
  */
 export function SemanticIcon({ name, size = 'sm', className }: SemanticIconProps) {
-  const dimension = size === 'md' ? 'var(--icon-md)' : 'var(--icon-sm)';
+  const Glyph = ICON_GLYPHS[name];
+  const classes = ['cp-icon', size === 'md' ? 'cp-icon--md' : '', className]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <img
-      src={ICON_URLS[name]}
-      alt=""
-      aria-hidden="true"
-      className={className}
-      style={{ width: dimension, height: dimension, display: 'inline-block', flexShrink: 0 }}
-    />
+    <span className={classes}>
+      {/* label="" marks the glyph presentation-only: adjacent text carries the meaning (NFR-031). */}
+      <Glyph label="" size="medium" />
+    </span>
   );
 }

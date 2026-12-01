@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import './CoverageBar.css';
 
 export interface CoverageBarProps {
@@ -45,18 +46,19 @@ export function CoverageBar({
         aria-valuemax={100}
         aria-valuenow={clampedValue}
         aria-valuetext={`${clampedValue}% covered, required threshold ${clampedThreshold}%`}
+        style={
+          {
+            '--coverage-value': `${clampedValue}%`,
+            '--coverage-threshold': `${clampedThreshold}%`,
+          } as CSSProperties
+        }
       >
         <div
           className={
             isBelowThreshold ? 'cp-coverage-fill cp-coverage-fill--below' : 'cp-coverage-fill'
           }
-          style={{ width: `${clampedValue}%` }}
         />
-        <div
-          className="cp-coverage-threshold-marker"
-          style={{ left: `${clampedThreshold}%` }}
-          aria-hidden="true"
-        />
+        <div className="cp-coverage-threshold-marker" aria-hidden="true" />
       </div>
     </div>
   );
