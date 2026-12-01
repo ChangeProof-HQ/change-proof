@@ -333,32 +333,64 @@ export function createProductionSqlDatabase(): SqlDatabase {
   let initPromise: Promise<void> | null = null;
   const logger = createLogger({ correlationId: 'bootstrap-sql', resolver: 'ForgeSqlDatabase' });
 
+  const SCHEMA_KVS_KEY = 'schema_initialized_v4_1';
+
+  async function executeDdlWithRetry(statement: string, ignoreNonRateLimitError = false): Promise<boolean> {
+    const delays = [500, 1200, 2500];
+    for (let attempt = 0; attempt <= delays.length; attempt++) {
+      try {
+        await sql.executeDDL(statement);
+        return true;
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        const isRateLimit = msg.includes('RATE_LIMIT_EXCEEDED') || msg.includes('429');
+        if (isRateLimit && attempt < delays.length) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+          continue;
+        }
+        if (!ignoreNonRateLimitError) {
+          console.warn(
+            '[ForgeSqlDatabase] DDL execution notice:',
+            statement.slice(0, 45).trim(),
+            err,
+          );
+          logger.warn('Table DDL statement warning', { err: msg });
+        }
+        return !isRateLimit;
+      }
+    }
+    return false;
+  }
+
   async function ensureTables(): Promise<void> {
     if (initialized) return;
     if (!initPromise) {
       initPromise = (async () => {
-        for (const statement of DDL_STATEMENTS) {
-          try {
-            await sql.executeDDL(statement);
-          } catch (err) {
-            console.warn(
-              '[ForgeSqlDatabase] DDL execution notice:',
-              statement.slice(0, 45).trim(),
-              err,
-            );
-            logger.warn('Table DDL statement warning (may already exist)', {
-              err: err instanceof Error ? err.message : String(err),
-            });
+        try {
+          const alreadyInit = await kvs.get(SCHEMA_KVS_KEY).catch(() => false);
+          if (alreadyInit === true) {
+            initialized = true;
+            return;
           }
-        }
-        for (const migration of MIGRATION_STATEMENTS) {
-          try {
-            await sql.executeDDL(migration);
-          } catch {
-            // column already exists, ignore
+
+          let allDdlSucceeded = true;
+          for (const statement of DDL_STATEMENTS) {
+            const ok = await executeDdlWithRetry(statement, false);
+            if (!ok) allDdlSucceeded = false;
           }
+          for (const migration of MIGRATION_STATEMENTS) {
+            await executeDdlWithRetry(migration, true);
+          }
+          if (allDdlSucceeded) {
+            await kvs.set(SCHEMA_KVS_KEY, true).catch(() => {});
+            initialized = true;
+          } else {
+            initPromise = null;
+          }
+        } catch (err) {
+          initPromise = null;
+          throw err;
         }
-        initialized = true;
       })();
     }
     await initPromise;
