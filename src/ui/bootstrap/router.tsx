@@ -1,35 +1,31 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
+import { isForgeHost } from './forge';
 
 /**
- * Forge serves an app under a host-owned path:
- * - Jira global page: `/jira/apps/{appId}/{envId}`
- * - Confluence global page: `/wiki/apps/{appId}/{envId}`
- * - legacy full page: `/forge-apps/a/{appId}/e/{envId}`
+ * Resolves the router basename for the current host.
  *
- * Anything else is a normal web path, where the site root is the router root. Treating an
- * arbitrary pathname as the base would make a deep link like `/settings` its own basename, so
- * only the known Forge prefixes are stripped (screens.md).
+ * Inside Forge the Custom UI is served from a CDN path such as
+ * `/{appId}/{envId}/{deploymentId}/{resourceKey}/_ctx_{token}/`, which is the runtime root of the
+ * app; every screen route hangs off it. On the web the runtime is the site root, so a pathname
+ * like `/settings` must stay a deep link rather than becoming its own base (screens.md).
  */
-const FORGE_BASE_PATTERNS: readonly RegExp[] = [
-  /^\/(?:jira|wiki)\/apps\/[^/]+\/[^/]+/,
-  /^\/forge-apps\/a\/[^/]+\/e\/[^/]+/,
-];
-
-export function getAppBasename(pathname: string): string {
-  for (const pattern of FORGE_BASE_PATTERNS) {
-    const match = pattern.exec(pathname);
-    if (match) {
-      return match[0];
-    }
+export function getAppBasename(pathname: string, forgeHost: boolean): string {
+  if (!forgeHost) {
+    return '/';
   }
-  return '/';
+  // The runtime base ends at the `_ctx_{token}` segment; anything after it is an app route.
+  const runtimeMatch = /^(.*\/_ctx_[^/]+)/.exec(pathname);
+  const base = runtimeMatch?.[1] ?? pathname;
+  const trimmed = base.replace(/\/+$/, '');
+  return trimmed === '' ? '/' : trimmed;
 }
 
 export function createAppBrowserRouter(
   routes: RouteObject[],
   pathname: string = window.location.pathname,
+  forgeHost: boolean = isForgeHost(),
 ) {
-  return createBrowserRouter(routes, { basename: getAppBasename(pathname) });
+  return createBrowserRouter(routes, { basename: getAppBasename(pathname, forgeHost) });
 }
 
 export function createAppMemoryRouter(routes: RouteObject[], initialEntries: string[] = ['/']) {
