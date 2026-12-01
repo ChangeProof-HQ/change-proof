@@ -56,6 +56,11 @@ export interface RegisteredResolvers {
   getCoverageSummary?: ResolverFn;
   calculateCoverage?: ResolverFn;
   resolveCoverageGap?: ResolverFn;
+  generatePacket?: ResolverFn;
+  getPacket?: ResolverFn;
+  listPackets?: ResolverFn;
+  issuePacket?: ResolverFn;
+  exportPacketPdf?: ResolverFn;
   lookupJiraIssue?: ResolverFn;
   resolveUsers?: ResolverFn;
 }
@@ -139,6 +144,17 @@ resolver.define(
 resolver.define(
   'resolveCoverageGap',
   withErrorBoundary('resolveCoverageGap', dispatch('resolveCoverageGap')),
+);
+resolver.define(
+  'generatePacket',
+  withErrorBoundary('generatePacket', dispatch('generatePacket')),
+);
+resolver.define('getPacket', withErrorBoundary('getPacket', dispatch('getPacket')));
+resolver.define('listPackets', withErrorBoundary('listPackets', dispatch('listPackets')));
+resolver.define('issuePacket', withErrorBoundary('issuePacket', dispatch('issuePacket')));
+resolver.define(
+  'exportPacketPdf',
+  withErrorBoundary('exportPacketPdf', dispatch('exportPacketPdf')),
 );
 resolver.define(
   'lookupJiraIssue',

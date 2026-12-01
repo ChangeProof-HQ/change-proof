@@ -1,5 +1,5 @@
 /**
- * Zod boundary schemas for the Coverage and Packet Service (`FEAT-003`, `schema.md`).
+ * Zod boundary schemas for the Coverage and Packet Service (`FEAT-003`, `FEAT-004`, `schema.md`).
  */
 
 import { z } from 'zod';
@@ -82,6 +82,69 @@ export const ResolveCoverageGapInputSchema = z
   })
   .strict();
 
+export const PacketStatusSchema = z.enum(['draft', 'issued', 'superseded']);
+
+export const PacketSchema = z.object({
+  id: z.string().min(1),
+  changeId: z.string().min(1),
+  version: z.number().int().min(1),
+  confluencePageId: z.string().max(100).optional(),
+  coverageRunId: z.string().min(1),
+  status: PacketStatusSchema,
+  generatedBy: z.string().min(1),
+  generatedAt: z.string().datetime(),
+  summary: z.string().min(1).max(5000),
+  createdAt: z.string().datetime(),
+});
+
+export const GeneratePacketInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1),
+    accountId: z.string().trim().min(1),
+    correlationId: z.string().trim().min(1).optional(),
+    changeId: z.string().trim().min(1),
+  })
+  .strict();
+
+export const GetPacketInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1),
+    correlationId: z.string().trim().min(1).optional(),
+    changeId: z.string().trim().min(1),
+    packetId: z.string().trim().min(1).optional(),
+    version: z.number().int().min(1).optional(),
+  })
+  .strict();
+
+export const ListPacketsInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1),
+    correlationId: z.string().trim().min(1).optional(),
+    changeId: z.string().trim().min(1),
+  })
+  .strict();
+
+export const IssuePacketInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1),
+    accountId: z.string().trim().min(1),
+    correlationId: z.string().trim().min(1).optional(),
+    changeId: z.string().trim().min(1),
+    packetId: z.string().trim().min(1).optional(),
+  })
+  .strict();
+
+export const ExportPacketPdfInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1),
+    accountId: z.string().trim().min(1),
+    correlationId: z.string().trim().min(1).optional(),
+    changeId: z.string().trim().min(1),
+    packetId: z.string().trim().min(1).optional(),
+    version: z.number().int().min(1).optional(),
+  })
+  .strict();
+
 export const ServiceLogFieldsSchema = z
   .object({
     correlationId: z.string().min(1),
@@ -92,6 +155,11 @@ export const ServiceLogFieldsSchema = z
       'getCoverageSummary',
       'listCoverageGaps',
       'resolveCoverageGap',
+      'generatePacket',
+      'getPacket',
+      'listPackets',
+      'issuePacket',
+      'exportPacketPdf',
     ]),
     outcome: z.enum(['success', 'error']),
     errorCode: z

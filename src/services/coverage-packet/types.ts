@@ -1,11 +1,18 @@
 /**
  * Domain types, port interfaces, and typed errors for the Coverage and Packet Service.
- * Specs: FEAT-003, schema.md (CoverageGap, CoverageRun, ImpactArtifact, AppConfig),
- *        architecture.md, NFR-006, NFR-024, NFR-034.
+ * Specs: FEAT-003, FEAT-004, schema.md (CoverageGap, CoverageRun, ImpactArtifact, AppConfig, Packet),
+ *        architecture.md, NFR-006, NFR-007, NFR-024, NFR-034.
  */
 
 import type {
+  AccessStatus,
+  ArtifactDisposition,
+  ArtifactRelationship,
+  ArtifactType,
+  ChangeDisposition,
   ChangeRecord,
+  ChangeStatus,
+  ChangeType,
   CoverageRun,
   CoverageRunStatus,
   CoverageStatus,
@@ -15,8 +22,15 @@ import type {
 import type { AppConfig } from '../config';
 
 export type {
+  AccessStatus,
   AppConfig,
+  ArtifactDisposition,
+  ArtifactRelationship,
+  ArtifactType,
+  ChangeDisposition,
   ChangeRecord,
+  ChangeStatus,
+  ChangeType,
   CoverageRun,
   CoverageRunStatus,
   CoverageStatus,
@@ -128,6 +142,112 @@ export interface ResolveCoverageGapResult {
   summary: CoverageSummary;
 }
 
+export type PacketStatus = 'draft' | 'issued' | 'superseded';
+
+export interface Packet {
+  id: string;
+  changeId: string;
+  version: number;
+  confluencePageId?: string;
+  coverageRunId: string;
+  status: PacketStatus;
+  generatedBy: string;
+  generatedAt: string;
+  summary: string;
+  createdAt: string;
+}
+
+export interface PacketPartSummary {
+  id: string;
+  partNumber: string;
+  name: string;
+  status: 'present' | 'missing';
+}
+
+export interface PacketArtifactItem {
+  id: string;
+  artifactType: ArtifactType;
+  artifactRef: string;
+  title?: string;
+  relationships: ArtifactRelationship[];
+  accessStatus: AccessStatus;
+  disposition: ArtifactDisposition;
+  severity: RiskLevel;
+  ownerId?: string;
+  requiredAction?: string;
+  evidenceUrl?: string;
+}
+
+export interface PacketEvidenceLink {
+  artifactId: string;
+  artifactRef: string;
+  url: string;
+  label: string;
+}
+
+export interface PacketUnreadableArtifact {
+  id: string;
+  artifactType: ArtifactType;
+  artifactRef: string;
+  accessStatus: AccessStatus;
+  reason: string;
+}
+
+export interface PacketCoverageStatement {
+  headline: string;
+  checkedSummary: string;
+  notCheckedSummary: string;
+  unreadableSummary: string;
+  unreadableArtifacts: PacketUnreadableArtifact[];
+  gaps: CoverageGap[];
+  lines: string[];
+}
+
+export type PacketConfluenceStatus = 'not_configured' | 'published' | 'queued';
+
+export interface PacketChangeSummary {
+  id: string;
+  jiraIssueKey: string;
+  title: string;
+  changeType: ChangeType;
+  riskLevel: RiskLevel;
+  disposition: ChangeDisposition;
+  status: ChangeStatus;
+  ownerId: string;
+  implementationDate: string;
+}
+
+export interface PacketDocument {
+  packet: Packet;
+  change: PacketChangeSummary;
+  part: PacketPartSummary;
+  coverageSummary: CoverageSummary;
+  coverageStatement: PacketCoverageStatement;
+  isConditional: boolean;
+  conditionalReasons: string[];
+  isRetrospective: boolean;
+  retrospectiveWarning?: string;
+  isSuperseded: boolean;
+  supersededReasons: string[];
+  artifactSummary: PacketArtifactItem[];
+  totalArtifactCount: number;
+  registerTruncated: boolean;
+  registerCsv?: string;
+  evidenceLinks: PacketEvidenceLink[];
+  confluenceStatus: PacketConfluenceStatus;
+}
+
+export interface PacketPdfExportResult {
+  packetId: string;
+  version: number;
+  fileName: string;
+  mimeType: 'application/pdf';
+  contentBase64: string;
+  byteLength: number;
+  linkCount: number;
+  registerCsv?: string;
+}
+
 export type ServiceErrorCode =
   | 'VALIDATION_ERROR'
   | 'FORBIDDEN'
@@ -159,7 +279,15 @@ export interface ServiceLogFields {
   cloudId: string;
   service: 'coverage-packet';
   operation:
-    'calculateCoverageForChange' | 'getCoverageSummary' | 'listCoverageGaps' | 'resolveCoverageGap';
+    | 'calculateCoverageForChange'
+    | 'getCoverageSummary'
+    | 'listCoverageGaps'
+    | 'resolveCoverageGap'
+    | 'generatePacket'
+    | 'getPacket'
+    | 'listPackets'
+    | 'issuePacket'
+    | 'exportPacketPdf';
   outcome: 'success' | 'error';
   errorCode?: ServiceErrorCode;
   count?: number;
@@ -224,11 +352,45 @@ export interface CertificationExpiryPort {
   }): Promise<CertificationExpiryRecord[]>;
 }
 
+export interface PartReadPort {
+  getPart(params: {
+    cloudId: string;
+    correlationId?: string;
+    partId: string;
+  }): Promise<Result<{ id: string; partNumber: string; name: string } | null>>;
+}
+
+export interface ConfluencePacketPort {
+  publishPacketPage(params: {
+    cloudId: string;
+    correlationId?: string;
+    packet: Packet;
+    document: PacketDocument;
+  }): Promise<Result<{ confluencePageId: string }>>;
+}
+
+export interface PacketAuditPort {
+  recordPacketEvent(params: {
+    cloudId: string;
+    correlationId: string;
+    actorId: string;
+    changeId: string;
+    packetId: string;
+    action: 'packet_generated' | 'packet_issued' | 'export_generated';
+    beforeStatus?: PacketStatus;
+    afterStatus?: PacketStatus;
+    reason?: string;
+  }): Promise<Result<void>>;
+}
+
 export interface CoveragePacketServiceDependencies {
   db: SqlDatabase;
   changeReadPort: ChangeCoverageReadPort;
   configPort: CoverageConfigPort;
   certificationExpiryPort?: CertificationExpiryPort;
+  partReadPort?: PartReadPort;
+  confluencePacketPort?: ConfluencePacketPort;
+  packetAuditPort?: PacketAuditPort;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;
@@ -239,4 +401,9 @@ export interface CoveragePacketService {
   getCoverageSummary(input: unknown): Promise<Result<CoverageSummary>>;
   listCoverageGaps(input: unknown): Promise<Result<CoverageGapListResult>>;
   resolveCoverageGap(input: unknown): Promise<Result<ResolveCoverageGapResult>>;
+  generatePacket(input: unknown): Promise<Result<PacketDocument>>;
+  getPacket(input: unknown): Promise<Result<PacketDocument>>;
+  listPackets(input: unknown): Promise<Result<Packet[]>>;
+  issuePacket(input: unknown): Promise<Result<PacketDocument>>;
+  exportPacketPdf(input: unknown): Promise<Result<PacketPdfExportResult>>;
 }

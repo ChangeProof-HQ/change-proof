@@ -1,5 +1,5 @@
 /**
- * Forge SQL repository for `coverage_gap` and coverage-run persistence (`FEAT-003`, `NFR-024`).
+ * Forge SQL repository for `coverage_gap`, `coverage_run`, and `packet` persistence (`FEAT-003`, `FEAT-004`, `NFR-024`).
  * Every statement uses parameterized bindings, closed column allowlists, and `cloud_id` scoping.
  */
 
@@ -11,6 +11,8 @@ import type {
   CoverageGapType,
   CoverageRun,
   CoverageRunStatus,
+  Packet,
+  PacketStatus,
   SqlDatabase,
   SqlExecutor,
   SqlParameter,
@@ -50,6 +52,49 @@ export const COVERAGE_RUN_COLUMNS = [
   'triggered_by',
   'created_at',
 ] as const;
+
+export const PACKET_COLUMNS = [
+  'cloud_id',
+  'id',
+  'change_id',
+  'version',
+  'confluence_page_id',
+  'coverage_run_id',
+  'status',
+  'generated_by',
+  'generated_at',
+  'summary',
+  'created_at',
+] as const;
+
+interface PacketRow {
+  cloud_id: string;
+  id: string;
+  change_id: string;
+  version: number;
+  confluence_page_id: string | null;
+  coverage_run_id: string;
+  status: PacketStatus;
+  generated_by: string;
+  generated_at: string;
+  summary: string;
+  created_at: string;
+}
+
+function mapPacketRow(row: PacketRow): Packet {
+  return {
+    id: row.id,
+    changeId: row.change_id,
+    version: row.version,
+    ...(row.confluence_page_id !== null ? { confluencePageId: row.confluence_page_id } : {}),
+    coverageRunId: row.coverage_run_id,
+    status: row.status,
+    generatedBy: row.generated_by,
+    generatedAt: row.generated_at,
+    summary: row.summary,
+    createdAt: row.created_at,
+  };
+}
 
 interface CoverageGapRow {
   cloud_id: string;
@@ -285,6 +330,154 @@ export function createCoveragePacketRepository(db: SqlDatabase) {
         gap.changeId,
         gap.id,
       ]);
+    },
+
+    async listPacketsForChange(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<Packet[]> {
+      const sql = `
+        SELECT ${PACKET_COLUMNS.join(', ')}
+        FROM packet
+        WHERE cloud_id = ? AND change_id = ?
+        ORDER BY version DESC
+      `;
+      const result = await executor.query<PacketRow>(sql, [cloudId, changeId]);
+      return result.rows.map(mapPacketRow);
+    },
+
+    async findPacketById(
+      cloudId: string,
+      changeId: string,
+      packetId: string,
+      executor: SqlExecutor = db,
+    ): Promise<Packet | null> {
+      const sql = `
+        SELECT ${PACKET_COLUMNS.join(', ')}
+        FROM packet
+        WHERE cloud_id = ? AND change_id = ? AND id = ?
+        LIMIT 1
+      `;
+      const result = await executor.query<PacketRow>(sql, [cloudId, changeId, packetId]);
+      const row = result.rows[0];
+      return row ? mapPacketRow(row) : null;
+    },
+
+    async findPacketByVersion(
+      cloudId: string,
+      changeId: string,
+      version: number,
+      executor: SqlExecutor = db,
+    ): Promise<Packet | null> {
+      const sql = `
+        SELECT ${PACKET_COLUMNS.join(', ')}
+        FROM packet
+        WHERE cloud_id = ? AND change_id = ? AND version = ?
+        LIMIT 1
+      `;
+      const result = await executor.query<PacketRow>(sql, [cloudId, changeId, version]);
+      const row = result.rows[0];
+      return row ? mapPacketRow(row) : null;
+    },
+
+    async findLatestPacket(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<Packet | null> {
+      const sql = `
+        SELECT ${PACKET_COLUMNS.join(', ')}
+        FROM packet
+        WHERE cloud_id = ? AND change_id = ?
+        ORDER BY version DESC
+        LIMIT 1
+      `;
+      const result = await executor.query<PacketRow>(sql, [cloudId, changeId]);
+      const row = result.rows[0];
+      return row ? mapPacketRow(row) : null;
+    },
+
+    async getNextPacketVersion(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<number> {
+      const sql = `
+        SELECT COALESCE(MAX(version), 0) AS max_version
+        FROM packet
+        WHERE cloud_id = ? AND change_id = ?
+      `;
+      const result = await executor.query<{ max_version: number | null }>(sql, [cloudId, changeId]);
+      const maxVersion = result.rows[0]?.max_version ?? 0;
+      return Number(maxVersion) + 1;
+    },
+
+    async insertPacket(cloudId: string, packet: Packet, executor: SqlExecutor = db): Promise<void> {
+      const sql = `
+        INSERT INTO packet (
+          ${PACKET_COLUMNS.join(', ')}
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `;
+      await executor.execute(sql, [
+        cloudId,
+        packet.id,
+        packet.changeId,
+        packet.version,
+        packet.confluencePageId ?? null,
+        packet.coverageRunId,
+        packet.status,
+        packet.generatedBy,
+        packet.generatedAt,
+        packet.summary,
+        packet.createdAt,
+      ]);
+    },
+
+    async updatePacketStatus(
+      cloudId: string,
+      changeId: string,
+      packetId: string,
+      status: PacketStatus,
+      executor: SqlExecutor = db,
+    ): Promise<number> {
+      const sql = `
+        UPDATE packet
+        SET status = ?
+        WHERE cloud_id = ? AND change_id = ? AND id = ?
+      `;
+      const res = await executor.execute(sql, [status, cloudId, changeId, packetId]);
+      return res.changes;
+    },
+
+    async updatePacketConfluencePageId(
+      cloudId: string,
+      changeId: string,
+      packetId: string,
+      confluencePageId: string,
+      executor: SqlExecutor = db,
+    ): Promise<number> {
+      const sql = `
+        UPDATE packet
+        SET confluence_page_id = ?
+        WHERE cloud_id = ? AND change_id = ? AND id = ?
+      `;
+      const res = await executor.execute(sql, [confluencePageId, cloudId, changeId, packetId]);
+      return res.changes;
+    },
+
+    async supersedeActivePackets(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<number> {
+      const sql = `
+        UPDATE packet
+        SET status = 'superseded'
+        WHERE cloud_id = ? AND change_id = ? AND status IN ('draft', 'issued')
+      `;
+      const res = await executor.execute(sql, [cloudId, changeId]);
+      return res.changes;
     },
   };
 }

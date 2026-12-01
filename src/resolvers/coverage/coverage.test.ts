@@ -5,6 +5,9 @@ import type {
   CoverageGap,
   CoveragePacketService,
   CoverageSummary,
+  Packet,
+  PacketDocument,
+  PacketPdfExportResult,
 } from '../../services/coverage-packet';
 import { ERROR_CODES } from '../lib/errors';
 import { createInMemoryIdempotencyStore } from '../lib/idempotency';
@@ -75,6 +78,62 @@ function makeSummary(overrides: Partial<CoverageSummary> = {}): CoverageSummary 
   };
 }
 
+function makePacket(overrides: Partial<Packet> = {}): Packet {
+  return {
+    id: 'pkt-1',
+    changeId: 'chg-1',
+    version: 1,
+    coverageRunId: 'run-1',
+    status: 'draft',
+    generatedBy: 'acc-darius',
+    generatedAt: '2026-01-15T12:00:00.000Z',
+    summary: 'Coverage 95% (38/40 artifacts covered; threshold 90%).',
+    createdAt: '2026-01-15T12:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function makePacketDocument(overrides: Partial<PacketDocument> = {}): PacketDocument {
+  const packet = overrides.packet ?? makePacket();
+  const summary = overrides.coverageSummary ?? makeSummary();
+  return {
+    packet,
+    change: {
+      id: 'chg-1',
+      jiraIssueKey: 'ECO-1',
+      title: 'Bracket Update',
+      changeType: 'design',
+      riskLevel: 'high',
+      disposition: 'pending',
+      status: 'assessing',
+      ownerId: 'acc-darius',
+      implementationDate: '2026-06-01',
+    },
+    part: { id: 'part-1', partNumber: 'PN-100', name: 'Bracket', status: 'present' },
+    coverageSummary: summary,
+    coverageStatement: {
+      headline: summary.statementLines[0] ?? 'Coverage 95%',
+      checkedSummary: 'Checked 38 readable artifact(s).',
+      notCheckedSummary: 'All readable artifacts dispositioned.',
+      unreadableSummary: '2 unreadable artifact(s).',
+      unreadableArtifacts: [],
+      gaps: summary.gaps,
+      lines: summary.statementLines,
+    },
+    isConditional: true,
+    conditionalReasons: ['1 open coverage gap'],
+    isRetrospective: false,
+    isSuperseded: false,
+    supersededReasons: [],
+    artifactSummary: [],
+    totalArtifactCount: 40,
+    registerTruncated: false,
+    evidenceLinks: [],
+    confluenceStatus: 'not_configured',
+    ...overrides,
+  };
+}
+
 function makeMockServices() {
   const coverageService: CoveragePacketService = {
     calculateCoverageForChange: vi.fn(async () => ({
@@ -117,6 +176,34 @@ function makeMockServices() {
           coverageStatus: 'complete',
           packetBlocked: false,
         }),
+      },
+    })),
+    generatePacket: vi.fn(async () => ({
+      ok: true as const,
+      value: makePacketDocument(),
+    })),
+    getPacket: vi.fn(async () => ({
+      ok: true as const,
+      value: makePacketDocument(),
+    })),
+    listPackets: vi.fn(async () => ({
+      ok: true as const,
+      value: [makePacket()],
+    })),
+    issuePacket: vi.fn(async () => ({
+      ok: true as const,
+      value: makePacketDocument({ packet: makePacket({ status: 'issued' }) }),
+    })),
+    exportPacketPdf: vi.fn(async (): Promise<{ ok: true; value: PacketPdfExportResult }> => ({
+      ok: true as const,
+      value: {
+        packetId: 'pkt-1',
+        version: 1,
+        fileName: 'ECO-1-packet-v1.pdf',
+        mimeType: 'application/pdf',
+        contentBase64: Buffer.from('%PDF-1.4\n%%EOF\n').toString('base64'),
+        byteLength: 16,
+        linkCount: 0,
       },
     })),
   };
@@ -279,5 +366,68 @@ describe('createCoverageResolvers (FEAT-003, NFR-017, NFR-024, NFR-034)', () => 
         context: VALID_CTX,
       }),
     ).rejects.toMatchObject({ code: ERROR_CODES.CONFLICT });
+  });
+
+  it('generates, retrieves, lists, issues, and exports CCB packets with authorization and idempotency (FEAT-004)', async () => {
+    const { coverageService, changeImpactService } = makeMockServices();
+    const resolvers = createCoverageResolvers({
+      coverageService,
+      changeImpactService,
+      auth: { canAccessProject: vi.fn(async () => true) },
+      idempotencyStore: createInMemoryIdempotencyStore(),
+    });
+
+    const generated = await resolvers.generatePacket({
+      payload: { changeId: 'chg-1', idempotencyKey: 'pkt-gen-1' },
+      context: VALID_CTX,
+    });
+    expect(generated.packet.version).toBe(1);
+    expect(generated.isConditional).toBe(true);
+
+    // Idempotent replay
+    const replayed = await resolvers.generatePacket({
+      payload: { changeId: 'chg-1', idempotencyKey: 'pkt-gen-1' },
+      context: VALID_CTX,
+    });
+    expect(replayed).toEqual(generated);
+    expect(coverageService.generatePacket).toHaveBeenCalledTimes(1);
+
+    const fetched = await resolvers.getPacket({
+      payload: { changeId: 'chg-1', version: 1 },
+      context: VALID_CTX,
+    });
+    expect(fetched.packet.id).toBe('pkt-1');
+
+    const listed = await resolvers.listPackets({
+      payload: { changeId: 'chg-1' },
+      context: VALID_CTX,
+    });
+    expect(listed.items).toHaveLength(1);
+
+    const issued = await resolvers.issuePacket({
+      payload: { changeId: 'chg-1', packetId: 'pkt-1', idempotencyKey: 'pkt-issue-1' },
+      context: VALID_CTX,
+    });
+    expect(issued.packet.status).toBe('issued');
+
+    const exported = await resolvers.exportPacketPdf({
+      payload: { changeId: 'chg-1', packetId: 'pkt-1' },
+      context: VALID_CTX,
+    });
+    expect(exported.mimeType).toBe('application/pdf');
+    expect(exported.fileName).toBe('ECO-1-packet-v1.pdf');
+
+    // Denied user sees FORBIDDEN and no packet content
+    const deniedResolvers = createCoverageResolvers({
+      coverageService,
+      changeImpactService,
+      auth: { canAccessProject: vi.fn(async () => false) },
+    });
+    await expect(
+      deniedResolvers.getPacket({
+        payload: { changeId: 'chg-1' },
+        context: VALID_CTX,
+      }),
+    ).rejects.toMatchObject({ code: ERROR_CODES.FORBIDDEN });
   });
 });
