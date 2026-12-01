@@ -440,4 +440,63 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
     expect(await screen.findByText('Permission denied')).toBeInTheDocument();
     expect(screen.queryByText('Coverage statement')).not.toBeInTheDocument();
   });
+
+  it('renders Board approval checklist with overdue indicator and Issue packet modal', async () => {
+    const user = userEvent.setup();
+    const issuePacket = vi.fn().mockResolvedValue(
+      makePacketDoc({
+        packet: {
+          ...makePacketDoc().packet,
+          status: 'issued',
+          requiredRoles: [
+            { role: 'engineering', required: true },
+            { role: 'quality', required: true },
+          ],
+          approvalDueAt: '2026-12-10T23:59:59.000Z',
+        },
+      }),
+    );
+
+    const draftDoc = makePacketDoc({
+      packet: {
+        ...makePacketDoc().packet,
+        status: 'draft',
+      },
+    });
+
+    renderPacket(makeApiClient({ issuePacket }, draftDoc));
+
+    await screen.findByText('Coverage statement');
+    await user.click(screen.getByRole('button', { name: 'Issue packet' }));
+    expect(await screen.findByText('Issue CCB packet for board voting')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Confirm & Issue packet' }));
+
+    await waitFor(() => {
+      expect(issuePacket).toHaveBeenCalledWith(
+        'ECO-104',
+        'pkt-1',
+        expect.objectContaining({
+          requiredRoles: expect.arrayContaining([
+            expect.objectContaining({ role: 'engineering', required: true }),
+          ]),
+          approvalDueAt: expect.stringMatching(/T23:59:59\.000Z$/),
+        }),
+      );
+    });
+
+    const overdueIssuedDoc = makePacketDoc({
+      packet: {
+        ...makePacketDoc().packet,
+        status: 'issued',
+        requiredRoles: [
+          { role: 'engineering', required: true },
+          { role: 'quality', required: true },
+        ],
+        approvalDueAt: '2020-01-01T23:59:59.000Z',
+      },
+    });
+    renderPacket(makeApiClient({}, overdueIssuedDoc));
+    expect(await screen.findByText(/Board approval checklist \(0 of 2 required\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Overdue \(due 2020-01-01\)/)).toBeInTheDocument();
+  });
 });

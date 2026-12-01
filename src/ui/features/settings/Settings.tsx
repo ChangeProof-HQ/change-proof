@@ -5,9 +5,11 @@ import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
+import { APPROVAL_ROLE_OPTIONS } from '../../components/dialogs/approval-form-model';
 import { createBridgeSettingsClient, type SettingsApiClient } from '../../api/client';
 import { SETTINGS_QUERY_KEY } from '../../api/queries';
 import {
+  DEFAULT_APPROVAL_POLICY,
   DEFAULT_SETTINGS_DRAFT,
   getBrokenIssueTypeFields,
   ISSUE_TYPE_MAPPING_FIELDS,
@@ -15,6 +17,7 @@ import {
   validateSettingsDraft,
   type AppConfig,
   type AppConfigInput,
+  type ApprovalPolicy,
   type IssueTypeMappingField,
   type SettingsDraft,
   type SettingsMetadata,
@@ -50,6 +53,7 @@ function configToDraft(config: AppConfig | null): SettingsDraft {
     mcpEnabled: config.mcpEnabled,
     analyticsEnabled: config.analyticsEnabled,
     dataRetentionDays: config.dataRetentionDays,
+    ...(config.approvalPolicy ? { approvalPolicy: config.approvalPolicy } : {}),
   };
 }
 
@@ -666,6 +670,115 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
                             </label>
                           ))}
                         </div>
+                      </fieldset>
+
+                      <fieldset className="cp-settings-fieldset" disabled={isReadOnly || isSaving}>
+                        <legend className="cp-settings-legend">CCB Approval Policy</legend>
+                        <p className="cp-settings-help-text">
+                          Define how many days board members have to vote and which roles are
+                          required by change category and risk level.
+                        </p>
+
+                        <div className="cp-settings-field">
+                          <label htmlFor="approval-voting-days" className="cp-settings-label">
+                            Default voting deadline (days)
+                          </label>
+                          <input
+                            id="approval-voting-days"
+                            type="number"
+                            min={1}
+                            max={90}
+                            className="cp-settings-input"
+                            value={
+                              (draft.approvalPolicy ?? DEFAULT_APPROVAL_POLICY).defaultVotingDays
+                            }
+                            onChange={(event) => {
+                              const current = draft.approvalPolicy ?? DEFAULT_APPROVAL_POLICY;
+                              const days = Math.max(
+                                1,
+                                Math.min(90, Number(event.target.value) || 3),
+                              );
+                              updateDraft('approvalPolicy', {
+                                ...current,
+                                defaultVotingDays: days,
+                              });
+                            }}
+                          />
+                        </div>
+
+                        {(
+                          [
+                            {
+                              groupLabel: 'Software / Process / Documentation',
+                              types: ['software', 'process', 'documentation', 'other'],
+                              sampleType: 'software',
+                            },
+                            {
+                              groupLabel: 'Hardware (Design / Material / Supplier)',
+                              types: ['design', 'material', 'supplier'],
+                              sampleType: 'design',
+                            },
+                          ] as const
+                        ).map((group) => (
+                          <div key={group.sampleType} className="cp-settings-field">
+                            <p className="cp-settings-label">{group.groupLabel}</p>
+                            {(['low', 'medium', 'high'] as const).map((risk) => {
+                              const currentPolicy: ApprovalPolicy =
+                                draft.approvalPolicy ?? DEFAULT_APPROVAL_POLICY;
+                              const activeRoles =
+                                currentPolicy.rules[`${group.sampleType}:${risk}`] ?? [];
+                              const selectableRoles = APPROVAL_ROLE_OPTIONS.filter((opt) =>
+                                [
+                                  'engineering',
+                                  'quality',
+                                  'manufacturing',
+                                  'document_control',
+                                  'supplier_quality',
+                                ].includes(opt.value),
+                              );
+                              return (
+                                <div key={risk} className="cp-settings-checkbox-list">
+                                  <span className="cp-settings-help-text">
+                                    {risk === 'high' ? 'High / Critical' : risk.toUpperCase()}:
+                                  </span>
+                                  {selectableRoles.map((roleOpt) => {
+                                    const checked = activeRoles.includes(roleOpt.value);
+                                    return (
+                                      <label
+                                        key={roleOpt.value}
+                                        className="cp-settings-checkbox-item"
+                                      >
+                                        <input
+                                          type="checkbox"
+                                          checked={checked}
+                                          onChange={() => {
+                                            const nextForGroup = checked
+                                              ? activeRoles.filter((r) => r !== roleOpt.value)
+                                              : [...activeRoles, roleOpt.value];
+                                            const nextRules = { ...currentPolicy.rules };
+                                            for (const t of group.types) {
+                                              if (risk === 'high') {
+                                                nextRules[`${t}:high`] = nextForGroup;
+                                                nextRules[`${t}:critical`] = nextForGroup;
+                                              } else {
+                                                nextRules[`${t}:${risk}`] = nextForGroup;
+                                              }
+                                            }
+                                            updateDraft('approvalPolicy', {
+                                              ...currentPolicy,
+                                              rules: nextRules,
+                                            });
+                                          }}
+                                        />
+                                        <span>{roleOpt.label}</span>
+                                      </label>
+                                    );
+                                  })}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ))}
                       </fieldset>
 
                       <div>

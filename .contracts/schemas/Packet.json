@@ -50,6 +50,15 @@
       "description": "Packet summary and coverage statement.",
       "maxLength": 5000
     },
+    "requiredRoles": {
+      "type": ["array", "null"],
+      "description": "Snapshot of required board roles and optional assigned reviewers at issue time."
+    },
+    "approvalDueAt": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Advisory voting deadline in UTC."
+    },
     "createdAt": {
       "type": "string",
       "format": "date-time",

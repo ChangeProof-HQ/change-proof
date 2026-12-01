@@ -263,7 +263,14 @@ export interface CcbPacketApiClient {
   }) => Promise<PacketDocument>;
   listPackets: (changeId: string) => Promise<Packet[]>;
   generatePacket: (changeId: string) => Promise<PacketDocument>;
-  issuePacket: (changeId: string, packetId?: string) => Promise<PacketDocument>;
+  issuePacket: (
+    changeId: string,
+    packetId?: string,
+    options?: {
+      requiredRoles?: Array<{ role: string; required: boolean; assigneeId?: string }>;
+      approvalDueAt?: string;
+    },
+  ) => Promise<PacketDocument>;
   exportPacketPdf: (params: {
     changeId: string;
     packetId?: string;
@@ -296,10 +303,19 @@ export function createBridgeCcbPacketClient(): CcbPacketApiClient {
       });
       return PacketDocumentSchema.parse(raw);
     },
-    async issuePacket(changeId: string, packetId?: string): Promise<PacketDocument> {
+    async issuePacket(
+      changeId: string,
+      packetId?: string,
+      options?: {
+        requiredRoles?: Array<{ role: string; required: boolean; assigneeId?: string }>;
+        approvalDueAt?: string;
+      },
+    ): Promise<PacketDocument> {
       const raw = await invokeBridge<unknown>('issuePacket', {
         changeId,
         ...(packetId ? { packetId } : {}),
+        ...(options?.requiredRoles ? { requiredRoles: options.requiredRoles } : {}),
+        ...(options?.approvalDueAt ? { approvalDueAt: options.approvalDueAt } : {}),
         idempotencyKey: `issue-packet-${changeId}-${packetId ?? 'latest'}-${Date.now()}`,
       });
       return PacketDocumentSchema.parse(raw);

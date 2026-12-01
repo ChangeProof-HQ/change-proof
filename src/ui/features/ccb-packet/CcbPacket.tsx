@@ -27,8 +27,13 @@ import {
   packetApprovalsQueryKey,
   resolveUsersQueryKey,
 } from '../../api/queries';
-import { mapAccessStatusToBadge, mapDispositionToBadge } from '../../api/schemas';
-import type { PacketDocument } from '../../api/schemas';
+import {
+  DEFAULT_APPROVAL_POLICY,
+  mapAccessStatusToBadge,
+  mapDispositionToBadge,
+  resolveRequiredRolesFromPolicy,
+} from '../../api/schemas';
+import type { PacketDocument, PacketRequiredRole } from '../../api/schemas';
 import './CcbPacket.css';
 
 export interface CcbPacketProps {
@@ -114,6 +119,11 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const queryClient = useQueryClient();
 
   const [isGenerateOpen, setIsGenerateOpen] = useState(false);
+  const [mountTimestamp] = useState(() => Date.now());
+  const [isIssueOpen, setIsIssueOpen] = useState(false);
+  const [issueRoleDrafts, setIssueRoleDrafts] = useState<PacketRequiredRole[]>([]);
+  const [issueDueDate, setIssueDueDate] = useState('');
+  const [issueValidationError, setIssueValidationError] = useState<string | null>(null);
   const [approvalModalDecision, setApprovalModalDecision] = useState<ApprovalDecision | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
@@ -152,6 +162,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
       for (const item of packetDoc.artifactSummary) {
         if (item.ownerId) ids.add(item.ownerId);
       }
+      for (const reqRole of packetDoc.packet.requiredRoles ?? []) {
+        if (reqRole.assigneeId) ids.add(reqRole.assigneeId);
+      }
     }
     for (const approval of approvalsData?.items ?? []) {
       ids.add(approval.approverId);
@@ -181,15 +194,40 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   });
 
   const issueMutation = useMutation({
-    mutationFn: () => client.issuePacket(issueKey, packetId),
+    mutationFn: (options?: {
+      requiredRoles?: PacketRequiredRole[];
+      approvalDueAt?: string;
+    }) => client.issuePacket(issueKey, packetId, options),
     onSuccess: async () => {
       setActionError(null);
+      setIssueValidationError(null);
+      setIsIssueOpen(false);
       await invalidatePacketViews(queryClient, issueKey);
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Failed to issue packet.');
     },
   });
+
+  function openIssueDialog() {
+    if (!packetDoc) return;
+    const defaultRoles = resolveRequiredRolesFromPolicy(
+      undefined,
+      packetDoc.change.changeType,
+      packetDoc.change.riskLevel,
+    ).map((role) => ({ role, required: true }));
+    setIssueRoleDrafts(packetDoc.packet.requiredRoles ?? defaultRoles);
+    const defaultDate = new Date(
+      Date.now() + DEFAULT_APPROVAL_POLICY.defaultVotingDays * 86_400_000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    setIssueDueDate(
+      packetDoc.packet.approvalDueAt ? packetDoc.packet.approvalDueAt.slice(0, 10) : defaultDate,
+    );
+    setIssueValidationError(null);
+    setIsIssueOpen(true);
+  }
 
   const approvalMutation = useMutation({
     mutationFn: (values: ApprovalFormValues) =>
@@ -550,7 +588,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                       type="button"
                       className="cp-btn cp-btn-primary"
                       disabled={isBlocked || issueMutation.isPending}
-                      onClick={() => issueMutation.mutate()}
+                      onClick={openIssueDialog}
                     >
                       {issueMutation.isPending ? 'Issuing…' : 'Issue packet'}
                     </button>
@@ -779,6 +817,89 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
               )}
             </section>
 
+            {(packetDoc.packet.requiredRoles && packetDoc.packet.requiredRoles.length > 0) ||
+            isIssued ? (
+              <section className="cp-packet-panel" aria-label="Board approval checklist">
+                {(() => {
+                  const checklistRoles: PacketRequiredRole[] =
+                    packetDoc.packet.requiredRoles && packetDoc.packet.requiredRoles.length > 0
+                      ? packetDoc.packet.requiredRoles
+                      : resolveRequiredRolesFromPolicy(
+                          undefined,
+                          packetDoc.change.changeType,
+                          packetDoc.change.riskLevel,
+                        ).map((role) => ({ role, required: true }));
+                  const mandatory = checklistRoles.filter((r) => r.required);
+                  const versionApprovals = approvals.filter(
+                    (a) => a.packetVersion === packetDoc.packet.version,
+                  );
+                  const approvedCount = mandatory.filter((r) =>
+                    versionApprovals.some(
+                      (a) => a.role === r.role && a.decision === 'approved',
+                    ),
+                  ).length;
+                  const dueIso = packetDoc.packet.approvalDueAt;
+                  const isOverdue = Boolean(
+                    isIssued &&
+                      dueIso &&
+                      approvedCount < mandatory.length &&
+                      mountTimestamp > Date.parse(dueIso),
+                  );
+                  return (
+                    <>
+                      <div className="cp-packet-approval-header">
+                        <h2 className="cp-packet-section-title">
+                          Board approval checklist ({approvedCount} of {mandatory.length} required)
+                        </h2>
+                        {dueIso ? (
+                          <StatusBadge
+                            status={isOverdue ? 'missing' : 'complete'}
+                            label={
+                              isOverdue
+                                ? `Overdue (due ${dueIso.slice(0, 10)})`
+                                : `Due ${dueIso.slice(0, 10)}`
+                            }
+                          />
+                        ) : null}
+                      </div>
+                      <ul className="cp-packet-approval-list">
+                        {checklistRoles.map((entry) => {
+                          const latestForRole = versionApprovals.find(
+                            (a) => a.role === entry.role,
+                          );
+                          const statusVariant = latestForRole
+                            ? mapDecisionToBadge(latestForRole.decision)
+                            : 'unknown';
+                          const statusLabel = latestForRole
+                            ? formatLabel(latestForRole.decision)
+                            : 'Pending';
+                          return (
+                            <li key={entry.role} className="cp-packet-approval-item">
+                              <div className="cp-packet-approval-header">
+                                <div className="cp-packet-approval-meta">
+                                  <span>{formatLabel(entry.role)}</span>
+                                  {entry.required ? null : <span>(Optional)</span>}
+                                  {entry.assigneeId ? (
+                                    <span>· Assigned: {resolveUserName(entry.assigneeId)}</span>
+                                  ) : null}
+                                  {latestForRole ? (
+                                    <span>
+                                      · By {resolveUserName(latestForRole.approverId)}
+                                    </span>
+                                  ) : null}
+                                </div>
+                                <StatusBadge status={statusVariant} label={statusLabel} />
+                              </div>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </>
+                  );
+                })()}
+              </section>
+            ) : null}
+
             <section className="cp-packet-panel" aria-label="Recorded approvals">
               <h2 className="cp-packet-section-title">Board approvals ({approvals.length})</h2>
               {approvals.length === 0 ? (
@@ -832,6 +953,90 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
           onConfirm={() => generateMutation.mutate()}
           onCancel={() => setIsGenerateOpen(false)}
         />
+
+        {isIssueOpen ? (
+          <div className="cp-dialog-overlay">
+            <div className="cp-dialog-backdrop" onClick={() => setIsIssueOpen(false)} />
+            <div
+              className="cp-dialog-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="issue-packet-dialog-title"
+            >
+              <h2 id="issue-packet-dialog-title" className="cp-dialog-title">
+                Issue CCB packet for board voting
+              </h2>
+              <form
+                className="cp-approval-form"
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDueDate.trim())) {
+                    setIssueValidationError('Enter a valid voting deadline in YYYY-MM-DD format.');
+                    return;
+                  }
+                  setIssueValidationError(null);
+                  issueMutation.mutate({
+                    requiredRoles: issueRoleDrafts,
+                    approvalDueAt: `${issueDueDate.trim()}T23:59:59.000Z`,
+                  });
+                }}
+              >
+                {issueValidationError ? (
+                  <div className="cp-approval-banner-error" role="alert">
+                    {issueValidationError}
+                  </div>
+                ) : null}
+
+                <div className="cp-approval-field">
+                  <span className="cp-approval-label">Required board roles (from policy)</span>
+                  <ul className="cp-packet-approval-list">
+                    {issueRoleDrafts.map((entry) => (
+                      <li key={entry.role} className="cp-packet-approval-item">
+                        <div className="cp-packet-approval-header">
+                          <span>{formatLabel(entry.role)}</span>
+                          <StatusBadge status="complete" label="Required" />
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <div className="cp-approval-field">
+                  <label htmlFor="issue-voting-deadline" className="cp-approval-label">
+                    Voting deadline (advisory SLA)
+                  </label>
+                  <input
+                    id="issue-voting-deadline"
+                    type="date"
+                    className="cp-approval-select"
+                    value={issueDueDate}
+                    disabled={issueMutation.isPending}
+                    onChange={(event) => setIssueDueDate(event.target.value)}
+                  />
+                </div>
+
+                <div className="cp-dialog-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost"
+                    disabled={issueMutation.isPending}
+                    onClick={() => setIsIssueOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cp-btn cp-btn-primary"
+                    disabled={issueMutation.isPending}
+                  >
+                    {issueMutation.isPending ? 'Issuing…' : 'Confirm & Issue packet'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
 
         {approvalModalDecision ? (
           <ApprovalForm

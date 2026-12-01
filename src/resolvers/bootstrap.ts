@@ -75,6 +75,7 @@ const DDL_STATEMENTS = [
     mcp_enabled INT NOT NULL DEFAULT 0,
     analytics_enabled INT NOT NULL DEFAULT 1,
     data_retention_days INT NOT NULL DEFAULT 2555,
+    approval_policy TEXT,
     updated_by VARCHAR(128) NOT NULL,
     updated_at VARCHAR(64) NOT NULL,
     created_at VARCHAR(64) NOT NULL,
@@ -248,6 +249,8 @@ const DDL_STATEMENTS = [
     generated_by VARCHAR(128) NOT NULL,
     generated_at VARCHAR(32) NOT NULL,
     summary TEXT NOT NULL,
+    required_roles TEXT,
+    approval_due_at VARCHAR(32),
     created_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     UNIQUE KEY idx_packet_cloud_change_version (cloud_id, change_id, version),
@@ -296,6 +299,9 @@ const MIGRATION_STATEMENTS: string[] = [
   'ALTER TABLE coverage_run ADD COLUMN error_code VARCHAR(32) NULL',
   'ALTER TABLE coverage_run ADD COLUMN error_message TEXT NULL',
   'ALTER TABLE change_record MODIFY COLUMN part_id VARCHAR(64) NULL',
+  'ALTER TABLE app_config ADD COLUMN approval_policy TEXT NULL',
+  'ALTER TABLE packet ADD COLUMN required_roles TEXT NULL',
+  'ALTER TABLE packet ADD COLUMN approval_due_at VARCHAR(32) NULL',
 ];
 
 export function createProductionForgeApiProvider(): ForgeApiProvider {
@@ -330,7 +336,7 @@ export function createProductionSqlDatabase(): SqlDatabase {
   let initPromise: Promise<void> | null = null;
   const logger = createLogger({ correlationId: 'bootstrap-sql', resolver: 'ForgeSqlDatabase' });
 
-  const SCHEMA_KVS_KEY = 'schema_initialized_v4_1';
+  const SCHEMA_KVS_KEY = 'schema_initialized_v4_2';
 
   async function executeDdlWithRetry(
     statement: string,

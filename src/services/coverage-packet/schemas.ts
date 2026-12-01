@@ -84,6 +84,12 @@ export const ResolveCoverageGapInputSchema = z
 
 export const PacketStatusSchema = z.enum(['draft', 'issued', 'superseded']);
 
+export const PacketRequiredRoleSchema = z.object({
+  role: z.string().trim().min(1),
+  required: z.boolean(),
+  assigneeId: z.string().trim().min(1).optional(),
+});
+
 export const PacketSchema = z.object({
   id: z.string().min(1),
   changeId: z.string().min(1),
@@ -94,6 +100,8 @@ export const PacketSchema = z.object({
   generatedBy: z.string().min(1),
   generatedAt: z.string().datetime(),
   summary: z.string().min(1).max(5000),
+  requiredRoles: z.array(PacketRequiredRoleSchema).optional(),
+  approvalDueAt: z.string().datetime().optional(),
   createdAt: z.string().datetime(),
 });
 
@@ -131,6 +139,8 @@ export const IssuePacketInputSchema = z
     correlationId: z.string().trim().min(1).optional(),
     changeId: z.string().trim().min(1),
     packetId: z.string().trim().min(1).optional(),
+    requiredRoles: z.array(PacketRequiredRoleSchema).optional(),
+    approvalDueAt: z.string().datetime().optional(),
   })
   .strict();
 

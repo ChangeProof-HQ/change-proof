@@ -5,7 +5,11 @@ import {
   type ChangeImpactService,
   type ChangeType,
 } from '../change-impact';
-import type { ConfigService } from '../config';
+import {
+  DEFAULT_APPROVAL_POLICY,
+  resolveRequiredRolesFromPolicy,
+  type ConfigService,
+} from '../config';
 import { calculateCoverage, isArtifactCovered } from './coverage';
 import { compareGapsCanonical, detectGaps, reconcileGaps } from './gaps';
 import {
@@ -43,6 +47,7 @@ import type {
   PacketDocument,
   PacketPartSummary,
   PacketPdfExportResult,
+  PacketRequiredRole,
   Result,
   ServiceError,
   ServiceErrorCode,
@@ -207,6 +212,16 @@ export function createConfigThresholdPort(configService: ConfigService): Coverag
           coverageThreshold: result.value.coverageThreshold,
           staleDocumentDays: result.value.staleDocumentDays,
         },
+      };
+    },
+    async getApprovalPolicy({ cloudId, correlationId }) {
+      const result = await configService.getConfig({ cloudId, correlationId });
+      if (!result.ok) {
+        return result;
+      }
+      return {
+        ok: true,
+        value: result.value?.approvalPolicy,
       };
     },
   };
@@ -1209,8 +1224,63 @@ export function createCoveragePacketService(
             };
           }
 
-          await repo.updatePacketStatus(data.cloudId, data.changeId, packet.id, 'issued', tx);
-          const issuedPacket: Packet = { ...packet, status: 'issued' };
+          let policy = DEFAULT_APPROVAL_POLICY;
+          if (deps.configPort.getApprovalPolicy) {
+            const policyRes = await deps.configPort.getApprovalPolicy({
+              cloudId: data.cloudId,
+              correlationId,
+            });
+            if (policyRes.ok && policyRes.value) {
+              policy = policyRes.value;
+            }
+          }
+
+          const policyRoleNames = resolveRequiredRolesFromPolicy(
+            policy,
+            change.changeType,
+            change.riskLevel,
+          );
+          const requestedByRole = new Map(
+            (data.requiredRoles ?? []).map((entry) => [entry.role, entry]),
+          );
+          const resolvedRequiredRoles: PacketRequiredRole[] = policyRoleNames.map((role) => {
+            const override = requestedByRole.get(role);
+            const defaultAssignee = policy.roleAssignees?.[role]?.[0];
+            const assigneeId = override?.assigneeId ?? defaultAssignee;
+            return {
+              role,
+              required: true,
+              ...(assigneeId ? { assigneeId } : {}),
+            };
+          });
+          for (const extra of data.requiredRoles ?? []) {
+            if (!policyRoleNames.includes(extra.role as never)) {
+              resolvedRequiredRoles.push({
+                role: extra.role,
+                required: extra.required,
+                ...(extra.assigneeId ? { assigneeId: extra.assigneeId } : {}),
+              });
+            }
+          }
+
+          const defaultDueMs =
+            Date.parse(referenceTime) + (policy.defaultVotingDays ?? 3) * 86_400_000;
+          const resolvedDueAt = data.approvalDueAt ?? new Date(defaultDueMs).toISOString();
+
+          await repo.issuePacketWithPolicy(
+            data.cloudId,
+            data.changeId,
+            packet.id,
+            resolvedRequiredRoles,
+            resolvedDueAt,
+            tx,
+          );
+          const issuedPacket: Packet = {
+            ...packet,
+            status: 'issued',
+            requiredRoles: resolvedRequiredRoles,
+            approvalDueAt: resolvedDueAt,
+          };
 
           if (deps.packetAuditPort) {
             const auditRes = await deps.packetAuditPort.recordPacketEvent({

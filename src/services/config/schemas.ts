@@ -1,9 +1,90 @@
 import { z } from 'zod';
+import type { ApprovalPolicy, ApprovalPolicyRole } from './types';
 
 /**
  * Zod boundary schemas for Configuration Service.
  * Specs: FEAT-008, schema.md (AppConfig), NFR-020, NFR-024.
  */
+
+export const ApprovalPolicyRoleSchema = z.enum([
+  'change_owner',
+  'quality',
+  'manufacturing',
+  'engineering',
+  'manufacturing_engineering',
+  'supplier_quality',
+  'document_control',
+  'plant_operations',
+  'compliance',
+]);
+
+export const ApprovalPolicySchema = z
+  .object({
+    rules: z.record(z.string().min(1), z.array(ApprovalPolicyRoleSchema)),
+    defaultVotingDays: z.number().int().min(1).max(90),
+    roleAssignees: z.record(z.string().min(1), z.array(z.string().min(1))).optional(),
+  })
+  .strict();
+
+const HARDWARE_TYPES = new Set(['design', 'material', 'supplier']);
+const ALL_CHANGE_TYPES = [
+  'design',
+  'material',
+  'process',
+  'supplier',
+  'software',
+  'documentation',
+  'other',
+] as const;
+const ALL_RISK_LEVELS = ['low', 'medium', 'high', 'critical'] as const;
+
+export function buildDefaultApprovalRules(): Record<string, ApprovalPolicyRole[]> {
+  const rules: Record<string, ApprovalPolicyRole[]> = {};
+  for (const changeType of ALL_CHANGE_TYPES) {
+    const isHardware = HARDWARE_TYPES.has(changeType);
+    for (const riskLevel of ALL_RISK_LEVELS) {
+      let roles: ApprovalPolicyRole[];
+      if (isHardware) {
+        if (riskLevel === 'low') {
+          roles = ['engineering', 'quality'];
+        } else if (riskLevel === 'medium') {
+          roles = ['engineering', 'quality', 'manufacturing'];
+        } else {
+          roles =
+            changeType === 'supplier'
+              ? ['engineering', 'quality', 'manufacturing', 'document_control', 'supplier_quality']
+              : ['engineering', 'quality', 'manufacturing', 'document_control'];
+        }
+      } else if (riskLevel === 'low') {
+        roles = ['engineering'];
+      } else if (riskLevel === 'medium') {
+        roles = ['engineering', 'quality'];
+      } else {
+        roles = ['engineering', 'quality', 'document_control'];
+      }
+      rules[`${changeType}:${riskLevel}`] = roles;
+    }
+  }
+  return rules;
+}
+
+export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = {
+  rules: buildDefaultApprovalRules(),
+  defaultVotingDays: 3,
+};
+
+export function resolveRequiredRolesFromPolicy(
+  policy: ApprovalPolicy | undefined,
+  changeType: string,
+  riskLevel: string,
+): ApprovalPolicyRole[] {
+  const key = `${changeType}:${riskLevel}`;
+  const configured = policy?.rules?.[key];
+  if (configured && configured.length > 0) {
+    return Array.from(new Set(configured));
+  }
+  return DEFAULT_APPROVAL_POLICY.rules[key] ?? ['engineering', 'quality'];
+}
 
 export const AppConfigSchema = z
   .object({
@@ -31,6 +112,7 @@ export const AppConfigSchema = z
       .int('Data retention must be a whole number of days.')
       .min(365, 'Data retention must be between 365 and 3650 days.')
       .max(3650, 'Data retention must be between 365 and 3650 days.'),
+    approvalPolicy: ApprovalPolicySchema.optional(),
     updatedBy: z.string().min(1),
     updatedAt: z.string().min(1),
     createdAt: z.string().min(1),

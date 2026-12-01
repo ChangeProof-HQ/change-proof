@@ -70,6 +70,10 @@
       "maximum": 3650,
       "description": "Retention period for change, approval, and audit records."
     },
+    "approvalPolicy": {
+      "type": ["object", "null"],
+      "description": "CCB role-based approval policy, default voting SLA days, and optional default role assignees."
+    },
     "updatedBy": {
       "type": "string",
       "description": "Atlassian account ID of the last administrator to update the configuration. Personal data."

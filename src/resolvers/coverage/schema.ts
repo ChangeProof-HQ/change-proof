@@ -223,6 +223,16 @@ export const IssuePacketRequestSchema = z
   .object({
     changeId: z.string().trim().min(1),
     packetId: z.string().trim().min(1).optional(),
+    requiredRoles: z
+      .array(
+        z.object({
+          role: z.string().trim().min(1),
+          required: z.boolean(),
+          assigneeId: z.string().trim().min(1).optional(),
+        }),
+      )
+      .optional(),
+    approvalDueAt: z.string().datetime().optional(),
     idempotencyKey: IdempotencyKeySchema,
   })
   .strict();

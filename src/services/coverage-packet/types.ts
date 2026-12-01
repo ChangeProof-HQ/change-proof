@@ -144,6 +144,12 @@ export interface ResolveCoverageGapResult {
 
 export type PacketStatus = 'draft' | 'issued' | 'superseded';
 
+export interface PacketRequiredRole {
+  role: string;
+  required: boolean;
+  assigneeId?: string;
+}
+
 export interface Packet {
   id: string;
   changeId: string;
@@ -154,6 +160,8 @@ export interface Packet {
   generatedBy: string;
   generatedAt: string;
   summary: string;
+  requiredRoles?: PacketRequiredRole[];
+  approvalDueAt?: string;
   createdAt: string;
 }
 
@@ -343,6 +351,10 @@ export interface CoverageConfigPort {
     cloudId: string;
     correlationId?: string;
   }): Promise<Result<Pick<AppConfig, 'coverageThreshold' | 'staleDocumentDays'>>>;
+  getApprovalPolicy?(params: {
+    cloudId: string;
+    correlationId?: string;
+  }): Promise<Result<AppConfig['approvalPolicy']>>;
 }
 
 export interface CertificationExpiryPort {
