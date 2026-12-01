@@ -145,7 +145,41 @@ function renderPacket(apiClient: CcbPacketApiClient, issueKey = 'ECO-104') {
   );
 }
 
-describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-034)', () => {
+/** Controlled promise so async mutations can be held in their pending state for assertions. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
+const EXPORT_RESULT = {
+  packetId: 'pkt-1',
+  version: 1,
+  fileName: 'ECO-104-packet-v1.pdf',
+  mimeType: 'application/pdf',
+  contentBase64: 'JVBERi0xLjQK',
+  byteLength: 10,
+  linkCount: 1,
+};
+
+function makeApiClient(overrides: Partial<CcbPacketApiClient>, doc: PacketDocument) {
+  return {
+    getPacket: vi.fn().mockResolvedValue(doc),
+    listPackets: vi.fn().mockResolvedValue([doc.packet]),
+    generatePacket: vi.fn().mockResolvedValue(doc),
+    issuePacket: vi.fn().mockResolvedValue(doc),
+    exportPacketPdf: vi.fn().mockResolvedValue(EXPORT_RESULT),
+    listApprovals: vi.fn().mockResolvedValue({ items: [], total: 0 }),
+    recordApproval: vi.fn(),
+    ...overrides,
+  } satisfies CcbPacketApiClient;
+}
+
+describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', () => {
   it('renders coverage statement, conditional banner, redacts restricted artifact title, and records approval', async () => {
     const user = userEvent.setup();
     const doc = makePacketDoc();
@@ -167,29 +201,13 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-034)', () => {
       auditEventId: 'evt-1',
     });
 
-    const apiClient: CcbPacketApiClient = {
-      getPacket: vi.fn().mockResolvedValue(doc),
-      listPackets: vi.fn().mockResolvedValue([doc.packet]),
-      generatePacket: vi.fn().mockResolvedValue(doc),
-      issuePacket: vi.fn().mockResolvedValue(doc),
-      exportPacketPdf: vi.fn().mockResolvedValue({
-        packetId: 'pkt-1',
-        version: 1,
-        fileName: 'ECO-104-packet-v1.pdf',
-        mimeType: 'application/pdf',
-        contentBase64: 'JVBERi0xLjQK',
-        byteLength: 10,
-        linkCount: 1,
-      }),
-      listApprovals: vi.fn().mockResolvedValue({ items: [], total: 0 }),
-      recordApproval,
-      resolveUsers: vi.fn().mockResolvedValue({ 'acc-maya': 'Maya Lin', 'acc-darius': 'Darius' }),
-    };
+    const apiClient = makeApiClient({ recordApproval }, doc);
 
     renderPacket(apiClient);
 
     expect(await screen.findByText('1 of 2 artifacts checked (1 unreadable)')).toBeInTheDocument();
-    expect(screen.getByText(/Conditional packet/i)).toBeInTheDocument();
+    expect(screen.getByText('Conditional packet')).toBeInTheDocument();
+    expect(screen.getByText('1 unreadable artifact')).toBeInTheDocument();
     expect(screen.getByText('Assembly SOP')).toBeInTheDocument();
     expect(screen.queryByText('SECRET TITLE MUST NOT RENDER')).not.toBeInTheDocument();
     expect(screen.getAllByText('CONF-999').length).toBeGreaterThan(0);
@@ -211,35 +229,92 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-034)', () => {
     });
   });
 
-  it('renders superseded banner and exports PDF', async () => {
+  it('exposes both packet tables with an accessible name, column headers, and row headers', async () => {
+    const doc = makePacketDoc();
+    const apiClient = makeApiClient({}, doc);
+
+    const { container } = renderPacket(apiClient);
+
+    await screen.findByText('Coverage statement');
+    expect(
+      screen.getByText('Artifact register summary for packet v1', { selector: 'caption' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Coverage gaps recorded for packet v1', { selector: 'caption' }),
+    ).toBeInTheDocument();
+    // 7 artifact-table headers + 5 gap-table headers.
+    expect(screen.getAllByRole('columnheader')).toHaveLength(12);
+    // One row header per row's first column: 2 artifact rows + 1 gap row.
+    expect(screen.getAllByRole('rowheader')).toHaveLength(3);
+    // The external reference glyph is a semantic Atlassian icon, not a text arrow.
+    expect(container.querySelector('.cp-packet-artifact-cell .cp-icon svg')).toBeInTheDocument();
+  });
+
+  it('announces the loading skeleton as busy', async () => {
+    const apiClient = makeApiClient(
+      { getPacket: vi.fn().mockImplementation(() => new Promise(() => {})) },
+      makePacketDoc(),
+    );
+
+    renderPacket(apiClient);
+
+    expect(screen.getByLabelText('Loading packet')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.queryByText('Coverage statement')).not.toBeInTheDocument();
+  });
+
+  it('renders the blocked banner and disables decision controls when the packet is blocked', async () => {
+    const doc = makePacketDoc({
+      coverageSummary: {
+        ...makePacketDoc().coverageSummary,
+        packetBlocked: true,
+      },
+    });
+    const apiClient = makeApiClient({}, doc);
+
+    renderPacket(apiClient);
+
+    expect(await screen.findByText('Packet blocked')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled();
+  });
+
+  it('renders the unreadable-artifact banner independently of the open-gap conditional state', async () => {
+    const doc = makePacketDoc({ isConditional: false, conditionalReasons: [] });
+    const apiClient = makeApiClient({}, doc);
+
+    renderPacket(apiClient);
+
+    expect(await screen.findByText('1 unreadable artifact')).toBeInTheDocument();
+    expect(screen.queryByText('Conditional packet')).not.toBeInTheDocument();
+    // The reason renders in the banner and in the coverage statement's unreadable list.
+    expect(screen.getAllByText(/User lacks Confluence page permission/).length).toBeGreaterThan(0);
+  });
+
+  it('renders the empty state and generate action when no packet exists', async () => {
+    const getPacket = vi
+      .fn()
+      .mockRejectedValue(
+        Object.assign(new Error('No packet found for this change.'), { code: 'NOT_FOUND' }),
+      );
+    const generatePacket = vi.fn().mockResolvedValue(makePacketDoc());
+    const apiClient = makeApiClient({ getPacket, generatePacket }, makePacketDoc());
+
+    renderPacket(apiClient);
+
+    expect(await screen.findByText('No CCB packet generated yet')).toBeInTheDocument();
+    expect(screen.queryByText('Coverage statement')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Generate packet' })).toBeInTheDocument();
+  });
+
+  it('renders the superseded banner, disabled decisions, and a working export', async () => {
     const user = userEvent.setup();
     const doc = makePacketDoc({
-      packet: {
-        ...makePacketDoc().packet,
-        status: 'superseded',
-      },
+      packet: { ...makePacketDoc().packet, status: 'superseded' },
       isSuperseded: true,
       supersededReasons: ['Artifact register modified after packet issue'],
     });
-    const exportPacketPdf = vi.fn().mockResolvedValue({
-      packetId: 'pkt-1',
-      version: 1,
-      fileName: 'ECO-104-packet-v1.pdf',
-      mimeType: 'application/pdf',
-      contentBase64: 'JVBERi0xLjQK',
-      byteLength: 10,
-      linkCount: 1,
-    });
-
-    const apiClient: CcbPacketApiClient = {
-      getPacket: vi.fn().mockResolvedValue(doc),
-      listPackets: vi.fn().mockResolvedValue([doc.packet]),
-      generatePacket: vi.fn().mockResolvedValue(doc),
-      issuePacket: vi.fn().mockResolvedValue(doc),
-      exportPacketPdf,
-      listApprovals: vi.fn().mockResolvedValue({ items: [], total: 0 }),
-      recordApproval: vi.fn(),
-    };
+    const exportPacketPdf = vi.fn().mockResolvedValue(EXPORT_RESULT);
+    const apiClient = makeApiClient({ exportPacketPdf }, doc);
 
     renderPacket(apiClient);
 
@@ -254,17 +329,111 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-034)', () => {
     expect(await screen.findByText('Exported ECO-104-packet-v1.pdf.')).toBeInTheDocument();
   });
 
+  it('renders a spinner on the export action while the PDF generates', async () => {
+    const user = userEvent.setup();
+    const exportGate = deferred<unknown>();
+    const exportPacketPdf = vi.fn().mockReturnValue(exportGate.promise);
+    const apiClient = makeApiClient({ exportPacketPdf }, makePacketDoc());
+
+    const { container } = renderPacket(apiClient);
+
+    await screen.findByText('Coverage statement');
+    await user.click(screen.getByRole('button', { name: 'Export packet' }));
+
+    const exportButton = screen.getByRole('button', { name: /Generating PDF/ });
+    expect(exportButton).toBeDisabled();
+    expect(container.querySelector('.cp-packet-spinner')).toBeInTheDocument();
+
+    exportGate.resolve(EXPORT_RESULT);
+    expect(await screen.findByText('Exported ECO-104-packet-v1.pdf.')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(container.querySelector('.cp-packet-spinner')).not.toBeInTheDocument();
+    });
+  });
+
+  it('disables the generate confirmation while the packet generates', async () => {
+    const user = userEvent.setup();
+    const doc = makePacketDoc({
+      packet: { ...makePacketDoc().packet, status: 'superseded' },
+      isSuperseded: true,
+    });
+    const generateGate = deferred<PacketDocument>();
+    const generatePacket = vi.fn().mockReturnValue(generateGate.promise);
+    const apiClient = makeApiClient({ generatePacket }, doc);
+
+    renderPacket(apiClient);
+
+    await screen.findByText('Superseded packet');
+    const [generateButton] = screen.getAllByRole('button', { name: 'Generate new version' });
+    expect(generateButton).toBeDefined();
+    await user.click(generateButton!);
+
+    const confirmButton = screen.getByRole('button', { name: 'Generate packet' });
+    await user.click(confirmButton);
+
+    expect(generatePacket).toHaveBeenCalledTimes(1);
+    expect(confirmButton).toBeDisabled();
+
+    generateGate.resolve(doc);
+  });
+
+  it('disables the approval form while the decision submits', async () => {
+    const user = userEvent.setup();
+    const approvalGate = deferred<unknown>();
+    const recordApproval = vi.fn().mockReturnValue(approvalGate.promise);
+    const apiClient = makeApiClient({ recordApproval }, makePacketDoc());
+
+    renderPacket(apiClient);
+
+    await screen.findByText('Coverage statement');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.selectOptions(screen.getByLabelText('Board role'), 'quality');
+    await user.type(screen.getByLabelText('Approval comment'), 'Approved with condition.');
+    await user.click(screen.getByRole('button', { name: 'Record approval' }));
+
+    const submitButton = screen.getByRole('button', { name: 'Submitting…' });
+    expect(submitButton).toBeDisabled();
+    expect(screen.getByLabelText('Board role')).toBeDisabled();
+    expect(screen.getByLabelText('Approval comment')).toBeDisabled();
+
+    approvalGate.resolve({
+      approval: {
+        id: 'appr-1',
+        changeId: 'ECO-104',
+        packetId: 'pkt-1',
+        approverId: 'acc-darius',
+        role: 'quality',
+        decision: 'approved',
+        comment: 'Approved with condition.',
+        decidedAt: '2026-12-01T09:00:00Z',
+        packetVersion: 1,
+        createdAt: '2026-12-01T09:00:00Z',
+      },
+      deduplicated: false,
+      changeStatusUpdated: true,
+      auditEventId: 'evt-1',
+    });
+  });
+
+  it('renders inline validation errors when role or comment are missing', async () => {
+    const user = userEvent.setup();
+    const recordApproval = vi.fn();
+    const apiClient = makeApiClient({ recordApproval }, makePacketDoc());
+
+    renderPacket(apiClient);
+
+    await screen.findByText('Coverage statement');
+    await user.click(screen.getByRole('button', { name: 'Approve' }));
+    await user.click(screen.getByRole('button', { name: 'Record approval' }));
+
+    expect(await screen.findByText('Select your board role.')).toBeInTheDocument();
+    expect(screen.getByText('Enter an approval comment.')).toBeInTheDocument();
+    expect(recordApproval).not.toHaveBeenCalled();
+  });
+
   it('renders permission denied without packet content on FORBIDDEN error', async () => {
     const err = Object.assign(new Error('You do not have permission.'), { code: 'FORBIDDEN' });
-    const apiClient: CcbPacketApiClient = {
-      getPacket: vi.fn().mockRejectedValue(err),
-      listPackets: vi.fn(),
-      generatePacket: vi.fn(),
-      issuePacket: vi.fn(),
-      exportPacketPdf: vi.fn(),
-      listApprovals: vi.fn(),
-      recordApproval: vi.fn(),
-    };
+    const apiClient = makeApiClient({ getPacket: vi.fn().mockRejectedValue(err) }, makePacketDoc());
 
     renderPacket(apiClient);
 

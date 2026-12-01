@@ -6,6 +6,7 @@ import { AppShell } from '../../components/AppShell';
 import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { EmptyState } from '../../components/EmptyState';
+import { SemanticIcon } from '../../components/icons';
 import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
 import { ApprovalForm } from '../../components/dialogs/ApprovalForm';
 import type {
@@ -252,7 +253,12 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const isBlocked = Boolean(packetDoc?.coverageSummary.packetBlocked);
   const isIssued = packetDoc?.packet.status === 'issued';
   const isDraft = packetDoc?.packet.status === 'draft';
-  const unreadableCount = packetDoc?.coverageStatement.unreadableArtifacts.length ?? 0;
+  // Unreadable state keys on the register itself (03-ccb-packet.md: accessStatus other than
+  // available), independent of the open-gap conditional state.
+  const unreadableArtifacts = (packetDoc?.artifactSummary ?? []).filter(
+    (artifact) => artifact.accessStatus !== 'available',
+  );
+  const unreadableCount = unreadableArtifacts.length;
 
   return (
     <AppShell
@@ -296,7 +302,15 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 onClick={() => exportPdfMutation.mutate()}
                 disabled={exportPdfMutation.isPending}
               >
-                {exportPdfMutation.isPending ? 'Generating PDF…' : 'Export packet'}
+                {exportPdfMutation.isPending ? (
+                  <>
+                    {/* Visual progress cue; the label text carries the state for assistive tech. */}
+                    <span className="cp-packet-spinner" aria-hidden="true" />
+                    Generating PDF…
+                  </>
+                ) : (
+                  'Export packet'
+                )}
               </button>
             </div>
           ) : null}
@@ -320,7 +334,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
         ) : null}
 
         {packetQuery.isLoading ? (
-          <section aria-label="Loading packet" className="cp-packet">
+          <section aria-label="Loading packet" aria-busy="true" className="cp-packet">
             <div className="cp-packet-skeleton" />
             <div className="cp-packet-skeleton" />
             <div className="cp-packet-skeleton" />
@@ -408,12 +422,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
             {packetDoc.isConditional ? (
               <div className="cp-packet-banner cp-packet-banner--warning" role="status">
                 <div className="cp-packet-banner-body">
-                  <p className="cp-packet-banner-title">
-                    Conditional packet
-                    {unreadableCount > 0
-                      ? ` (${unreadableCount} unreadable artifact${unreadableCount === 1 ? '' : 's'})`
-                      : ''}
-                  </p>
+                  <p className="cp-packet-banner-title">Conditional packet</p>
                   {packetDoc.conditionalReasons.length > 0 ? (
                     <ul className="cp-packet-banner-list">
                       {packetDoc.conditionalReasons.map((reason) => (
@@ -423,6 +432,34 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                   ) : (
                     <p className="cp-packet-banner-text">
                       Open gaps or unreadable artifacts require board attention.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Rendered whenever any artifact is unreadable, even without an open-gap conditional
+                packet (03-ccb-packet.md, screen state "unreadable artifacts"). */}
+            {unreadableCount > 0 ? (
+              <div className="cp-packet-banner cp-packet-banner--warning" role="status">
+                <div className="cp-packet-banner-body">
+                  <p className="cp-packet-banner-title">
+                    {unreadableCount} unreadable artifact{unreadableCount === 1 ? '' : 's'}
+                  </p>
+                  {packetDoc.coverageStatement.unreadableArtifacts.length > 0 ? (
+                    <ul className="cp-packet-banner-list">
+                      {packetDoc.coverageStatement.unreadableArtifacts.map((item) => (
+                        <li key={item.id}>
+                          <span className="cp-packet-mono">{item.artifactRef}</span> —{' '}
+                          <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
+                          {item.reason})
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="cp-packet-banner-text">
+                      Some artifacts in the register could not be read; review their access state in
+                      the artifact register below.
                     </p>
                   )}
                 </div>
@@ -621,6 +658,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
               ) : (
                 <div className="cp-packet-table-wrap">
                   <table className="cp-packet-table">
+                    <caption className="cp-sr-only">
+                      Artifact register summary for packet v{packetDoc.packet.version}
+                    </caption>
                     <thead>
                       <tr>
                         <th scope="col">Artifact</th>
@@ -643,7 +683,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                         );
                         return (
                           <tr key={artifact.id}>
-                            <td>
+                            <th scope="row">
                               {isAvailable && href ? (
                                 <span className="cp-packet-artifact-cell">
                                   <a
@@ -663,8 +703,11 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                                     }}
                                   >
                                     {artifact.title ?? artifact.artifactRef}
-                                  </a>{' '}
-                                  <span className="cp-packet-mono">({artifact.artifactRef}) ↗</span>
+                                  </a>
+                                  <span className="cp-packet-mono">
+                                    ({artifact.artifactRef})
+                                    <SemanticIcon name="external-link" />
+                                  </span>
                                 </span>
                               ) : isAvailable && artifact.title ? (
                                 <span>
@@ -674,7 +717,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                               ) : (
                                 <span className="cp-packet-mono">{artifact.artifactRef}</span>
                               )}
-                            </td>
+                            </th>
                             <td>{formatLabel(artifact.artifactType)}</td>
                             <td>{artifact.relationships.map(formatLabel).join(', ')}</td>
                             <td>
@@ -708,6 +751,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
               ) : (
                 <div className="cp-packet-table-wrap">
                   <table className="cp-packet-table">
+                    <caption className="cp-sr-only">
+                      Coverage gaps recorded for packet v{packetDoc.packet.version}
+                    </caption>
                     <thead>
                       <tr>
                         <th scope="col">Gap type</th>
@@ -720,7 +766,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     <tbody>
                       {packetDoc.coverageStatement.gaps.map((gap) => (
                         <tr key={gap.id}>
-                          <td>{formatLabel(gap.gapType)}</td>
+                          <th scope="row">{formatLabel(gap.gapType)}</th>
                           <td>{gap.description}</td>
                           <td>{formatLabel(gap.severity)}</td>
                           <td>{formatLabel(gap.status)}</td>

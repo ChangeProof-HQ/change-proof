@@ -9,6 +9,7 @@ import CloseIcon from '@atlaskit/icon/core/close';
 import DataFlowIcon from '@atlaskit/icon/core/data-flow';
 import DownloadIcon from '@atlaskit/icon/core/download';
 import FilterIcon from '@atlaskit/icon/core/filter';
+import LinkExternalIcon from '@atlaskit/icon/core/link-external';
 import LinkBrokenIcon from '@atlaskit/icon/core/link-broken';
 import PersonIcon from '@atlaskit/icon/core/person';
 import SearchIcon from '@atlaskit/icon/core/search';
@@ -26,6 +27,7 @@ export type SemanticIconName =
   | 'search'
   | 'filter'
   | 'download'
+  | 'external-link'
   | 'chevron-down'
   | 'close'
   | 'clock'
@@ -43,6 +45,7 @@ export type SemanticIconName =
  * - `disposition` — a recorded disposition decision (check circle).
  * - `coverage` — the covered share of a range (bar chart).
  * - `gap` — a break in an otherwise connected chain (broken link).
+ * - `external-link` — a reference that opens outside the app (link with outgoing arrow).
  */
 const ICON_GLYPHS: Record<SemanticIconName, ComponentType<NewCoreIconProps>> = {
   impact: DataFlowIcon,
@@ -53,6 +56,7 @@ const ICON_GLYPHS: Record<SemanticIconName, ComponentType<NewCoreIconProps>> = {
   search: SearchIcon,
   filter: FilterIcon,
   download: DownloadIcon,
+  'external-link': LinkExternalIcon,
   'chevron-down': ChevronDownIcon,
   close: CloseIcon,
   clock: ClockIcon,
