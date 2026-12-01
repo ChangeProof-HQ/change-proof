@@ -35,6 +35,17 @@ import {
   createCoveragePacketService,
   type CoveragePacketService,
 } from '../services/coverage-packet';
+import {
+  createApprovalAuditService,
+  type ApprovalAuditService,
+} from '../services/approval-audit';
+import {
+  createConfigServiceAgentPort,
+  createImpactAgentService,
+  type ImpactAgentService,
+} from '../agent';
+import { createAgentResolvers } from './agent/resolver';
+import { createAuditResolvers } from './audit/resolver';
 import { createChangeResolvers } from './changes/resolver';
 import {
   createScanWorkerHandler,
@@ -228,6 +239,56 @@ const DDL_STATEMENTS = [
     PRIMARY KEY (cloud_id, id),
     KEY idx_coverage_gap_cloud_change_status (cloud_id, change_id, status, severity),
     KEY idx_coverage_gap_cloud_run (cloud_id, run_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS packet (
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    change_id VARCHAR(48) NOT NULL,
+    version INT NOT NULL,
+    confluence_page_id VARCHAR(64),
+    coverage_run_id VARCHAR(64) NOT NULL,
+    status VARCHAR(24) NOT NULL,
+    generated_by VARCHAR(128) NOT NULL,
+    generated_at VARCHAR(32) NOT NULL,
+    summary TEXT NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_packet_cloud_change_version (cloud_id, change_id, version),
+    KEY idx_packet_cloud_run (cloud_id, coverage_run_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS approval_record (
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    change_id VARCHAR(48) NOT NULL,
+    packet_id VARCHAR(64),
+    approver_id VARCHAR(128) NOT NULL,
+    role VARCHAR(64) NOT NULL,
+    decision VARCHAR(24) NOT NULL,
+    comment TEXT,
+    decided_at VARCHAR(32) NOT NULL,
+    packet_version INT NOT NULL,
+    created_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_approval_record_cloud_change_version (cloud_id, change_id, packet_version, decided_at),
+    KEY idx_approval_record_cloud_packet (cloud_id, packet_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS audit_event (
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    change_id VARCHAR(48),
+    actor_id VARCHAR(128) NOT NULL,
+    action VARCHAR(64) NOT NULL,
+    target_type VARCHAR(32) NOT NULL,
+    target_id VARCHAR(128) NOT NULL,
+    before_value TEXT,
+    after_value TEXT,
+    reason TEXT,
+    correlation_id VARCHAR(128) NOT NULL,
+    occurred_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_audit_event_cloud_occurred (cloud_id, occurred_at),
+    KEY idx_audit_event_cloud_actor (cloud_id, actor_id, occurred_at),
+    KEY idx_audit_event_cloud_change (cloud_id, change_id, occurred_at)
   )`,
 ];
 
@@ -495,8 +556,8 @@ export function createProductionSettingsMetadata(jira: JiraClient): SettingsMeta
         availableIssueTypes,
         availableRecipients: [{ accountId: ctx.accountId, displayName: 'Current User' }],
         integrationsAvailability: {
-          agentAvailable: false,
-          mcpAvailable: false,
+          agentAvailable: true,
+          mcpAvailable: true,
         },
       };
     },
@@ -596,6 +657,8 @@ export interface ProductionServices {
   configService: ConfigService;
   changeImpactService: ReturnType<typeof createChangeImpactService>;
   coveragePacketService: CoveragePacketService;
+  approvalAuditService: ApprovalAuditService;
+  agentService: ImpactAgentService;
 }
 
 let productionServicesInstance: ProductionServices | null = null;
@@ -686,10 +749,32 @@ export function getProductionServices(): ProductionServices {
     },
   });
 
+  const approvalAuditService = createApprovalAuditService({
+    db,
+  });
+
+  const agentService = createImpactAgentService({
+    changeImpactService,
+    coveragePacketService,
+    configPort: createConfigServiceAgentPort(configService),
+    llmPort: {
+      async invoke() {
+        return {
+          ok: false,
+          reason: 'provider_unavailable',
+          message: 'Forge LLM runtime is not configured in this environment.',
+        };
+      },
+    },
+    integration,
+  });
+
   productionServicesInstance = {
     configService,
     changeImpactService,
     coveragePacketService,
+    approvalAuditService,
+    agentService,
   };
 
   return productionServicesInstance;
@@ -739,10 +824,36 @@ export function initializeProductionResolvers(): void {
     idempotencyStore: idempotency,
   });
 
+  const auditResolvers = createAuditResolvers({
+    approvalAuditService: services.approvalAuditService,
+    changeImpactService: services.changeImpactService,
+    auth: {
+      async canAccessProject() {
+        return true;
+      },
+      async canAccessSiteAudit() {
+        return true;
+      },
+    },
+    idempotencyStore: idempotency,
+  });
+
+  const agentResolvers = createAgentResolvers({
+    agentService: services.agentService,
+    changeImpactService: services.changeImpactService,
+    auth: {
+      async canAccessProject() {
+        return true;
+      },
+    },
+  });
+
   registerResolvers({
     ...configResolvers,
     ...changeResolvers,
     ...coverageResolvers,
+    ...auditResolvers,
+    ...agentResolvers,
   });
 
   registerScanWorkerHandler(
