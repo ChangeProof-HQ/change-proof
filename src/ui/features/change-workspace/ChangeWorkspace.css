@@ -252,6 +252,12 @@
   text-decoration: underline;
 }
 
+/* The external-link marker rides on the .cp-icon token sizing (--icon-sm) and is muted
+   below the link text color; the glyph itself comes from the semantic icon map. */
+.cp-change-external-icon {
+  color: var(--text-secondary);
+}
+
 .cp-change-owner-cell {
   display: flex;
   align-items: center;

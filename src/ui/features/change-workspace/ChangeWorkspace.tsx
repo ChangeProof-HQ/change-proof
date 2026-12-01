@@ -18,6 +18,7 @@ import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
+import { SemanticIcon } from '../../components/icons';
 import { StatusBadge } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
@@ -1315,6 +1316,10 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                       }
                                     >
                                       {artifact.artifactRef}
+                                      <SemanticIcon
+                                        name="external-link"
+                                        className="cp-change-external-icon"
+                                      />
                                     </a>
                                   ) : (
                                     artifact.artifactRef
@@ -1335,6 +1340,10 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         }
                                       >
                                         {artifact.title ?? 'Untitled'}
+                                        <SemanticIcon
+                                          name="external-link"
+                                          className="cp-change-external-icon"
+                                        />
                                       </a>
                                     ) : (
                                       (artifact.title ?? 'Untitled')
@@ -1691,6 +1700,10 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         onClick={(event) => handleArtifactLinkClick(event, gapHref)}
                                       >
                                         {gap.artifactRef}
+                                        <SemanticIcon
+                                          name="external-link"
+                                          className="cp-change-external-icon"
+                                        />
                                       </a>
                                     ) : (
                                       (gap.artifactRef ?? '—')
