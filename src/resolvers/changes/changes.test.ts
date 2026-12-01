@@ -85,6 +85,7 @@ function makeMockService(): ChangeImpactService {
       },
     })),
     getChange: vi.fn(async () => ({ ok: true as const, value: makeChange() })),
+    updateChange: vi.fn(async () => ({ ok: true as const, value: makeChange() })),
     markChangeOrphaned: vi.fn(async () => ({
       ok: true as const,
       value: makeChange({ status: 'orphaned' }),

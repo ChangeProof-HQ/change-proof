@@ -45,6 +45,7 @@ export interface RegisteredResolvers {
   listChanges?: ResolverFn;
   createChange?: ResolverFn;
   getChange?: ResolverFn;
+  updateChange?: ResolverFn;
   startScan?: ResolverFn;
   getScanStatus?: ResolverFn;
   listImpactArtifacts?: ResolverFn;
@@ -102,6 +103,7 @@ resolver.define('exportSettings', withErrorBoundary('exportSettings', dispatch('
 resolver.define('listChanges', withErrorBoundary('listChanges', dispatch('listChanges')));
 resolver.define('createChange', withErrorBoundary('createChange', dispatch('createChange')));
 resolver.define('getChange', withErrorBoundary('getChange', dispatch('getChange')));
+resolver.define('updateChange', withErrorBoundary('updateChange', dispatch('updateChange')));
 resolver.define('startScan', withErrorBoundary('startScan', dispatch('startScan')));
 resolver.define('getScanStatus', withErrorBoundary('getScanStatus', dispatch('getScanStatus')));
 resolver.define(

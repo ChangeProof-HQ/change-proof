@@ -334,6 +334,7 @@ export interface ChangeImpactService {
   createChange(input: unknown): Promise<Result<ChangeRecord>>;
   listChanges(input: unknown): Promise<Result<ChangeListResult>>;
   getChange(input: unknown): Promise<Result<ChangeRecord>>;
+  updateChange(input: unknown): Promise<Result<ChangeRecord>>;
   markChangeOrphaned(input: unknown): Promise<Result<ChangeRecord>>;
   startScan(input: unknown): Promise<Result<StartScanResult>>;
   processScanBatch(input: unknown): Promise<Result<CoverageRun>>;

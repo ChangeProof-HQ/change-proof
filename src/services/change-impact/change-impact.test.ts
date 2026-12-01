@@ -692,4 +692,60 @@ describe('ChangeImpactService', () => {
       expect(listed.value.items[0]?.ownerId).toBe('acc-max');
     }
   });
+
+  it('updates implementationDate and editable change fields, and blocks updates when orphaned', async () => {
+    const harness = createTestHarness();
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-upd-1',
+      jiraIssueKey: 'ECO-55',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Original title',
+      description: 'Original desc',
+      changeType: 'design',
+      partId: 'PART-100',
+      reason: 'Original reason',
+      ownerId: 'acc-maya',
+      riskLevel: 'medium',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const updated = await harness.service.updateChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-upd-2',
+      changeId: created.value.id,
+      implementationDate: '2026-12-20',
+      riskLevel: 'high',
+      partId: 'PART-200',
+      title: 'Updated title',
+    });
+    expect(updated.ok).toBe(true);
+    if (updated.ok) {
+      expect(updated.value.implementationDate).toBe('2026-12-20');
+      expect(updated.value.riskLevel).toBe('high');
+      expect(updated.value.partId).toBe('PART-200');
+      expect(updated.value.title).toBe('Updated title');
+    }
+
+    await harness.service.markChangeOrphaned({
+      cloudId: 'cloud-1',
+      correlationId: 'c-upd-3',
+      changeId: created.value.id,
+    });
+    const blocked = await harness.service.updateChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-upd-4',
+      changeId: created.value.id,
+      implementationDate: '2026-12-25',
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe('CONFLICT');
+    }
+  });
 });

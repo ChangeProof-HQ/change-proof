@@ -167,6 +167,35 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       } as unknown as T;
     }
 
+    case 'updateChange': {
+      const changeKey = (p.changeId as string) ?? 'ECO-1';
+      return {
+        id: changeKey,
+        cloudId: 'cloud-standalone',
+        jiraIssueKey: changeKey,
+        projectId: '10001',
+        title: (p.title as string) ?? `${changeKey} Change`,
+        description: (p.description as string) ?? 'Standalone mock change description',
+        changeType: (p.changeType as string) ?? 'design',
+        partId: (p.partId as string) ?? 'PART-1',
+        reason: (p.reason as string) ?? 'Standalone development preview',
+        disposition: 'pending',
+        status: 'draft',
+        ownerId: (p.ownerId as string) ?? 'acc-maya',
+        createdBy: 'acc-maya',
+        implementationDate:
+          p.implementationDate === null
+            ? undefined
+            : ((p.implementationDate as string) ?? '2026-12-15'),
+        riskLevel: (p.riskLevel as string) ?? 'medium',
+        coveragePercent: 0,
+        coverageStatus: 'not_started',
+        lastScanAt: null,
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as T;
+    }
+
     case 'getScanStatus': {
       const changeId = (p.changeId as string) ?? 'ECO-1';
       return {

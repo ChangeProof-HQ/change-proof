@@ -12,6 +12,7 @@ import {
   ResolveCoverageGapResponseSchema,
   StartScanResponseSchema,
   UpdateArtifactDispositionInputSchema,
+  UpdateChangeInputSchema,
   type AddManualArtifactInput,
   type ArtifactDisposition,
   type AccessStatus,
@@ -24,6 +25,7 @@ import {
   type ResolveCoverageGapResponse,
   type StartScanResponse,
   type UpdateArtifactDispositionInput,
+  type UpdateChangeInput,
 } from './changeWorkspaceSchema';
 
 export interface ListArtifactsParams {
@@ -36,6 +38,7 @@ export interface ListArtifactsParams {
 
 export interface ChangeWorkspaceApiClient {
   getChange: (changeId: string) => Promise<ChangeRecord>;
+  updateChange?: (input: UpdateChangeInput) => Promise<ChangeRecord>;
   startScan: (changeId: string) => Promise<StartScanResponse>;
   getScanStatus: (changeId: string, runId?: string) => Promise<GetScanStatusResponse>;
   listImpactArtifacts: (params: ListArtifactsParams) => Promise<ListImpactArtifactsResponse>;
@@ -54,6 +57,11 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
   return {
     async getChange(changeId: string): Promise<ChangeRecord> {
       const raw = await invokeBridge<unknown>('getChange', { changeId });
+      return ChangeRecordSchema.parse(raw);
+    },
+    async updateChange(input: UpdateChangeInput): Promise<ChangeRecord> {
+      const validated = UpdateChangeInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('updateChange', validated);
       return ChangeRecordSchema.parse(raw);
     },
     async startScan(changeId: string): Promise<StartScanResponse> {

@@ -447,14 +447,57 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       patch: Partial<
         Pick<
           ChangeRecord,
-          'status' | 'coveragePercent' | 'coverageStatus' | 'lastScanAt' | 'updatedAt'
+          | 'title'
+          | 'description'
+          | 'changeType'
+          | 'partId'
+          | 'reason'
+          | 'ownerId'
+          | 'riskLevel'
+          | 'status'
+          | 'coveragePercent'
+          | 'coverageStatus'
+          | 'lastScanAt'
+          | 'updatedAt'
         >
-      >,
+      > & { implementationDate?: string | null },
       executor: SqlExecutor = db,
     ): Promise<void> {
       const setClauses: string[] = [];
       const params: SqlParameter[] = [];
 
+      if (patch.title !== undefined) {
+        setClauses.push('title = ?');
+        params.push(patch.title);
+      }
+      if (patch.description !== undefined) {
+        setClauses.push('description = ?');
+        params.push(patch.description);
+      }
+      if (patch.changeType !== undefined) {
+        setClauses.push('change_type = ?');
+        params.push(patch.changeType);
+      }
+      if (patch.partId !== undefined) {
+        setClauses.push('part_id = ?');
+        params.push(patch.partId);
+      }
+      if (patch.reason !== undefined) {
+        setClauses.push('reason = ?');
+        params.push(patch.reason);
+      }
+      if (patch.ownerId !== undefined) {
+        setClauses.push('owner_id = ?');
+        params.push(patch.ownerId);
+      }
+      if (patch.implementationDate !== undefined) {
+        setClauses.push('implementation_date = ?');
+        params.push(patch.implementationDate);
+      }
+      if (patch.riskLevel !== undefined) {
+        setClauses.push('risk_level = ?');
+        params.push(patch.riskLevel);
+      }
       if (patch.status !== undefined) {
         setClauses.push('status = ?');
         params.push(patch.status);

@@ -34,6 +34,7 @@ import {
   type ManualArtifactDraft,
   type ResolveCoverageGapInput,
   type UpdateArtifactDispositionInput,
+  type UpdateChangeInput,
 } from './changeWorkspaceSchema';
 import './ChangeWorkspace.css';
 
@@ -136,6 +137,29 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const [activeRunId, setActiveRunId] = useState<string | undefined>(undefined);
   const [announcement, setAnnouncement] = useState('');
   const [ownerDrafts, setOwnerDrafts] = useState<Record<string, string>>({});
+  const [implDateDraft, setImplDateDraft] = useState<string | undefined>(undefined);
+  const [changeUpdateError, setChangeUpdateError] = useState<string | null>(null);
+  const [isEditChangeOpen, setIsEditChangeOpen] = useState(false);
+  const [editChangeDraft, setEditChangeDraft] = useState<{
+    title: string;
+    description: string;
+    partId: string;
+    ownerId: string;
+    changeType: string;
+    riskLevel: string;
+    reason: string;
+    implementationDate: string;
+  } | null>(null);
+  const [editingArtifact, setEditingArtifact] = useState<ImpactArtifact | null>(null);
+  const [editArtifactDraft, setEditArtifactDraft] = useState<{
+    disposition: ArtifactDisposition;
+    severity: string;
+    ownerId: string;
+    requiredAction: string;
+    evidenceUrl: string;
+    rationale: string;
+  } | null>(null);
+  const [editArtifactError, setEditArtifactError] = useState<string | null>(null);
   const [dispositionError, setDispositionError] = useState<{
     artifactId: string;
     message: string;
@@ -329,6 +353,30 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     },
     onError: () => {
       setAnnouncement('Failed to add manual artifact.');
+    },
+  });
+
+  const updateChangeMutation = useMutation({
+    mutationFn: (input: UpdateChangeInput) => {
+      if (!client.updateChange) {
+        return Promise.reject(new Error('Updating change records is not supported.'));
+      }
+      return client.updateChange(input);
+    },
+    onSuccess: (updated) => {
+      setChangeUpdateError(null);
+      setImplDateDraft(undefined);
+      setIsEditChangeOpen(false);
+      setEditChangeDraft(null);
+      queryClient.setQueryData(['change', issueKey], updated);
+      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      setAnnouncement('Change details updated.');
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Failed to update change details.';
+      setChangeUpdateError(msg);
+      setAnnouncement(`Failed to update change details: ${msg}`);
     },
   });
 
@@ -689,6 +737,28 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <button
                     type="button"
                     className="cp-btn cp-btn-secondary"
+                    disabled={isOffline || isOrphaned || !client.updateChange}
+                    onClick={() => {
+                      setChangeUpdateError(null);
+                      setEditChangeDraft({
+                        title: change.title,
+                        description: change.description,
+                        partId: change.partId,
+                        ownerId: change.ownerId,
+                        changeType: change.changeType,
+                        riskLevel: change.riskLevel,
+                        reason: change.reason,
+                        implementationDate: change.implementationDate ?? '',
+                      });
+                      setIsEditChangeOpen(true);
+                    }}
+                  >
+                    Edit change
+                  </button>
+
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary"
                     disabled={isPacketDisabled}
                     onClick={() => setIsPacketDialogOpen(true)}
                   >
@@ -696,6 +766,12 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   </button>
                 </div>
               </div>
+
+              {changeUpdateError && !isEditChangeOpen ? (
+                <p className="cp-change-error-text" role="alert">
+                  {changeUpdateError}
+                </p>
+              ) : null}
 
               <dl className="cp-change-meta-grid">
                 <div className="cp-change-meta-item">
@@ -708,7 +784,44 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 </div>
                 <div className="cp-change-meta-item">
                   <dt>Implementation date</dt>
-                  <dd>{change.implementationDate ?? 'Not set'}</dd>
+                  <dd>
+                    <div className="cp-change-owner-cell">
+                      <label htmlFor="change-impl-date" className="cp-sr-only">
+                        Implementation date
+                      </label>
+                      <input
+                        id="change-impl-date"
+                        type="date"
+                        className="cp-change-owner-input"
+                        value={implDateDraft ?? change.implementationDate ?? ''}
+                        disabled={
+                          isOffline ||
+                          isOrphaned ||
+                          !client.updateChange ||
+                          updateChangeMutation.isPending
+                        }
+                        onChange={(event) => setImplDateDraft(event.target.value)}
+                      />
+                      {implDateDraft !== undefined &&
+                      implDateDraft !== (change.implementationDate ?? '') ? (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-secondary"
+                          disabled={isOffline || isOrphaned || updateChangeMutation.isPending}
+                          onClick={() =>
+                            updateChangeMutation.mutate({
+                              changeId,
+                              implementationDate: implDateDraft.trim()
+                                ? implDateDraft.trim()
+                                : null,
+                            })
+                          }
+                        >
+                          {updateChangeMutation.isPending ? 'Saving…' : 'Save'}
+                        </button>
+                      ) : null}
+                    </div>
+                  </dd>
                 </div>
                 <div className="cp-change-meta-item">
                   <dt>Risk &amp; Status</dt>
@@ -1035,24 +1148,45 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                   </div>
                                 </td>
                                 <td>
-                                  {artifact.accessStatus === 'unavailable' ? (
-                                    <button
-                                      type="button"
-                                      className="cp-btn cp-btn-secondary"
-                                      disabled={isOffline || recheckMutation.isPending}
-                                      onClick={() => recheckMutation.mutate(artifact.id)}
-                                    >
-                                      Retry check
-                                    </button>
-                                  ) : !isAvailable ? (
+                                  <div className="cp-change-actions">
                                     <button
                                       type="button"
                                       className="cp-btn cp-btn-ghost"
-                                      onClick={() => setActiveTab('coverage')}
+                                      disabled={isOffline || isOrphaned}
+                                      onClick={() => {
+                                        setEditArtifactError(null);
+                                        setEditingArtifact(artifact);
+                                        setEditArtifactDraft({
+                                          disposition: artifact.disposition,
+                                          severity: artifact.severity,
+                                          ownerId: artifact.ownerId ?? '',
+                                          requiredAction: artifact.requiredAction ?? '',
+                                          evidenceUrl: artifact.evidenceUrl ?? '',
+                                          rationale: artifact.rationale ?? '',
+                                        });
+                                      }}
                                     >
-                                      Unreadable gap
+                                      Edit
                                     </button>
-                                  ) : null}
+                                    {artifact.accessStatus === 'unavailable' ? (
+                                      <button
+                                        type="button"
+                                        className="cp-btn cp-btn-secondary"
+                                        disabled={isOffline || recheckMutation.isPending}
+                                        onClick={() => recheckMutation.mutate(artifact.id)}
+                                      >
+                                        Retry check
+                                      </button>
+                                    ) : !isAvailable ? (
+                                      <button
+                                        type="button"
+                                        className="cp-btn cp-btn-ghost"
+                                        onClick={() => setActiveTab('coverage')}
+                                      >
+                                        Unreadable gap
+                                      </button>
+                                    ) : null}
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -1520,6 +1654,441 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     disabled={resolveGapMutation.isPending || isOffline}
                   >
                     {resolveGapMutation.isPending ? 'Saving…' : 'Confirm resolution'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
+
+        {isEditChangeOpen && editChangeDraft ? (
+          <div
+            className="cp-change-modal-overlay"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !updateChangeMutation.isPending) {
+                setIsEditChangeOpen(false);
+              }
+            }}
+          >
+            <div
+              className="cp-change-modal-backdrop"
+              aria-hidden="true"
+              onClick={() => {
+                if (!updateChangeMutation.isPending) {
+                  setIsEditChangeOpen(false);
+                }
+              }}
+            />
+            <div
+              className="cp-change-modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-change-title"
+            >
+              <h2 id="edit-change-title" className="cp-change-banner-title">
+                Edit change details
+              </h2>
+              <form
+                className="cp-change-form-grid"
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!editChangeDraft.title.trim() || !editChangeDraft.partId.trim()) {
+                    setChangeUpdateError('Title and Part ID are required.');
+                    return;
+                  }
+                  updateChangeMutation.mutate({
+                    changeId,
+                    title: editChangeDraft.title.trim(),
+                    description: editChangeDraft.description,
+                    partId: editChangeDraft.partId.trim(),
+                    ownerId: editChangeDraft.ownerId.trim(),
+                    changeType: editChangeDraft.changeType as UpdateChangeInput['changeType'],
+                    riskLevel: RiskLevelSchema.parse(editChangeDraft.riskLevel),
+                    reason: editChangeDraft.reason.trim(),
+                    implementationDate: editChangeDraft.implementationDate.trim()
+                      ? editChangeDraft.implementationDate.trim()
+                      : null,
+                  });
+                }}
+              >
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-title" className="cp-change-label">
+                    Title
+                  </label>
+                  <input
+                    id="edit-chg-title"
+                    type="text"
+                    className="cp-change-input"
+                    value={editChangeDraft.title}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, title: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-part" className="cp-change-label">
+                    Part ID
+                  </label>
+                  <input
+                    id="edit-chg-part"
+                    type="text"
+                    className="cp-change-input"
+                    value={editChangeDraft.partId}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, partId: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-owner" className="cp-change-label">
+                    Owner
+                  </label>
+                  <input
+                    id="edit-chg-owner"
+                    type="text"
+                    className="cp-change-input"
+                    value={editChangeDraft.ownerId}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, ownerId: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-impl-date" className="cp-change-label">
+                    Implementation date
+                  </label>
+                  <input
+                    id="edit-chg-impl-date"
+                    type="date"
+                    className="cp-change-input"
+                    value={editChangeDraft.implementationDate}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, implementationDate: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-type" className="cp-change-label">
+                    Change type
+                  </label>
+                  <select
+                    id="edit-chg-type"
+                    className="cp-change-select"
+                    value={editChangeDraft.changeType}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, changeType: event.target.value } : prev,
+                      )
+                    }
+                  >
+                    {[
+                      'design',
+                      'material',
+                      'process',
+                      'supplier',
+                      'software',
+                      'documentation',
+                      'other',
+                    ].map((opt) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-risk" className="cp-change-label">
+                    Risk level
+                  </label>
+                  <select
+                    id="edit-chg-risk"
+                    className="cp-change-select"
+                    value={editChangeDraft.riskLevel}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, riskLevel: event.target.value } : prev,
+                      )
+                    }
+                  >
+                    {RiskLevelSchema.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-reason" className="cp-change-label">
+                    Reason
+                  </label>
+                  <input
+                    id="edit-chg-reason"
+                    type="text"
+                    className="cp-change-input"
+                    value={editChangeDraft.reason}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, reason: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-chg-desc" className="cp-change-label">
+                    Description
+                  </label>
+                  <textarea
+                    id="edit-chg-desc"
+                    rows={3}
+                    className="cp-change-textarea"
+                    value={editChangeDraft.description}
+                    disabled={updateChangeMutation.isPending}
+                    onChange={(event) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, description: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                {changeUpdateError ? (
+                  <p className="cp-change-error-text" role="alert">
+                    {changeUpdateError}
+                  </p>
+                ) : null}
+                <div className="cp-change-modal-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost"
+                    disabled={updateChangeMutation.isPending}
+                    onClick={() => setIsEditChangeOpen(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cp-btn cp-btn-primary"
+                    disabled={updateChangeMutation.isPending || isOffline}
+                  >
+                    {updateChangeMutation.isPending ? 'Saving…' : 'Save changes'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        ) : null}
+
+        {editingArtifact && editArtifactDraft ? (
+          <div
+            className="cp-change-modal-overlay"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !dispositionMutation.isPending) {
+                setEditingArtifact(null);
+              }
+            }}
+          >
+            <div
+              className="cp-change-modal-backdrop"
+              aria-hidden="true"
+              onClick={() => {
+                if (!dispositionMutation.isPending) {
+                  setEditingArtifact(null);
+                }
+              }}
+            />
+            <div
+              className="cp-change-modal-panel"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-artifact-title"
+            >
+              <h2 id="edit-artifact-title" className="cp-change-banner-title">
+                Edit artifact {editingArtifact.artifactRef}
+              </h2>
+              <form
+                className="cp-change-form-grid"
+                noValidate
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const trimmedEvidence = editArtifactDraft.evidenceUrl.trim();
+                  if (trimmedEvidence && !/^https?:\/\//i.test(trimmedEvidence)) {
+                    setEditArtifactError('Evidence URL must start with http:// or https://.');
+                    return;
+                  }
+                  setEditArtifactError(null);
+                  dispositionMutation.mutate(
+                    {
+                      changeId,
+                      artifactId: editingArtifact.id,
+                      disposition: editArtifactDraft.disposition,
+                      severity: RiskLevelSchema.parse(editArtifactDraft.severity),
+                      ownerId: editArtifactDraft.ownerId.trim() || undefined,
+                      requiredAction: editArtifactDraft.requiredAction.trim() || undefined,
+                      evidenceUrl: trimmedEvidence || undefined,
+                      rationale: editArtifactDraft.rationale.trim() || undefined,
+                    },
+                    {
+                      onSuccess: () => {
+                        setEditingArtifact(null);
+                        setEditArtifactDraft(null);
+                      },
+                    },
+                  );
+                }}
+              >
+                <div className="cp-change-field">
+                  <label htmlFor="edit-art-disposition" className="cp-change-label">
+                    Disposition
+                  </label>
+                  <select
+                    id="edit-art-disposition"
+                    className="cp-change-select"
+                    value={editArtifactDraft.disposition}
+                    disabled={dispositionMutation.isPending}
+                    onChange={(event) =>
+                      setEditArtifactDraft((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              disposition: ArtifactDispositionSchema.parse(event.target.value),
+                            }
+                          : prev,
+                      )
+                    }
+                  >
+                    {ArtifactDispositionSchema.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-art-severity" className="cp-change-label">
+                    Severity
+                  </label>
+                  <select
+                    id="edit-art-severity"
+                    className="cp-change-select"
+                    value={editArtifactDraft.severity}
+                    disabled={dispositionMutation.isPending}
+                    onChange={(event) =>
+                      setEditArtifactDraft((prev) =>
+                        prev ? { ...prev, severity: event.target.value } : prev,
+                      )
+                    }
+                  >
+                    {RiskLevelSchema.options.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {formatLabel(opt)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-art-owner" className="cp-change-label">
+                    Owner
+                  </label>
+                  <input
+                    id="edit-art-owner"
+                    type="text"
+                    className="cp-change-input"
+                    value={editArtifactDraft.ownerId}
+                    disabled={dispositionMutation.isPending}
+                    onChange={(event) =>
+                      setEditArtifactDraft((prev) =>
+                        prev ? { ...prev, ownerId: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-art-action" className="cp-change-label">
+                    Required action
+                  </label>
+                  <input
+                    id="edit-art-action"
+                    type="text"
+                    className="cp-change-input"
+                    value={editArtifactDraft.requiredAction}
+                    disabled={dispositionMutation.isPending}
+                    onChange={(event) =>
+                      setEditArtifactDraft((prev) =>
+                        prev ? { ...prev, requiredAction: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-art-evidence" className="cp-change-label">
+                    Evidence URL
+                  </label>
+                  <input
+                    id="edit-art-evidence"
+                    type="url"
+                    className="cp-change-input"
+                    placeholder="https://…"
+                    value={editArtifactDraft.evidenceUrl}
+                    disabled={dispositionMutation.isPending}
+                    onChange={(event) =>
+                      setEditArtifactDraft((prev) =>
+                        prev ? { ...prev, evidenceUrl: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                <div className="cp-change-field">
+                  <label htmlFor="edit-art-rationale" className="cp-change-label">
+                    Rationale
+                  </label>
+                  <textarea
+                    id="edit-art-rationale"
+                    rows={3}
+                    className="cp-change-textarea"
+                    value={editArtifactDraft.rationale}
+                    disabled={dispositionMutation.isPending}
+                    onChange={(event) =>
+                      setEditArtifactDraft((prev) =>
+                        prev ? { ...prev, rationale: event.target.value } : prev,
+                      )
+                    }
+                  />
+                </div>
+                {editArtifactError ? (
+                  <p className="cp-change-error-text" role="alert">
+                    {editArtifactError}
+                  </p>
+                ) : null}
+                <div className="cp-change-modal-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-ghost"
+                    disabled={dispositionMutation.isPending}
+                    onClick={() => setEditingArtifact(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="cp-btn cp-btn-primary"
+                    disabled={dispositionMutation.isPending || isOffline}
+                  >
+                    {dispositionMutation.isPending ? 'Saving…' : 'Save details'}
                   </button>
                 </div>
               </form>

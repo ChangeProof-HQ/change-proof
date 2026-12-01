@@ -141,6 +141,20 @@ export const GetChangeRequestSchema = z
   })
   .strict();
 
+export const UpdateChangeRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+    title: z.string().trim().min(1).max(200).optional(),
+    description: z.string().max(10000).optional(),
+    changeType: ChangeTypeSchema.optional(),
+    partId: z.string().trim().min(1, 'A linked part is required before saving a change.').optional(),
+    reason: z.string().trim().min(1).max(2000).optional(),
+    ownerId: z.string().trim().min(1).optional(),
+    implementationDate: IsoDateSchema.nullable().optional(),
+    riskLevel: RiskLevelSchema.optional(),
+  })
+  .strict();
+
 export const StartScanRequestSchema = z
   .object({
     idempotencyKey: IdempotencyKeySchema.optional(),
