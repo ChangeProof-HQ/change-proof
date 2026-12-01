@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "npx @forge/cli tunnel",
+    "deploy:dev": "npm run build && forge deploy -e development",
     "dev:ui": "vite",
     "build": "vite build && tsc --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
