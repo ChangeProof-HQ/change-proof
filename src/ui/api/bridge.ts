@@ -121,7 +121,6 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         riskLevel: (p.riskLevel as string) ?? 'medium',
         coveragePercent: 0,
         coverageStatus: 'not_started',
-        lastScanAt: null,
         createdAt: now,
         updatedAt: now,
       } as unknown as T;
@@ -147,7 +146,6 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         riskLevel: 'medium',
         coveragePercent: 0,
         coverageStatus: 'not_started',
-        lastScanAt: null,
         createdAt: now,
         updatedAt: now,
       } as unknown as T;
@@ -176,7 +174,6 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         riskLevel: (p.riskLevel as string) ?? 'medium',
         coveragePercent: 0,
         coverageStatus: 'not_started',
-        lastScanAt: null,
         createdAt: now,
         updatedAt: now,
       } as unknown as T;

@@ -1,14 +1,28 @@
 import { createBrowserRouter, createMemoryRouter, type RouteObject } from 'react-router';
 
 /**
- * Derives the router basename from the host URL.
+ * Forge serves an app under a host-owned path:
+ * - Jira global page: `/jira/apps/{appId}/{envId}`
+ * - Confluence global page: `/wiki/apps/{appId}/{envId}`
+ * - legacy full page: `/forge-apps/a/{appId}/e/{envId}`
  *
- * Forge hosts a global page at `/jira/apps/{appId}/{envId}` (and the Confluence equivalent), so
- * the router must treat that prefix as its root or no screen route matches (screens.md).
+ * Anything else is a normal web path, where the site root is the router root. Treating an
+ * arbitrary pathname as the base would make a deep link like `/settings` its own basename, so
+ * only the known Forge prefixes are stripped (screens.md).
  */
+const FORGE_BASE_PATTERNS: readonly RegExp[] = [
+  /^\/(?:jira|wiki)\/apps\/[^/]+\/[^/]+/,
+  /^\/forge-apps\/a\/[^/]+\/e\/[^/]+/,
+];
+
 export function getAppBasename(pathname: string): string {
-  const trimmed = pathname.replace(/\/+$/, '');
-  return trimmed === '' ? '/' : trimmed;
+  for (const pattern of FORGE_BASE_PATTERNS) {
+    const match = pattern.exec(pathname);
+    if (match) {
+      return match[0];
+    }
+  }
+  return '/';
 }
 
 export function createAppBrowserRouter(
