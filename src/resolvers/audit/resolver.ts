@@ -65,7 +65,7 @@ function mapServiceErrorToAppError(error: ServiceError | ChangeImpactServiceErro
  * Specs: FEAT-005, NFR-010, NFR-017, NFR-020, NFR-021, NFR-024, NFR-034.
  */
 export function createAuditResolvers(deps: AuditResolverDependencies) {
-  async function authorizeChangeAccess(ctx: RequestContext, changeId: string): Promise<void> {
+  async function authorizeChangeAccess(ctx: RequestContext, changeId: string): Promise<string> {
     const changeResult = await deps.changeImpactService.getChange({
       cloudId: ctx.cloudId,
       correlationId: ctx.correlationId,
@@ -82,12 +82,15 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
         'You do not have permission to access this change project.',
       );
     }
+    return changeResult.value.id;
   }
 
-  async function authorizeAuditScope(ctx: RequestContext, changeId?: string): Promise<void> {
+  async function authorizeAuditScope(
+    ctx: RequestContext,
+    changeId?: string,
+  ): Promise<string | undefined> {
     if (changeId) {
-      await authorizeChangeAccess(ctx, changeId);
-      return;
+      return authorizeChangeAccess(ctx, changeId);
     }
     const allowed = deps.auth.canAccessSiteAudit ? await deps.auth.canAccessSiteAudit(ctx) : false;
     if (!allowed) {
@@ -96,6 +99,7 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
         'You do not have permission to access site-wide audit records.',
       );
     }
+    return undefined;
   }
 
   return {
@@ -107,7 +111,7 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
         resolver: 'recordApproval',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const { idempotencyKey, ...decisionInput } = parsed;
 
@@ -117,6 +121,7 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
           actorId: ctx.accountId,
           correlationId: ctx.correlationId,
           ...decisionInput,
+          changeId: canonicalChangeId,
         });
         if (!result.ok) {
           throw mapServiceErrorToAppError(result.error);
@@ -152,12 +157,13 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
       const parsed = ListApprovalsRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const result = await deps.approvalAuditService.listApprovals({
         cloudId: ctx.cloudId,
         correlationId: ctx.correlationId,
         ...parsed,
+        changeId: canonicalChangeId,
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
@@ -208,12 +214,13 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
       const parsed = ListAuditEventsRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
 
-      await authorizeAuditScope(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeAuditScope(ctx, parsed.changeId);
 
       const result = await deps.approvalAuditService.listAuditEvents({
         cloudId: ctx.cloudId,
         correlationId: ctx.correlationId,
         ...parsed,
+        ...(canonicalChangeId ? { changeId: canonicalChangeId } : {}),
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
@@ -230,13 +237,14 @@ export function createAuditResolvers(deps: AuditResolverDependencies) {
         resolver: 'exportAuditCsv',
       });
 
-      await authorizeAuditScope(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeAuditScope(ctx, parsed.changeId);
 
       const result = await deps.approvalAuditService.exportAuditCsv({
         cloudId: ctx.cloudId,
         actorId: ctx.accountId,
         correlationId: ctx.correlationId,
         ...parsed,
+        ...(canonicalChangeId ? { changeId: canonicalChangeId } : {}),
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);

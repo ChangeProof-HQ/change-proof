@@ -69,7 +69,7 @@ function mapServiceErrorToAppError(error: ServiceError): AppError {
  * Specs: FEAT-003, NFR-006, NFR-017, NFR-020, NFR-024, NFR-034.
  */
 export function createCoverageResolvers(deps: CoverageResolverDependencies) {
-  async function authorizeChangeAccess(ctx: RequestContext, changeId: string): Promise<void> {
+  async function authorizeChangeAccess(ctx: RequestContext, changeId: string): Promise<string> {
     const changeResult = await deps.changeImpactService.getChange({
       cloudId: ctx.cloudId,
       correlationId: ctx.correlationId,
@@ -86,6 +86,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         'You do not have permission to access this change project.',
       );
     }
+    return changeResult.value.id;
   }
 
   return {
@@ -97,12 +98,12 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         resolver: 'getCoverageSummary',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const result = await deps.coverageService.getCoverageSummary({
         cloudId: ctx.cloudId,
         correlationId: ctx.correlationId,
-        changeId: parsed.changeId,
+        changeId: canonicalChangeId,
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
@@ -125,7 +126,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         resolver: 'calculateCoverage',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const { idempotencyKey, ...calcInput } = parsed;
 
@@ -135,6 +136,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
           accountId: ctx.accountId,
           correlationId: ctx.correlationId,
           ...calcInput,
+          changeId: canonicalChangeId,
         });
         if (!result.ok) {
           throw mapServiceErrorToAppError(result.error);
@@ -171,12 +173,13 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
       const parsed = ListCoverageGapsRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const result = await deps.coverageService.listCoverageGaps({
         cloudId: ctx.cloudId,
         correlationId: ctx.correlationId,
         ...parsed,
+        changeId: canonicalChangeId,
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
@@ -193,7 +196,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         resolver: 'resolveCoverageGap',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const { idempotencyKey, ...resolveInput } = parsed;
 
@@ -203,6 +206,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
           accountId: ctx.accountId,
           correlationId: ctx.correlationId,
           ...resolveInput,
+          changeId: canonicalChangeId,
         });
         if (!result.ok) {
           throw mapServiceErrorToAppError(result.error);
@@ -245,7 +249,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         resolver: 'generatePacket',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const { idempotencyKey, ...genInput } = parsed;
 
@@ -255,6 +259,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
           accountId: ctx.accountId,
           correlationId: ctx.correlationId,
           ...genInput,
+          changeId: canonicalChangeId,
         });
         if (!result.ok) {
           throw mapServiceErrorToAppError(result.error);
@@ -293,12 +298,13 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
       const parsed = GetPacketRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const result = await deps.coverageService.getPacket({
         cloudId: ctx.cloudId,
         correlationId: ctx.correlationId,
         ...parsed,
+        changeId: canonicalChangeId,
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
@@ -310,12 +316,12 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
       const parsed = ListPacketsRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const result = await deps.coverageService.listPackets({
         cloudId: ctx.cloudId,
         correlationId: ctx.correlationId,
-        changeId: parsed.changeId,
+        changeId: canonicalChangeId,
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
@@ -331,7 +337,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         resolver: 'issuePacket',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const { idempotencyKey, ...issueInput } = parsed;
 
@@ -341,6 +347,7 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
           accountId: ctx.accountId,
           correlationId: ctx.correlationId,
           ...issueInput,
+          changeId: canonicalChangeId,
         });
         if (!result.ok) {
           throw mapServiceErrorToAppError(result.error);
@@ -383,13 +390,14 @@ export function createCoverageResolvers(deps: CoverageResolverDependencies) {
         resolver: 'exportPacketPdf',
       });
 
-      await authorizeChangeAccess(ctx, parsed.changeId);
+      const canonicalChangeId = await authorizeChangeAccess(ctx, parsed.changeId);
 
       const result = await deps.coverageService.exportPacketPdf({
         cloudId: ctx.cloudId,
         accountId: ctx.accountId,
         correlationId: ctx.correlationId,
         ...parsed,
+        changeId: canonicalChangeId,
       });
       if (!result.ok) {
         throw mapServiceErrorToAppError(result.error);
