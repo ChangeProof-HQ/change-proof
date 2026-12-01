@@ -10,6 +10,7 @@ import { ChangeWorkspace } from './ChangeWorkspace';
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import type { ChangeWorkspaceApiClient } from '../../api/client';
 import type {
+  AgentResponse,
   CoverageSummary,
   ImpactArtifact,
   ListImpactArtifactsResponse,
@@ -655,6 +656,8 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     ).toBeInTheDocument();
     expect(screen.queryByText('SECRET CITATION')).not.toBeInTheDocument();
     expect(screen.getByText('Access blocked — content redacted.')).toBeInTheDocument();
+    // NFR-034: the access-blocked finding renders no rationale text, only the redacted citation.
+    expect(screen.queryByText('Access blocked.')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Confirm dispositions' }));
     expect(screen.getByText('Select at least one finding to confirm.')).toBeInTheDocument();
@@ -768,6 +771,489 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
           partId: null,
         }),
       );
+    });
+  });
+
+  describe('change workspace conformance (issue #96)', () => {
+    /** Resolves or rejects a promise the test controls, for submitting-state assertions. */
+    function deferred<T>() {
+      let resolve!: (value: T) => void;
+      let reject!: (reason: unknown) => void;
+      const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    }
+
+    it('keeps the prior disposition value while the save is in flight and updates only on the resolver result', async () => {
+      const user = userEvent.setup();
+      const pending = deferred<ImpactArtifact>();
+      const updateArtifactDisposition = vi.fn().mockReturnValue(pending.promise);
+
+      renderChangeWorkspace(createMockClient({ updateArtifactDisposition }));
+
+      const select = await screen.findByLabelText('Disposition for CONF-1001');
+      await user.selectOptions(select, 'affected');
+
+      // No optimistic rewrite: the prior server value stays visible while submitting.
+      expect(select).toHaveValue('unknown');
+      expect(select).toBeDisabled();
+
+      pending.resolve({ ...SAMPLE_ARTIFACTS[0]!, disposition: 'affected' });
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Disposition for CONF-1001')).toHaveValue('affected');
+      });
+    });
+
+    it('reverts an unconfirmed owner draft on save failure and preserves the prior value', async () => {
+      const user = userEvent.setup();
+      const updateArtifactDisposition = vi.fn().mockRejectedValue(new Error('Conflict'));
+
+      renderChangeWorkspace(createMockClient({ updateArtifactDisposition }));
+
+      const ownerInput = await screen.findByLabelText('Assigned reviewer for CONF-1001');
+      await user.type(ownerInput, 'acc-max');
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await screen.findByText('Disposition save failed');
+      await waitFor(() => {
+        // CONF-1001 had no assigned reviewer; the failed save leaves the prior empty value.
+        expect(screen.getByLabelText('Assigned reviewer for CONF-1001')).toHaveValue('');
+      });
+    });
+
+    it('never opens the artifact editor for restricted or missing artifacts (NFR-034)', async () => {
+      const user = userEvent.setup();
+      renderChangeWorkspace(createMockClient());
+
+      const restrictedRow = (await screen.findByText('CONF-SECRET-99')).closest('tr');
+      expect(restrictedRow).not.toBeNull();
+      const restrictedEdit = within(restrictedRow as HTMLElement).getByRole('button', {
+        name: 'Edit',
+      });
+      expect(restrictedEdit).toBeDisabled();
+      await user.click(restrictedEdit);
+      expect(screen.queryByText(/Edit artifact CONF-SECRET-99/)).not.toBeInTheDocument();
+    });
+
+    it('blocks restricted artifact evidence and title from the DOM while redacting the row', async () => {
+      renderChangeWorkspace(createMockClient());
+
+      await screen.findByText('CONF-SECRET-99');
+      expect(screen.queryByText('TOP SECRET TITLE THAT MUST BE REDACTED')).not.toBeInTheDocument();
+      expect(
+        screen.queryByDisplayValue('https://secret.example.com/redacted'),
+      ).not.toBeInTheDocument();
+    });
+
+    it('renders missing, unverified, and access-unknown badges with their gap link', async () => {
+      const client = createMockClient({
+        listImpactArtifacts: vi.fn().mockResolvedValue({
+          items: [
+            {
+              ...SAMPLE_ARTIFACTS[1],
+              id: 'art-missing',
+              artifactRef: 'MISS-1',
+              accessStatus: 'missing',
+            },
+            {
+              ...SAMPLE_ARTIFACTS[1],
+              id: 'art-unverified',
+              artifactRef: 'UNV-1',
+              accessStatus: 'unverified',
+            },
+            {
+              ...SAMPLE_ARTIFACTS[1],
+              id: 'art-unknown',
+              artifactRef: 'UNK-1',
+              accessStatus: 'unknown',
+            },
+          ],
+          total: 3,
+          limit: 100,
+          offset: 0,
+        } as ListImpactArtifactsResponse),
+      });
+      renderChangeWorkspace(client);
+
+      expect(await screen.findByText('Missing')).toBeInTheDocument();
+      expect(screen.getByText('Unverified')).toBeInTheDocument();
+      expect(screen.getByText('Access unknown')).toBeInTheDocument();
+      expect(screen.getAllByRole('button', { name: 'Unreadable gap' })).toHaveLength(3);
+    });
+
+    it('exposes the scan progress element as a progressbar with value attributes while probing', async () => {
+      const user = userEvent.setup();
+      const client = createMockClient({
+        getChange: vi.fn().mockResolvedValue({ ...BASE_CHANGE, lastScanAt: undefined }),
+        startScan: vi.fn().mockResolvedValue({
+          run: {
+            id: 'run-2',
+            changeId: 'chg-1',
+            status: 'running',
+            scannerVersion: '1.0.0',
+            artifactCount: 4,
+            decidedCount: 0,
+            gapCount: 0,
+            coveragePercent: 0,
+            triggeredBy: 'acc-maya',
+            createdAt: '2026-05-01T10:05:00.000Z',
+          },
+          replayed: false,
+        }),
+        getScanStatus: vi.fn().mockResolvedValue({
+          run: {
+            id: 'run-2',
+            changeId: 'chg-1',
+            status: 'running',
+            scannerVersion: '1.0.0',
+            artifactCount: 4,
+            decidedCount: 0,
+            gapCount: 0,
+            coveragePercent: 0,
+            triggeredBy: 'acc-maya',
+            createdAt: '2026-05-01T10:05:00.000Z',
+          },
+          progress: { cursor: 2, totalCandidates: 4, discoveredCount: 4 },
+        }),
+      });
+
+      renderChangeWorkspace(client);
+      await user.click(await screen.findByRole('button', { name: 'Run impact scan' }));
+
+      const bar = await screen.findByRole('progressbar', { name: 'Impact scan progress' });
+      expect(bar).toHaveAttribute('aria-valuemin', '0');
+      expect(bar).toHaveAttribute('aria-valuemax', '100');
+      expect(bar).toHaveAttribute('aria-valuenow', '50');
+      expect(screen.getByTestId('scan-stage-indicator')).toHaveTextContent(
+        'Probing artifact reachability and access permissions',
+      );
+      expect(screen.getByTestId('scan-eta-indicator')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Scan running…' })).toBeDisabled();
+    });
+
+    it('renders an indeterminate scan progress element while discovery total is unknown', async () => {
+      const user = userEvent.setup();
+      const client = createMockClient({
+        getChange: vi.fn().mockResolvedValue({ ...BASE_CHANGE, lastScanAt: undefined }),
+        startScan: vi.fn().mockResolvedValue({
+          run: {
+            id: 'run-2',
+            changeId: 'chg-1',
+            status: 'running',
+            scannerVersion: '1.0.0',
+            artifactCount: 0,
+            decidedCount: 0,
+            gapCount: 0,
+            coveragePercent: 0,
+            triggeredBy: 'acc-maya',
+            createdAt: '2026-05-01T10:05:00.000Z',
+          },
+          replayed: false,
+        }),
+        getScanStatus: vi.fn().mockResolvedValue({
+          run: {
+            id: 'run-2',
+            changeId: 'chg-1',
+            status: 'running',
+            scannerVersion: '1.0.0',
+            artifactCount: 0,
+            decidedCount: 0,
+            gapCount: 0,
+            coveragePercent: 0,
+            triggeredBy: 'acc-maya',
+            createdAt: '2026-05-01T10:05:00.000Z',
+          },
+          progress: { cursor: 0, totalCandidates: 0, discoveredCount: 7 },
+        }),
+      });
+
+      renderChangeWorkspace(client);
+      await user.click(await screen.findByRole('button', { name: 'Run impact scan' }));
+
+      const bar = await screen.findByRole('progressbar', { name: 'Impact scan progress' });
+      expect(bar).not.toHaveAttribute('aria-valuenow');
+      expect(bar).toHaveAttribute('aria-valuetext', '7 candidates discovered so far');
+    });
+
+    it('warns when the implementation date is in the past', async () => {
+      renderChangeWorkspace(
+        createMockClient({
+          getChange: vi
+            .fn()
+            .mockResolvedValue({ ...BASE_CHANGE, implementationDate: '2020-01-01' }),
+        }),
+      );
+
+      expect(await screen.findByText(/Retrospective warning/i)).toBeInTheDocument();
+    });
+
+    it('marks expiry checks Not evaluated when no implementation date is set', async () => {
+      const user = userEvent.setup();
+      renderChangeWorkspace(
+        createMockClient({
+          getChange: vi.fn().mockResolvedValue({ ...BASE_CHANGE, implementationDate: undefined }),
+          getCoverageSummary: vi.fn().mockResolvedValue({
+            ...SAMPLE_SUMMARY,
+            certificateExpiryEvaluation: 'not_evaluated',
+          }),
+        }),
+      );
+
+      await user.click(await screen.findByRole('tab', { name: /Coverage & Gaps/i }));
+      expect(
+        await screen.findByText('Certificate-expiry checks: Not evaluated'),
+      ).toBeInTheDocument();
+    });
+
+    it('renders the stale banner when linked artifacts changed after assessment', async () => {
+      renderChangeWorkspace(
+        createMockClient({
+          getChange: vi.fn().mockResolvedValue({ ...BASE_CHANGE, coverageStatus: 'stale' }),
+        }),
+      );
+
+      expect(await screen.findByText('Stale assessment')).toBeInTheDocument();
+    });
+
+    it('renders the coverage complete badge at or above threshold with no open gaps', async () => {
+      const user = userEvent.setup();
+      renderChangeWorkspace(
+        createMockClient({
+          getCoverageSummary: vi.fn().mockResolvedValue({
+            ...SAMPLE_SUMMARY,
+            meetsThreshold: true,
+            openGapCount: 0,
+            gaps: [],
+          }),
+        }),
+      );
+
+      await user.click(await screen.findByRole('tab', { name: /Coverage & Gaps/i }));
+      expect(await screen.findByText('Coverage complete')).toBeInTheDocument();
+    });
+
+    it('paginates a large register and requests the next offset from the client', async () => {
+      const user = userEvent.setup();
+      const listImpactArtifacts = vi
+        .fn()
+        .mockResolvedValueOnce({
+          items: SAMPLE_ARTIFACTS,
+          total: 250,
+          limit: 100,
+          offset: 0,
+        } as ListImpactArtifactsResponse)
+        .mockResolvedValue({
+          items: SAMPLE_ARTIFACTS,
+          total: 250,
+          limit: 100,
+          offset: 100,
+        } as ListImpactArtifactsResponse);
+
+      renderChangeWorkspace(createMockClient({ listImpactArtifacts }));
+
+      expect(await screen.findByText(/Showing 1–100 of 250/)).toBeInTheDocument();
+      const previous = screen.getByRole('button', { name: 'Previous' });
+      expect(previous).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Next' }));
+      await waitFor(() => {
+        expect(listImpactArtifacts).toHaveBeenCalledWith(
+          expect.objectContaining({ changeId: 'chg-1', limit: 100, offset: 100 }),
+        );
+      });
+      expect(screen.getByRole('button', { name: 'Previous' })).toBeEnabled();
+    });
+
+    it('shows an inline error with Retry when the register fails to load', async () => {
+      const user = userEvent.setup();
+      const listImpactArtifacts = vi
+        .fn()
+        .mockRejectedValueOnce(new Error('Register unavailable'))
+        .mockResolvedValue({
+          items: SAMPLE_ARTIFACTS,
+          total: 3,
+          limit: 100,
+          offset: 0,
+        } as ListImpactArtifactsResponse);
+
+      renderChangeWorkspace(createMockClient({ listImpactArtifacts }));
+
+      expect(await screen.findByText('Unable to load impact register')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      expect(await screen.findByText('Brake Assembly SOP')).toBeInTheDocument();
+    });
+
+    it('keeps the generate packet confirmation blocking with disabled buttons while submitting', async () => {
+      const user = userEvent.setup();
+      const pending = deferred<{ packet: { id: string; version: number } }>();
+      renderChangeWorkspace(
+        createMockClient({
+          getChange: vi.fn().mockResolvedValue({ ...BASE_CHANGE, coverageStatus: 'complete' }),
+          getCoverageSummary: vi
+            .fn()
+            .mockResolvedValue({ ...SAMPLE_SUMMARY, packetBlocked: false, openGapCount: 0 }),
+          generatePacket: vi.fn().mockReturnValue(pending.promise),
+        }),
+      );
+
+      await waitFor(async () => {
+        const generateBtns = screen.getAllByRole('button', { name: 'Generate packet' });
+        const enabledBtn = generateBtns.find((btn) => !btn.hasAttribute('disabled'));
+        expect(enabledBtn).toBeDefined();
+      });
+      const enabledBtn = screen
+        .getAllByRole('button', { name: 'Generate packet' })
+        .find((btn) => !btn.hasAttribute('disabled'))!;
+      await user.click(enabledBtn);
+      await user.click(screen.getAllByRole('button', { name: 'Generate packet' }).at(-1)!);
+
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText('Working…')).toBeInTheDocument();
+    });
+
+    it('blocks register writes while offline and restores them on reconnect', async () => {
+      renderChangeWorkspace(createMockClient());
+
+      await screen.findByText('Brake Assembly SOP');
+      fireEvent(window, new Event('offline'));
+
+      expect(await screen.findByText('You are offline')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add artifact' })).toBeDisabled();
+      expect(screen.getByLabelText('Disposition for CONF-1001')).toBeDisabled();
+
+      fireEvent(window, new Event('online'));
+      expect(screen.queryByText('You are offline')).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Disposition for CONF-1001')).toBeEnabled();
+    });
+
+    it('moves Register and Coverage tab selection with Left and Right arrow keys', async () => {
+      const user = userEvent.setup();
+      renderChangeWorkspace(createMockClient());
+
+      const registerTab = await screen.findByRole('tab', { name: /Register/ });
+      const coverageTab = screen.getByRole('tab', { name: /Coverage & Gaps/i });
+      registerTab.focus();
+      fireEvent.keyDown(registerTab, { key: 'ArrowRight' });
+
+      expect(coverageTab).toHaveAttribute('aria-selected', 'true');
+      expect(coverageTab).toHaveFocus();
+
+      fireEvent.keyDown(coverageTab, { key: 'ArrowLeft' });
+      expect(registerTab).toHaveAttribute('aria-selected', 'true');
+      expect(registerTab).toHaveFocus();
+
+      await user.click(coverageTab);
+      expect(screen.getByRole('tabpanel', { name: /Coverage & Gaps/i })).toBeInTheDocument();
+    });
+
+    it('traps focus in the manual artifact modal, closes on Escape, and restores the trigger', async () => {
+      const user = userEvent.setup();
+      renderChangeWorkspace(createMockClient());
+
+      const trigger = await screen.findByRole('button', { name: 'Add artifact' });
+      await user.click(trigger);
+      const dialog = screen.getByRole('dialog');
+
+      // Initial focus lands on the first field of the form.
+      expect(within(dialog).getByLabelText('Artifact reference')).toHaveFocus();
+
+      // Tab from the last focusable wraps back into the dialog.
+      const submit = within(dialog).getByRole('button', { name: 'Add artifact' });
+      submit.focus();
+      fireEvent.keyDown(submit, { key: 'Tab' });
+      expect(within(dialog).getByLabelText('Artifact type')).toHaveFocus();
+
+      // Escape closes the dialog and returns focus to the trigger.
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      });
+      expect(trigger).toHaveFocus();
+    });
+
+    it('does not close the manual artifact dialog on Escape while submitting', async () => {
+      const user = userEvent.setup();
+      const pending = deferred<ImpactArtifact>();
+      renderChangeWorkspace(
+        createMockClient({ addManualArtifact: vi.fn().mockReturnValue(pending.promise) }),
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'Add artifact' }));
+      const dialog = screen.getByRole('dialog');
+      await user.type(within(dialog).getByLabelText('Artifact reference'), 'CONF-777');
+      await user.click(within(dialog).getByRole('button', { name: 'Add artifact' }));
+
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+      pending.resolve(SAMPLE_ARTIFACTS[0]!);
+    });
+
+    it('traps focus in the draft assessment drawer, closes on Escape, and restores the trigger', async () => {
+      const user = userEvent.setup();
+      renderChangeWorkspace(
+        createMockClient({
+          getAgentEnabled: vi.fn().mockResolvedValue(true),
+          draftAssessment: vi.fn().mockResolvedValue({
+            status: 'ok',
+            summary: 'Impacts Assembly SOP.',
+            findings: [],
+            openQuestions: [],
+            recommendedActions: [],
+            modelId: 'claude-sonnet-4-6',
+            promptVersion: 'v1',
+          }),
+        }),
+      );
+
+      const trigger = await screen.findByRole('button', { name: 'Ask agent' });
+      await user.click(trigger);
+      const drawer = await screen.findByRole('dialog', { name: 'Draft assessment' });
+
+      // Initial focus lands in the question input.
+      expect(within(drawer).getByLabelText('Ask agent a question')).toHaveFocus();
+
+      // Tab from the last focusable wraps back into the drawer, landing on its first
+      // focusable element (the header Close button).
+      const lastButton = within(drawer).getAllByRole('button').at(-1)!;
+      lastButton.focus();
+      fireEvent.keyDown(lastButton as Element, { key: 'Tab' });
+      expect(within(drawer).getAllByRole('button', { name: 'Close' })[0]).toHaveFocus();
+
+      fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog', { name: 'Draft assessment' })).not.toBeInTheDocument();
+      });
+      expect(trigger).toHaveFocus();
+    });
+
+    it('shows the draft assessment loading state while the agent is drafting', async () => {
+      const user = userEvent.setup();
+      const pending = deferred<AgentResponse>();
+      renderChangeWorkspace(
+        createMockClient({
+          getAgentEnabled: vi.fn().mockResolvedValue(true),
+          draftAssessment: vi.fn().mockReturnValue(pending.promise),
+        }),
+      );
+
+      await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
+      expect(
+        await screen.findByText('Drafting assessment from impact register…'),
+      ).toBeInTheDocument();
+
+      pending.resolve({
+        status: 'ok',
+        summary: 'Impacts Assembly SOP.',
+        findings: [],
+        openQuestions: [],
+        recommendedActions: [],
+        modelId: 'claude-sonnet-4-6',
+        promptVersion: 'v1',
+      });
+      expect(await screen.findByText('Impacts Assembly SOP.')).toBeInTheDocument();
     });
   });
 });

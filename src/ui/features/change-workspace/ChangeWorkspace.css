@@ -4,6 +4,28 @@
   gap: var(--space-lg);
 }
 
+.cp-change-context-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: var(--text-caption-size);
+}
+
+/* Navigation context links stay quiet so the change summary owns the first view
+   (02-change-workspace.md Visual Focus). */
+.cp-change-context-link {
+  color: var(--text-secondary);
+  font-size: var(--text-caption-size);
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.cp-change-context-link:hover {
+  color: var(--primary-500);
+  text-decoration: underline;
+}
+
 .cp-change-banner {
   display: flex;
   align-items: flex-start;
@@ -215,7 +237,7 @@
 }
 
 .cp-change-artifact-link {
-  color: var(--primary);
+  color: var(--primary-500);
   text-decoration: none;
   font-family: inherit;
   font-size: inherit;
@@ -225,15 +247,9 @@
   border-radius: var(--radius-sm);
 }
 
-.cp-change-artifact-link:hover,
-.cp-change-artifact-link:focus-visible {
+/* The global :focus-visible ring stays visible on links (NFR-031); hover only underlines. */
+.cp-change-artifact-link:hover {
   text-decoration: underline;
-  outline: none;
-}
-
-.cp-change-external-icon {
-  font-size: 0.85em;
-  opacity: 0.8;
 }
 
 .cp-change-owner-cell {
@@ -289,6 +305,8 @@
   opacity: var(--disabled-opacity);
 }
 
+/* The panel fills the padded fixed overlay, so the viewport-size limit comes from the
+   overlay's token padding instead of a raw viewport unit. */
 .cp-change-modal-panel {
   position: relative;
   z-index: 1;
@@ -297,7 +315,7 @@
   gap: var(--space-md);
   width: 100%;
   max-width: calc(var(--sidebar-width) * 2.5);
-  max-height: 90vh;
+  max-height: 100%;
   overflow-y: auto;
   padding: var(--space-lg);
   border-radius: var(--radius-lg);
@@ -371,11 +389,14 @@
 }
 
 .cp-scan-progress-container {
+  width: 100%;
+}
+
+/* Semantic progress element (NFR-031): role="progressbar" sits on this box. */
+.cp-scan-progressbar {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  margin-top: var(--space-xs);
-  width: 100%;
 }
 
 .cp-scan-progress-meta {
@@ -396,14 +417,17 @@
 
 .cp-scan-progress-fill {
   height: 100%;
-  background-color: var(--primary);
+  background-color: var(--primary-500);
   border-radius: var(--radius-full);
-  transition: width 0.3s ease-in-out;
+  /* Gauge-settling pace from the generated motion token (branding.md Motion character). */
+  transition: width var(--transition-fast);
 }
 
 .cp-scan-progress-indeterminate {
   width: 40%;
-  animation: cp-scan-indeterminate 1.5s infinite ease-in-out;
+  /* Loop duration is derived from the generated motion token; the theme has no dedicated
+     loop-duration token, which is reported as a token gap. */
+  animation: cp-scan-indeterminate calc(var(--transition-fast) * 10) infinite ease-in-out;
 }
 
 @keyframes cp-scan-indeterminate {
@@ -415,5 +439,11 @@
   }
   100% {
     transform: translateX(300%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-scan-progress-indeterminate {
+    animation: none;
   }
 }

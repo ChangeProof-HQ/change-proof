@@ -24,6 +24,7 @@ import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog'
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import { formatLabel } from '../../lib/format';
 import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
+import { useDialogFocus } from './useDialogFocus';
 import { createBridgeChangeWorkspaceClient, type ChangeWorkspaceApiClient } from '../../api/client';
 import {
   agentEnabledQueryKey,
@@ -169,6 +170,12 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
   const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
   const manualRefInputRef = useRef<HTMLInputElement | null>(null);
+  const manualModalPanelRef = useRef<HTMLDivElement | null>(null);
+  const gapModalPanelRef = useRef<HTMLDivElement | null>(null);
+  const editChangePanelRef = useRef<HTMLDivElement | null>(null);
+  const editArtifactPanelRef = useRef<HTMLDivElement | null>(null);
+  const registerTabRef = useRef<HTMLButtonElement | null>(null);
+  const coverageTabRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     function handleOnline() {
@@ -274,12 +281,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       ? `Impact scan ${scanRun.status}. ${scanRun.artifactCount} artifacts discovered.`
       : '';
 
-  useEffect(() => {
-    if (isManualModalOpen) {
-      manualRefInputRef.current?.focus();
-    }
-  }, [isManualModalOpen]);
-
   const startScanMutation = useMutation({
     mutationFn: () => client.startScan(changeId),
     onSuccess: (result) => {
@@ -295,73 +296,11 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     },
   });
 
+  // Server-confirmed writes (Discipline 6): the control enters its submitting state, the cache
+  // updates only from the resolver result, and a failure preserves the prior value with an
+  // inline Retry. No optimistic cache rewrite and no local coverage recomputation.
   const dispositionMutation = useMutation({
     mutationFn: (input: UpdateArtifactDispositionInput) => client.updateArtifactDisposition(input),
-    onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: impactArtifactsQueryKey(changeId) });
-      await queryClient.cancelQueries({ queryKey: coverageSummaryQueryKey(changeId) });
-
-      const previousArtifactsQueries = queryClient.getQueriesData<{
-        items: ImpactArtifact[];
-        total: number;
-        limit: number;
-        offset: number;
-      }>({ queryKey: impactArtifactsQueryKey(changeId) });
-      const previousCoverage = queryClient.getQueryData<{
-        totalCount: number;
-        coveredCount: number;
-        coveragePercent: number;
-        thresholdPercent: number;
-        meetsThreshold: boolean;
-        openGapCount: number;
-      }>(coverageSummaryQueryKey(changeId));
-
-      let nextItemsForCoverage: ImpactArtifact[] | null = null;
-      queryClient.setQueriesData<{
-        items: ImpactArtifact[];
-        total: number;
-        limit: number;
-        offset: number;
-      }>({ queryKey: impactArtifactsQueryKey(changeId) }, (old) => {
-        if (!old) return old;
-        const updatedItems = old.items.map((item) =>
-          item.id === input.artifactId
-            ? {
-                ...item,
-                disposition: input.disposition,
-                ...(input.severity ? { severity: input.severity } : {}),
-                ...(input.ownerId !== undefined ? { ownerId: input.ownerId } : {}),
-                ...(input.requiredAction !== undefined
-                  ? { requiredAction: input.requiredAction }
-                  : {}),
-              }
-            : item,
-        );
-        if (!nextItemsForCoverage && !dispositionFilter) {
-          nextItemsForCoverage = updatedItems;
-        }
-        return { ...old, items: updatedItems };
-      });
-
-      if (nextItemsForCoverage && previousCoverage) {
-        const items = nextItemsForCoverage as ImpactArtifact[];
-        const total = previousCoverage.totalCount || items.length;
-        const covered = items.filter(
-          (a) =>
-            a.accessStatus === 'available' &&
-            (a.disposition === 'affected' || a.disposition === 'not_affected'),
-        ).length;
-        const pct = total > 0 ? Math.round((covered / total) * 10000) / 100 : 100;
-        queryClient.setQueryData(coverageSummaryQueryKey(changeId), {
-          ...previousCoverage,
-          coveredCount: covered,
-          coveragePercent: pct,
-          meetsThreshold: pct >= previousCoverage.thresholdPercent,
-        });
-      }
-
-      return { previousArtifactsQueries, previousCoverage };
-    },
     onSuccess: (updated) => {
       setDispositionError(null);
       setOwnerDrafts((prev) => {
@@ -386,15 +325,14 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       void invalidateArtifactWrites(queryClient, { issueKey, changeId });
       setAnnouncement(`Disposition updated to ${formatLabel(updated.disposition)}.`);
     },
-    onError: (err, input, context) => {
-      if (context?.previousArtifactsQueries) {
-        for (const [key, data] of context.previousArtifactsQueries) {
-          queryClient.setQueryData(key, data);
-        }
-      }
-      if (context?.previousCoverage !== undefined) {
-        queryClient.setQueryData(coverageSummaryQueryKey(changeId), context.previousCoverage);
-      }
+    onError: (err, input) => {
+      // Revert any unconfirmed owner draft so the table keeps the prior confirmed value.
+      setOwnerDrafts((prev) => {
+        if (!(input.artifactId in prev)) return prev;
+        const next = { ...prev };
+        delete next[input.artifactId];
+        return next;
+      });
       setDispositionError({
         artifactId: input.artifactId,
         message: err instanceof Error ? err.message : 'Failed to save disposition.',
@@ -535,6 +473,33 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       const prev = Math.max(0, index - 1);
       setFocusedRowIndex(prev);
       rowRefs.current[prev]?.focus();
+    }
+  }
+
+  const ARTIFACT_TAB_IDS = ['register', 'coverage'] as const;
+
+  /**
+   * Tabs pattern (NFR-031): Left/Right arrow keys move selection and focus across the
+   * assessment tabs, with a roving tabindex on the selected tab.
+   */
+  function handleTablistKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') {
+      return;
+    }
+    event.preventDefault();
+    const current = ARTIFACT_TAB_IDS.indexOf(activeTab);
+    if (current === -1) {
+      return;
+    }
+    const delta = event.key === 'ArrowRight' ? 1 : -1;
+    const next =
+      ARTIFACT_TAB_IDS[(current + delta + ARTIFACT_TAB_IDS.length) % ARTIFACT_TAB_IDS.length];
+    if (next === 'register') {
+      setActiveTab('register');
+      registerTabRef.current?.focus();
+    } else {
+      setActiveTab('coverage');
+      coverageTabRef.current?.focus();
     }
   }
 
@@ -686,8 +651,10 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setAgentApplyError(null);
       setIsAgentDrawerOpen(false);
       setAnnouncement('Proposed dispositions applied.');
-      await queryClient.invalidateQueries({ queryKey: impactArtifactsQueryKey(issueKey) });
-      await queryClient.invalidateQueries({ queryKey: coverageSummaryQueryKey(issueKey) });
+      // Invalidate with the change id the writes landed on, not the route issue key.
+      const targetChangeId = change?.id ?? issueKey;
+      await queryClient.invalidateQueries({ queryKey: impactArtifactsQueryKey(targetChangeId) });
+      await queryClient.invalidateQueries({ queryKey: coverageSummaryQueryKey(targetChangeId) });
       await queryClient.invalidateQueries({ queryKey: changeQueryKey(issueKey) });
     },
     onError: (err) => {
@@ -730,6 +697,26 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const isPacketDisabled =
     isOffline || isOrphaned || missingImplDate || Boolean(coverageSummary?.packetBlocked);
 
+  // Dialog focus behavior (NFR-031): focus the panel on open, trap Tab, close on Escape,
+  // and restore focus to the trigger on close.
+  useDialogFocus(isManualModalOpen, manualModalPanelRef, {
+    onClose: () => setIsManualModalOpen(false),
+    isBusy: addArtifactMutation.isPending,
+    initialFocusRef: manualRefInputRef,
+  });
+  useDialogFocus(Boolean(resolvingGap), gapModalPanelRef, {
+    onClose: () => setResolvingGap(null),
+    isBusy: resolveGapMutation.isPending,
+  });
+  useDialogFocus(isEditChangeOpen && editChangeDraft !== null, editChangePanelRef, {
+    onClose: () => setIsEditChangeOpen(false),
+    isBusy: updateChangeMutation.isPending,
+  });
+  useDialogFocus(editingArtifact !== null && editArtifactDraft !== null, editArtifactPanelRef, {
+    onClose: () => setEditingArtifact(null),
+    isBusy: dispositionMutation.isPending,
+  });
+
   const primaryActionLabel =
     isScanRunning || startScanMutation.isPending
       ? 'Scan running…'
@@ -769,23 +756,25 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
           {announcement || scanAnnouncement}
         </div>
 
-        <div className="cp-change-actions">
-          <Link to="/" className="cp-btn cp-btn-ghost">
+        {/* Entry/exit navigation stays a quiet context row: the change summary and the
+            primary next action own the first view (02-change-workspace.md Visual Focus). */}
+        <nav className="cp-change-context-links" aria-label="Workspace navigation">
+          <Link to="/" className="cp-change-context-link">
             Back to Impact Workspace
           </Link>
           <Link
             to={`/changes/${encodeURIComponent(issueKey)}/packet`}
-            className="cp-btn cp-btn-ghost"
+            className="cp-change-context-link"
           >
             View packet
           </Link>
           <Link
             to={`/audit?changeId=${encodeURIComponent(issueKey)}`}
-            className="cp-btn cp-btn-ghost"
+            className="cp-change-context-link"
           >
             Audit trail
           </Link>
-        </div>
+        </nav>
 
         {isOffline ? (
           <div className="cp-change-banner cp-change-banner--warning" role="alert">
@@ -902,22 +891,39 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     Status: {formatLabel(scanRun.status)} · {stageDetailText}
                   </p>
                   <div className="cp-scan-progress-container" data-testid="scan-progress-container">
-                    <div className="cp-scan-progress-meta">
-                      <span data-testid="scan-progress-counts">
-                        {totalCandidates > 0
+                    {/* NFR-031: the progress element carries the semantic role; the value is
+                        percent-based so aria-valuenow stays valid, with the candidate counts as
+                        the value text. Indeterminate discovery omits aria-valuenow. */}
+                    <div
+                      className="cp-scan-progressbar"
+                      role="progressbar"
+                      aria-label="Impact scan progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={totalCandidates > 0 ? progressPercent : undefined}
+                      aria-valuetext={
+                        totalCandidates > 0
                           ? `${cursor} of ${totalCandidates} candidates checked (${progressPercent}%)`
-                          : `${discoveredCount} candidates discovered so far`}
-                      </span>
-                      <span data-testid="scan-eta-indicator">{etaText}</span>
-                    </div>
-                    <div className="cp-scan-progress-track">
-                      <div
-                        className={`cp-scan-progress-fill ${
-                          totalCandidates === 0 ? 'cp-scan-progress-indeterminate' : ''
-                        }`}
-                        style={totalCandidates > 0 ? { width: `${progressPercent}%` } : undefined}
-                        data-testid="scan-progress-bar"
-                      />
+                          : `${discoveredCount} candidates discovered so far`
+                      }
+                    >
+                      <div className="cp-scan-progress-meta">
+                        <span data-testid="scan-progress-counts">
+                          {totalCandidates > 0
+                            ? `${cursor} of ${totalCandidates} candidates checked (${progressPercent}%)`
+                            : `${discoveredCount} candidates discovered so far`}
+                        </span>
+                        <span data-testid="scan-eta-indicator">{etaText}</span>
+                      </div>
+                      <div className="cp-scan-progress-track">
+                        <div
+                          className={`cp-scan-progress-fill ${
+                            totalCandidates === 0 ? 'cp-scan-progress-indeterminate' : ''
+                          }`}
+                          style={totalCandidates > 0 ? { width: `${progressPercent}%` } : undefined}
+                          data-testid="scan-progress-bar"
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -956,7 +962,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   {change.lastScanAt ? (
                     <button
                       type="button"
-                      className="cp-btn cp-btn-secondary"
+                      className="cp-btn cp-btn-ghost"
                       onClick={() => startScanMutation.mutate()}
                       disabled={
                         isScanRunning || isOffline || isOrphaned || startScanMutation.isPending
@@ -968,7 +974,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
                   <button
                     type="button"
-                    className="cp-btn cp-btn-secondary"
+                    className="cp-btn cp-btn-ghost"
                     disabled={isOffline || isOrphaned || !client.updateChange}
                     onClick={() => {
                       setChangeUpdateError(null);
@@ -991,7 +997,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   {primaryActionLabel !== 'Generate packet' ? (
                     <button
                       type="button"
-                      className="cp-btn cp-btn-secondary"
+                      className="cp-btn cp-btn-ghost"
                       disabled={isPacketDisabled}
                       onClick={() => setIsPacketDialogOpen(true)}
                     >
@@ -1105,13 +1111,20 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               ) : null}
             </section>
 
-            <div className="cp-change-tabs" role="tablist" aria-label="Assessment sections">
+            <div
+              className="cp-change-tabs"
+              role="tablist"
+              aria-label="Assessment sections"
+              onKeyDown={handleTablistKeyDown}
+            >
               <button
                 type="button"
                 role="tab"
                 id="tab-register"
+                ref={registerTabRef}
                 aria-selected={activeTab === 'register'}
                 aria-controls="panel-register"
+                tabIndex={activeTab === 'register' ? 0 : -1}
                 className="cp-change-tab"
                 onClick={() => setActiveTab('register')}
               >
@@ -1121,8 +1134,10 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 type="button"
                 role="tab"
                 id="tab-coverage"
+                ref={coverageTabRef}
                 aria-selected={activeTab === 'coverage'}
                 aria-controls="panel-coverage"
+                tabIndex={activeTab === 'coverage' ? 0 : -1}
                 className="cp-change-tab"
                 onClick={() => setActiveTab('coverage')}
               >
@@ -1253,18 +1268,28 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                               artifact.accessStatus,
                               siteUrl,
                             );
+                            // NFR-034: the artifact editor never opens for restricted or missing
+                            // artifacts, so restricted title/evidence text can never reach an input.
+                            const isEditorBlocked =
+                              artifact.accessStatus === 'restricted' ||
+                              artifact.accessStatus === 'missing';
                             const draftOwner = ownerDrafts[artifact.id];
                             const resolvedOwnerName = artifact.ownerId
                               ? (userNames[artifact.ownerId] ?? artifact.ownerId)
                               : '';
-                            const currentOwnerValue = draftOwner ?? resolvedOwnerName;
-                            const isOwnerDirty =
-                              draftOwner !== undefined &&
-                              draftOwner.trim() !== resolvedOwnerName &&
-                              draftOwner.trim() !== (artifact.ownerId ?? '');
                             const isPendingRow =
                               dispositionMutation.isPending &&
                               dispositionMutation.variables?.artifactId === artifact.id;
+                            // While the write is in flight the picker shows the confirmed value;
+                            // an unconfirmed draft is never rendered as the record (Discipline 6).
+                            const currentOwnerValue = isPendingRow
+                              ? resolvedOwnerName
+                              : (draftOwner ?? resolvedOwnerName);
+                            const isOwnerDirty =
+                              !isPendingRow &&
+                              draftOwner !== undefined &&
+                              draftOwner.trim() !== resolvedOwnerName &&
+                              draftOwner.trim() !== (artifact.ownerId ?? '');
 
                             return (
                               <tr
@@ -1290,10 +1315,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                       }
                                     >
                                       {artifact.artifactRef}
-                                      <span className="cp-change-external-icon" aria-hidden="true">
-                                        {' '}
-                                        ↗
-                                      </span>
                                     </a>
                                   ) : (
                                     artifact.artifactRef
@@ -1314,13 +1335,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         }
                                       >
                                         {artifact.title ?? 'Untitled'}
-                                        <span
-                                          className="cp-change-external-icon"
-                                          aria-hidden="true"
-                                        >
-                                          {' '}
-                                          ↗
-                                        </span>
                                       </a>
                                     ) : (
                                       (artifact.title ?? 'Untitled')
@@ -1424,8 +1438,21 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                     <button
                                       type="button"
                                       className="cp-btn cp-btn-ghost"
-                                      disabled={isOffline || isOrphaned}
+                                      disabled={
+                                        isOffline ||
+                                        isOrphaned ||
+                                        isEditorBlocked ||
+                                        dispositionMutation.isPending
+                                      }
+                                      title={
+                                        isEditorBlocked
+                                          ? 'Editing is unavailable for restricted or missing artifacts'
+                                          : undefined
+                                      }
                                       onClick={() => {
+                                        if (isEditorBlocked) {
+                                          return;
+                                        }
                                         setEditArtifactError(null);
                                         setEditingArtifact(artifact);
                                         setEditArtifactDraft({
@@ -1664,13 +1691,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         onClick={(event) => handleArtifactLinkClick(event, gapHref)}
                                       >
                                         {gap.artifactRef}
-                                        <span
-                                          className="cp-change-external-icon"
-                                          aria-hidden="true"
-                                        >
-                                          {' '}
-                                          ↗
-                                        </span>
                                       </a>
                                     ) : (
                                       (gap.artifactRef ?? '—')
@@ -1713,14 +1733,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         ) : null}
 
         {isManualModalOpen ? (
-          <div
-            className="cp-change-modal-overlay"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !addArtifactMutation.isPending) {
-                setIsManualModalOpen(false);
-              }
-            }}
-          >
+          <div className="cp-change-modal-overlay">
             <div
               className="cp-change-modal-backdrop"
               aria-hidden="true"
@@ -1731,6 +1744,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               }}
             />
             <div
+              ref={manualModalPanelRef}
               className="cp-change-modal-panel"
               role="dialog"
               aria-modal="true"
@@ -1858,14 +1872,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         ) : null}
 
         {resolvingGap ? (
-          <div
-            className="cp-change-modal-overlay"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !resolveGapMutation.isPending) {
-                setResolvingGap(null);
-              }
-            }}
-          >
+          <div className="cp-change-modal-overlay">
             <div
               className="cp-change-modal-backdrop"
               aria-hidden="true"
@@ -1876,6 +1883,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               }}
             />
             <div
+              ref={gapModalPanelRef}
               className="cp-change-modal-panel"
               role="dialog"
               aria-modal="true"
@@ -1948,14 +1956,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         ) : null}
 
         {isEditChangeOpen && editChangeDraft ? (
-          <div
-            className="cp-change-modal-overlay"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !updateChangeMutation.isPending) {
-                setIsEditChangeOpen(false);
-              }
-            }}
-          >
+          <div className="cp-change-modal-overlay">
             <div
               className="cp-change-modal-backdrop"
               aria-hidden="true"
@@ -1966,6 +1967,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               }}
             />
             <div
+              ref={editChangePanelRef}
               className="cp-change-modal-panel"
               role="dialog"
               aria-modal="true"
@@ -2237,14 +2239,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         ) : null}
 
         {editingArtifact && editArtifactDraft ? (
-          <div
-            className="cp-change-modal-overlay"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !dispositionMutation.isPending) {
-                setEditingArtifact(null);
-              }
-            }}
-          >
+          <div className="cp-change-modal-overlay">
             <div
               className="cp-change-modal-backdrop"
               aria-hidden="true"
@@ -2255,6 +2250,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               }}
             />
             <div
+              ref={editArtifactPanelRef}
               className="cp-change-modal-panel"
               role="dialog"
               aria-modal="true"
