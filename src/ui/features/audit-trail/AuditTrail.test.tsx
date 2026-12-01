@@ -1,11 +1,26 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { AuditTrail } from './AuditTrail';
 import type { AuditTrailApiClient } from '../../api/client';
+
+const AUDIT_EVENT = {
+  id: 'evt-1',
+  changeId: 'ECO-104',
+  actorId: 'acc-darius',
+  action: 'approval_recorded',
+  targetType: 'packet',
+  targetId: 'pkt-1',
+  beforeValue: 'draft',
+  afterValue: 'approved',
+  reason: 'Board approved',
+  correlationId: 'corr-101',
+  occurredAt: '2026-12-01T08:00:00Z',
+  redacted: false,
+} as const;
 
 function renderAuditTrail(apiClient: AuditTrailApiClient, initialEntry = '/audit') {
   const queryClient = new QueryClient({
@@ -82,6 +97,7 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
 
     expect(await screen.findByText('corr-101')).toBeInTheDocument();
     expect(listAuditEvents).toHaveBeenCalledWith(expect.objectContaining({ changeId: 'ECO-104' }));
+    expect(screen.getByLabelText('Filter by change')).toHaveValue('ECO-104');
 
     const inspectButtons = screen.getAllByRole('button', { name: 'Inspect' });
     await user.click(inspectButtons[0]!);
@@ -137,5 +153,108 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
         expect.objectContaining({ limit: 100, offset: 0 }),
       );
     });
+  });
+});
+
+describe('AuditTrail declared states (05-audit-trail.md, NFR-031)', () => {
+  const singleEventClient = (
+    overrides: Partial<AuditTrailApiClient> = {},
+  ): AuditTrailApiClient => ({
+    listAuditEvents: vi
+      .fn()
+      .mockResolvedValue({ items: [{ ...AUDIT_EVENT }], total: 1, limit: 100, offset: 0 }),
+    exportAuditCsv: vi.fn(),
+    resolveUsers: vi.fn().mockResolvedValue({ 'acc-darius': 'Darius Chen' }),
+    ...overrides,
+  });
+
+  it('renders the loading skeleton on initial load', () => {
+    const apiClient: AuditTrailApiClient = {
+      listAuditEvents: vi.fn().mockReturnValue(new Promise(() => undefined)),
+      exportAuditCsv: vi.fn(),
+    };
+
+    renderAuditTrail(apiClient);
+
+    expect(screen.getByRole('status', { name: 'Loading audit events' })).toBeInTheDocument();
+    expect(screen.queryByText('corr-101')).not.toBeInTheDocument();
+  });
+
+  it('renders the unfiltered empty state without a clear-filter action', async () => {
+    const apiClient: AuditTrailApiClient = {
+      listAuditEvents: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 100, offset: 0 }),
+      exportAuditCsv: vi.fn(),
+    };
+
+    renderAuditTrail(apiClient);
+
+    expect(await screen.findByText('No audit events recorded yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).not.toBeInTheDocument();
+  });
+
+  it('shows an export spinner while generating and a retryable banner on failure', async () => {
+    const user = userEvent.setup();
+    let rejectFirst!: (reason?: unknown) => void;
+    const exportAuditCsv = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectFirst = reject;
+          }),
+      )
+      .mockResolvedValueOnce({
+        csv: 'id,action\nevt-1,approval_recorded\n',
+        filename: 'audit.csv',
+        rowCount: 1,
+        auditEventId: 'evt-export-1',
+      });
+    const apiClient = singleEventClient({ exportAuditCsv });
+
+    renderAuditTrail(apiClient);
+    expect(await screen.findByText('corr-101')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }));
+    expect(screen.getByText('Generating CSV export…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Exporting CSV…' })).toBeDisabled();
+
+    rejectFirst(new Error('Export service unavailable'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Export service unavailable');
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(exportAuditCsv).toHaveBeenCalledTimes(2);
+    expect(await screen.findByText('Exported 1 audit event(s) to audit.csv.')).toBeInTheDocument();
+    expect(screen.queryByText('Generating CSV export…')).not.toBeInTheDocument();
+  });
+
+  it('exposes an accessible table name and row headers for the first column', async () => {
+    renderAuditTrail(singleEventClient());
+
+    const table = await screen.findByRole('table', {
+      name: 'Audit events with actor, action, target, timestamp, and correlation ID',
+    });
+    expect(within(table).getAllByRole('rowheader')).toHaveLength(1);
+  });
+
+  it('traps focus in the event drawer, closes on Escape, and restores focus to the row action', async () => {
+    const user = userEvent.setup();
+    renderAuditTrail(singleEventClient());
+
+    const inspect = await screen.findByRole('button', { name: 'Inspect' });
+    await user.click(inspect);
+
+    const dialog = screen.getByRole('dialog', { name: 'Audit event detail' });
+    const closeButtons = within(dialog).getAllByRole('button', { name: 'Close' });
+    expect(closeButtons[0]).toHaveFocus();
+
+    await user.tab({ shift: true });
+    expect(closeButtons[1]).toHaveFocus();
+
+    await user.tab();
+    expect(closeButtons[0]).toHaveFocus();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(inspect).toHaveFocus();
   });
 });
