@@ -1,7 +1,8 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { events, view } from '@forge/bridge';
 import { describe, expect, it, vi } from 'vitest';
-import { ThemeProvider, useTheme } from './ThemeProvider';
+import { ThemeProvider } from './ThemeProvider';
+import { useTheme } from './theme-context';
 
 function ThemeProbe() {
   const { theme, setTheme } = useTheme();

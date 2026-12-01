@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { ApprovalDecisionSchema, ApprovalRoleSchema } from '../../components/dialogs/ApprovalForm';
+import {
+  ApprovalDecisionSchema,
+  ApprovalRoleSchema,
+} from '../../components/dialogs/approval-form-model';
 import {
   AccessStatusSchema,
   ArtifactDispositionSchema,

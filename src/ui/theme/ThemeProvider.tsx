@@ -1,13 +1,7 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { isForgeHost } from '../bootstrap/forge';
 import type { ThemeMode } from './theme';
-
-export interface ThemeContextValue {
-  theme: ThemeMode;
-  setTheme: (mode: ThemeMode) => void;
-}
-
-const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
+import { ThemeContext } from './theme-context';
 
 function normalizeThemeMode(colorMode: unknown): ThemeMode {
   return colorMode === 'dark' ? 'dark' : 'light';
@@ -75,12 +69,4 @@ export function ThemeProvider({ children, initialTheme = 'light' }: ThemeProvide
       </div>
     </ThemeContext.Provider>
   );
-}
-
-export function useTheme(): ThemeContextValue {
-  const ctx = useContext(ThemeContext);
-  if (!ctx) {
-    throw new Error('useTheme must be used within a ThemeProvider');
-  }
-  return ctx;
 }

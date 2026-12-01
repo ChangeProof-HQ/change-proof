@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AppShell, FULL_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell } from '../../components/AppShell';
+import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';

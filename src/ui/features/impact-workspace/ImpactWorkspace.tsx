@@ -2,7 +2,8 @@ import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
-import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell } from '../../components/AppShell';
+import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
@@ -171,7 +172,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     },
   });
 
-  const items: ChangeRecord[] = changesQuery.data?.items ?? [];
+  const items = useMemo<ChangeRecord[]>(() => changesQuery.data?.items ?? [], [changesQuery.data]);
   const total = changesQuery.data?.total ?? 0;
 
   const ownerIds = useMemo(

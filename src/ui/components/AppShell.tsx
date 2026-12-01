@@ -2,37 +2,10 @@ import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import lockupLightUrl from '../../../.assets/brand/changeproof-lockup.svg';
 import lockupDarkUrl from '../../../.assets/brand/changeproof-lockup-dark.svg';
-import { useTheme } from '../theme/ThemeProvider';
-import { SemanticIcon, type SemanticIconName } from './icons';
+import { useTheme } from '../theme/theme-context';
+import { PHASE_1_NAV_ITEMS, type NavItem } from './app-shell-nav';
+import { SemanticIcon } from './icons';
 import './AppShell.css';
-
-export interface NavItem {
-  label: string;
-  to: string;
-  icon?: SemanticIconName;
-}
-
-export const PHASE_0_NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Workspace', to: '/', icon: 'impact' },
-];
-
-export const PHASE_1_NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Workspace', to: '/', icon: 'impact' },
-  { label: 'Settings', to: '/settings', icon: 'gap' },
-];
-
-export const PHASE_2_NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Workspace', to: '/', icon: 'impact' },
-  { label: 'Audit Trail', to: '/audit', icon: 'disposition' },
-  { label: 'Settings', to: '/settings', icon: 'gap' },
-];
-
-export const FULL_NAV_ITEMS: readonly NavItem[] = [
-  { label: 'Workspace', to: '/', icon: 'impact' },
-  { label: 'Registry', to: '/registry', icon: 'coverage' },
-  { label: 'Audit Trail', to: '/audit', icon: 'disposition' },
-  { label: 'Settings', to: '/settings', icon: 'gap' },
-];
 
 export interface AppShellProps {
   title: string;

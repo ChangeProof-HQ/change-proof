@@ -2,19 +2,20 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
-import { AppShell, PHASE_2_NAV_ITEMS } from '../../components/AppShell';
+import { AppShell } from '../../components/AppShell';
+import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
-import {
-  ApprovalForm,
-  type ApprovalDecision,
-  type ApprovalFormValues,
-} from '../../components/dialogs/ApprovalForm';
+import { ApprovalForm } from '../../components/dialogs/ApprovalForm';
+import type {
+  ApprovalDecision,
+  ApprovalFormValues,
+} from '../../components/dialogs/approval-form-model';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
-import { resolveArtifactHref } from '../change-workspace/ChangeWorkspace';
+import { resolveArtifactHref } from '../../lib/artifact-href';
 import {
   mapAccessStatusToBadge,
   mapDispositionToBadge,
