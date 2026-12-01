@@ -205,9 +205,29 @@
   color: var(--text-secondary);
 }
 
+/* Row headers sit in the first column of the body: render like cells, not like column headers. */
+.cp-packet-table tbody th {
+  background-color: transparent;
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  color: var(--text-primary);
+}
+
 .cp-packet-mono {
   font-family: var(--font-mono);
   font-size: var(--text-mono-size);
+}
+
+/* Reference link cell: link text, mono reference, and the external-link icon on one line. */
+.cp-packet-artifact-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.cp-packet-artifact-cell .cp-icon {
+  color: var(--primary-700);
 }
 
 .cp-packet-link {
@@ -258,6 +278,35 @@
   height: var(--space-2xl);
   background-color: var(--surface-secondary);
   border-radius: var(--radius-md);
+}
+
+/* Inline async-progress spinner shown inside an action button while the mutation runs.
+   branding.md defines no spin-duration token, so the period is stated here (doc gap tracked
+   against branding.md's Motion section); every colour and size comes from generated tokens. */
+.cp-packet-spinner {
+  display: inline-block;
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  border: var(--border-width) solid transparent;
+  border-top-color: currentColor;
+  border-right-color: currentColor;
+  border-radius: var(--radius-full);
+  animation: cp-packet-spin 1s linear infinite;
+}
+
+@keyframes cp-packet-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-packet-spinner {
+    animation-duration: 3s;
+  }
 }
 
 .cp-packet-muted {

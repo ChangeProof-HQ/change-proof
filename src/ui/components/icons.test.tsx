@@ -11,6 +11,7 @@ const ALL_NAMES: SemanticIconName[] = [
   'search',
   'filter',
   'download',
+  'external-link',
   'chevron-down',
   'close',
   'clock',
