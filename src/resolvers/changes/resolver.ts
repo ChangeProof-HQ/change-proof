@@ -39,9 +39,10 @@ export interface ChangeResolverDependencies {
   auth: ChangeAuthorizationPort;
   idempotencyStore?: IdempotencyStore;
   jira?: {
-    listProjects(ctx: { correlationId: string; authContext?: 'user' | 'app' }): Promise<
-      Array<{ id: string; key: string }>
-    >;
+    listProjects(ctx: {
+      correlationId: string;
+      authContext?: 'user' | 'app';
+    }): Promise<Array<{ id: string; key: string }>>;
     getIssue?(
       ctx: { correlationId: string; authContext?: 'user' | 'app' },
       issueIdOrKey: string,
@@ -405,10 +406,16 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
     async lookupJiraIssue(req: ResolverRequest): Promise<LookupJiraIssueOutput> {
       const parsed = LookupJiraIssueRequestSchema.parse(req.payload ?? {});
       const ctx = extractRequestContext(req.context);
-      const logger = createLogger({ correlationId: ctx.correlationId, resolver: 'lookupJiraIssue' });
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'lookupJiraIssue',
+      });
 
       if (!deps.jira?.getIssue) {
-        throw new AppError(ERROR_CODES.DEPENDENCY_UNAVAILABLE, 'Jira integration is not available.');
+        throw new AppError(
+          ERROR_CODES.DEPENDENCY_UNAVAILABLE,
+          'Jira integration is not available.',
+        );
       }
 
       try {

@@ -400,13 +400,14 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const isPacketDisabled =
     isOffline || isOrphaned || missingImplDate || Boolean(coverageSummary?.packetBlocked);
 
-  const primaryActionLabel = isScanRunning || startScanMutation.isPending
-    ? 'Scan running…'
-    : !change?.lastScanAt
-      ? 'Run impact scan'
-      : change.coverageStatus === 'complete' && !isPacketDisabled
-        ? 'Generate packet'
-        : 'Review coverage';
+  const primaryActionLabel =
+    isScanRunning || startScanMutation.isPending
+      ? 'Scan running…'
+      : !change?.lastScanAt
+        ? 'Run impact scan'
+        : change.coverageStatus === 'complete' && !isPacketDisabled
+          ? 'Generate packet'
+          : 'Review coverage';
 
   function handlePrimaryAction() {
     if (!change || isScanRunning) {
@@ -559,9 +560,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                           ? `${cursor} of ${totalCandidates} candidates checked (${progressPercent}%)`
                           : `${discoveredCount} candidates discovered so far`}
                       </span>
-                      <span data-testid="scan-eta-indicator">
-                        {etaText}
-                      </span>
+                      <span data-testid="scan-eta-indicator">{etaText}</span>
                     </div>
                     <div className="cp-scan-progress-track">
                       <div
