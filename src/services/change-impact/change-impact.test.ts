@@ -806,4 +806,57 @@ describe('ChangeImpactService', () => {
       expect(listed.value.items).toHaveLength(0);
     }
   });
+
+  it('requires partId for design/material/supplier changes and makes it optional for software/process/documentation/other', async () => {
+    const harness = createTestHarness();
+
+    const designMissingPart = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-cond-1',
+      jiraIssueKey: 'ECO-201',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Bracket revision',
+      description: 'Update flange thickness',
+      changeType: 'design',
+      reason: 'Stress margin',
+      ownerId: 'acc-maya',
+      riskLevel: 'medium',
+    });
+    expect(designMissingPart.ok).toBe(false);
+    if (!designMissingPart.ok) {
+      expect(designMissingPart.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    const softwareNoPart = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-cond-2',
+      jiraIssueKey: 'ECO-202',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Algorithm threshold update',
+      description: 'Update PID loop gain',
+      changeType: 'software',
+      reason: 'Control stability',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    expect(softwareNoPart.ok).toBe(true);
+    if (!softwareNoPart.ok) return;
+    expect(softwareNoPart.value.partId).toBeUndefined();
+
+    const switchToDesignNoPart = await harness.service.updateChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-cond-3',
+      changeId: softwareNoPart.value.id,
+      changeType: 'design',
+    });
+    expect(switchToDesignNoPart.ok).toBe(false);
+    if (!switchToDesignNoPart.ok) {
+      expect(switchToDesignNoPart.error.code).toBe('VALIDATION_ERROR');
+    }
+  });
 });

@@ -585,9 +585,11 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 <div className="cp-packet-meta-item">
                   <dt>Part</dt>
                   <dd>
-                    {packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
-                      ? `${packetDoc.part.partNumber} (${packetDoc.part.name})`
-                      : packetDoc.part.partNumber}{' '}
+                    {packetDoc.part.status === 'not_applicable'
+                      ? 'Not applicable'
+                      : packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
+                        ? `${packetDoc.part.partNumber} (${packetDoc.part.name})`
+                        : packetDoc.part.partNumber}{' '}
                     {packetDoc.part.status === 'missing' ? (
                       <StatusBadge status="missing" label="Missing" />
                     ) : null}

@@ -209,7 +209,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     await user.click(screen.getByRole('button', { name: 'Save change' }));
 
     expect(
-      screen.getByText('A linked part is required before saving a change.'),
+      screen.getByText('A linked part is required for design, material, and supplier changes.'),
     ).toBeInTheDocument();
     expect(createChange).not.toHaveBeenCalled();
 
@@ -255,6 +255,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
 
     fireEvent(window, new Event('offline'));
     expect(await screen.findByText('You are offline')).toBeInTheDocument();
+    fireEvent(window, new Event('online'));
   });
 
   it('autofills title and description when Jira issue key is blurred or autofill button clicked', async () => {
@@ -283,5 +284,61 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
         'Fatigue testing showed microfractures',
       );
     });
+  });
+
+  it('allows creating a software change without a linked part', async () => {
+    const user = userEvent.setup();
+    const listChanges = vi.fn().mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+    const createChange = vi.fn().mockResolvedValue({
+      id: 'chg-sw-1',
+      jiraIssueKey: 'ENGS-44',
+      projectId: 'ENGS',
+      title: 'Update PID algorithm',
+      description: '',
+      changeType: 'software',
+      reason: 'Improve stability',
+      disposition: 'pending',
+      status: 'draft',
+      ownerId: 'acc-1',
+      createdBy: 'acc-1',
+      riskLevel: 'low',
+      coverageStatus: 'not_started',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    renderImpactWorkspace({ listChanges, createChange });
+    await user.click(await screen.findByRole('button', { name: 'Create change' }));
+
+    await user.selectOptions(screen.getByLabelText('Change type'), 'software');
+    expect(screen.getByLabelText('Linked part / component (optional)')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Jira issue key'), { target: { value: 'ENGS-44' } });
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Update PID algorithm' },
+    });
+    fireEvent.change(screen.getByLabelText('Reason for change'), {
+      target: { value: 'Improve stability' },
+    });
+    fireEvent.change(screen.getByLabelText('Owner'), { target: { value: 'acc-1' } });
+    await user.click(screen.getByRole('button', { name: 'Save change' }));
+
+    await waitFor(
+      () => {
+        expect(createChange).toHaveBeenCalledWith(
+          expect.objectContaining({
+            jiraIssueKey: 'ENGS-44',
+            changeType: 'software',
+            partId: undefined,
+          }),
+        );
+      },
+      { timeout: 3000 },
+    );
   });
 });

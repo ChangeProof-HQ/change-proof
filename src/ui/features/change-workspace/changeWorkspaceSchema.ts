@@ -247,7 +247,7 @@ export const UpdateChangeInputSchema = z.object({
   changeType: z
     .enum(['design', 'material', 'process', 'supplier', 'software', 'documentation', 'other'])
     .optional(),
-  partId: z.string().trim().min(1, 'Part ID is required.').optional(),
+  partId: z.string().trim().max(100).nullable().optional(),
   reason: z.string().trim().min(1).max(2000).optional(),
   ownerId: z.string().trim().min(1).optional(),
   implementationDate: z

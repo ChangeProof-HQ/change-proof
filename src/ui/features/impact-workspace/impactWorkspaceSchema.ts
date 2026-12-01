@@ -40,6 +40,12 @@ export const IsoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a date in YYYY-MM-DD format.');
 
+export const PART_REQUIRED_CHANGE_TYPES: readonly ChangeType[] = ['design', 'material', 'supplier'];
+
+export function isPartRequiredForChangeType(changeType: ChangeType): boolean {
+  return PART_REQUIRED_CHANGE_TYPES.includes(changeType);
+}
+
 export const ChangeRecordSchema = z.object({
   id: z.string().min(1),
   jiraIssueKey: JiraIssueKeySchema,
@@ -47,7 +53,7 @@ export const ChangeRecordSchema = z.object({
   title: z.string(),
   description: z.string(),
   changeType: ChangeTypeSchema,
-  partId: z.string().min(1),
+  partId: z.string().min(1).optional(),
   reason: z.string(),
   disposition: ChangeDispositionSchema,
   status: ChangeStatusSchema,
@@ -90,20 +96,30 @@ export const ListChangesResponseSchema = z.object({
 
 export type ListChangesResponse = z.infer<typeof ListChangesResponseSchema>;
 
-export const CreateChangeInputSchema = z.object({
-  idempotencyKey: z.string().min(1).optional(),
-  jiraIssueKey: JiraIssueKeySchema,
-  projectId: z.string().trim().min(1, 'Select or enter a project ID.').max(100),
-  issueTypeId: z.string().trim().min(1, 'Issue type ID is required.').max(100),
-  title: z.string().trim().min(1, 'Title is required.').max(200),
-  description: z.string().max(10000),
-  changeType: ChangeTypeSchema,
-  partId: z.string().trim().min(1, 'A linked part is required before saving a change.'),
-  reason: z.string().trim().min(1, 'Reason for change is required.').max(2000),
-  ownerId: z.string().trim().min(1, 'Owner is required.'),
-  implementationDate: IsoDateSchema.optional(),
-  riskLevel: RiskLevelSchema,
-});
+export const CreateChangeInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    jiraIssueKey: JiraIssueKeySchema,
+    projectId: z.string().trim().min(1, 'Select or enter a project ID.').max(100),
+    issueTypeId: z.string().trim().min(1, 'Issue type ID is required.').max(100),
+    title: z.string().trim().min(1, 'Title is required.').max(200),
+    description: z.string().max(10000),
+    changeType: ChangeTypeSchema,
+    partId: z.string().trim().max(100).nullable().optional(),
+    reason: z.string().trim().min(1, 'Reason for change is required.').max(2000),
+    ownerId: z.string().trim().min(1, 'Owner is required.'),
+    implementationDate: IsoDateSchema.optional(),
+    riskLevel: RiskLevelSchema,
+  })
+  .superRefine((data, ctx) => {
+    if (isPartRequiredForChangeType(data.changeType) && (!data.partId || data.partId.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['partId'],
+        message: 'A linked part is required for design, material, and supplier changes.',
+      });
+    }
+  });
 
 export type CreateChangeInput = z.infer<typeof CreateChangeInputSchema>;
 
@@ -142,6 +158,7 @@ export function validateChangeIntakeDraft(draft: ChangeIntakeDraft): Record<stri
   const errors: Record<string, string> = {};
   const payload = {
     ...draft,
+    partId: draft.partId.trim() || undefined,
     implementationDate: draft.implementationDate.trim() || undefined,
   };
   const parsed = CreateChangeInputSchema.safeParse(payload);

@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
-import type { ChangeImpactService } from '../change-impact';
+import {
+  isPartRequiredForChangeType,
+  type ChangeImpactService,
+  type ChangeType,
+} from '../change-impact';
 import type { ConfigService } from '../config';
 import { calculateCoverage, isArtifactCovered } from './coverage';
 import { compareGapsCanonical, detectGaps, reconcileGaps } from './gaps';
@@ -213,6 +217,60 @@ export function createConfigThresholdPort(configService: ConfigService): Coverag
  * Computes deterministic coverage, reconciles `CoverageGap` rows transactionally,
  * and supports gap listing and resolution/acceptance.
  */
+async function resolvePacketPart(
+  deps: CoveragePacketServiceDependencies,
+  cloudId: string,
+  correlationId: string,
+  change: { changeType: ChangeType; partId?: string },
+): Promise<PacketPartSummary> {
+  if (!change.partId || change.partId.trim().length === 0) {
+    if (isPartRequiredForChangeType(change.changeType)) {
+      return {
+        id: 'missing',
+        partNumber: 'Missing',
+        name: 'Missing',
+        status: 'missing',
+      };
+    }
+    return {
+      id: 'not_applicable',
+      partNumber: 'N/A',
+      name: 'Not applicable',
+      status: 'not_applicable',
+    };
+  }
+
+  let part: PacketPartSummary = {
+    id: change.partId,
+    partNumber: change.partId,
+    name: change.partId,
+    status: 'present',
+  };
+  if (deps.partReadPort) {
+    const partRes = await deps.partReadPort.getPart({
+      cloudId,
+      correlationId,
+      partId: change.partId,
+    });
+    if (!partRes.ok || !partRes.value) {
+      part = {
+        id: change.partId,
+        partNumber: 'Missing',
+        name: 'Missing',
+        status: 'missing',
+      };
+    } else {
+      part = {
+        id: partRes.value.id,
+        partNumber: partRes.value.partNumber,
+        name: partRes.value.name,
+        status: 'present',
+      };
+    }
+  }
+  return part;
+}
+
 export function createCoveragePacketService(
   deps: CoveragePacketServiceDependencies,
 ): CoveragePacketService {
@@ -698,34 +756,7 @@ export function createCoveragePacketService(
           );
         }
 
-        let part: PacketPartSummary = {
-          id: change.partId || 'missing',
-          partNumber: change.partId || 'Missing',
-          name: change.partId ? change.partId : 'Missing',
-          status: change.partId ? 'present' : 'missing',
-        };
-        if (deps.partReadPort && change.partId) {
-          const partRes = await deps.partReadPort.getPart({
-            cloudId: data.cloudId,
-            correlationId,
-            partId: change.partId,
-          });
-          if (!partRes.ok || !partRes.value) {
-            part = {
-              id: change.partId,
-              partNumber: 'Missing',
-              name: 'Missing',
-              status: 'missing',
-            };
-          } else {
-            part = {
-              id: partRes.value.id,
-              partNumber: partRes.value.partNumber,
-              name: partRes.value.name,
-              status: 'present',
-            };
-          }
-        }
+        const part = await resolvePacketPart(deps, data.cloudId, correlationId, change);
 
         const referenceTime = now();
 
@@ -921,34 +952,7 @@ export function createCoveragePacketService(
           packet = { ...packet, status: 'superseded' };
         }
 
-        let part: PacketPartSummary = {
-          id: change.partId || 'missing',
-          partNumber: change.partId || 'Missing',
-          name: change.partId ? change.partId : 'Missing',
-          status: change.partId ? 'present' : 'missing',
-        };
-        if (deps.partReadPort && change.partId) {
-          const partRes = await deps.partReadPort.getPart({
-            cloudId: data.cloudId,
-            correlationId,
-            partId: change.partId,
-          });
-          if (!partRes.ok || !partRes.value) {
-            part = {
-              id: change.partId,
-              partNumber: 'Missing',
-              name: 'Missing',
-              status: 'missing',
-            };
-          } else {
-            part = {
-              id: partRes.value.id,
-              partNumber: partRes.value.partNumber,
-              name: partRes.value.name,
-              status: 'present',
-            };
-          }
-        }
+        const part = await resolvePacketPart(deps, data.cloudId, correlationId, change);
 
         const summary = calculateCoverage({
           change,
@@ -1139,34 +1143,7 @@ export function createCoveragePacketService(
           );
         }
 
-        let part: PacketPartSummary = {
-          id: change.partId || 'missing',
-          partNumber: change.partId || 'Missing',
-          name: change.partId ? change.partId : 'Missing',
-          status: change.partId ? 'present' : 'missing',
-        };
-        if (deps.partReadPort && change.partId) {
-          const partRes = await deps.partReadPort.getPart({
-            cloudId: data.cloudId,
-            correlationId,
-            partId: change.partId,
-          });
-          if (!partRes.ok || !partRes.value) {
-            part = {
-              id: change.partId,
-              partNumber: 'Missing',
-              name: 'Missing',
-              status: 'missing',
-            };
-          } else {
-            part = {
-              id: partRes.value.id,
-              partNumber: partRes.value.partNumber,
-              name: partRes.value.name,
-              status: 'present',
-            };
-          }
-        }
+        const part = await resolvePacketPart(deps, data.cloudId, correlationId, change);
 
         const referenceTime = now();
 

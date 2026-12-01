@@ -4,6 +4,7 @@
  * Never includes restricted artifact titles or content in gap descriptions.
  */
 
+import { isPartRequiredForChangeType } from '../change-impact';
 import type {
   CoverageGap,
   CoverageGapSeverity,
@@ -79,7 +80,10 @@ export function detectGaps(input: GapDetectionInput): DetectedGapSpec[] {
     });
   }
 
-  if (!input.change.partId || input.change.partId.trim().length === 0) {
+  if (
+    isPartRequiredForChangeType(input.change.changeType) &&
+    (!input.change.partId || input.change.partId.trim().length === 0)
+  ) {
     detected.push({
       gapType: 'missing_part',
       description: 'Change has no linked part record.',

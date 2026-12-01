@@ -40,7 +40,7 @@ export const PacketPartSummarySchema = z.object({
   id: z.string().min(1),
   partNumber: z.string().min(1),
   name: z.string().min(1),
-  status: z.enum(['present', 'missing']),
+  status: z.enum(['present', 'missing', 'not_applicable']),
 });
 
 export const PacketArtifactItemSchema = z

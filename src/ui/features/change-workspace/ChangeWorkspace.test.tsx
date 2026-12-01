@@ -702,4 +702,64 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
     expect(await screen.findByText('Draft unavailable. Continue manually.')).toBeInTheDocument();
   });
+
+  it('allows editing a software change without a partId', async () => {
+    const user = userEvent.setup();
+    const updateChange = vi.fn().mockResolvedValue({
+      id: 'chg-sw-1',
+      jiraIssueKey: 'ENGS-44',
+      projectId: 'ENGS',
+      title: 'Update PID algorithm v2',
+      description: 'Updated description',
+      changeType: 'software',
+      reason: 'Control stability',
+      disposition: 'pending',
+      status: 'draft',
+      ownerId: 'acc-1',
+      createdBy: 'acc-1',
+      riskLevel: 'low',
+      coverageStatus: 'not_started',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    });
+
+    const client = createMockClient({
+      getChange: vi.fn().mockResolvedValue({
+        id: 'chg-sw-1',
+        jiraIssueKey: 'ENGS-44',
+        projectId: 'ENGS',
+        title: 'Update PID algorithm',
+        description: '',
+        changeType: 'software',
+        reason: 'Control stability',
+        disposition: 'pending',
+        status: 'draft',
+        ownerId: 'acc-1',
+        createdBy: 'acc-1',
+        riskLevel: 'low',
+        coverageStatus: 'not_started',
+        createdAt: '2026-12-01T00:00:00.000Z',
+        updatedAt: '2026-12-01T00:00:00.000Z',
+      }),
+      updateChange,
+    });
+
+    renderChangeWorkspace(client);
+    await user.click(await screen.findByRole('button', { name: 'Edit change' }));
+    expect(screen.getByLabelText('Part / component ID (optional)')).toHaveValue('');
+
+    const titleInput = screen.getByLabelText('Title');
+    await user.clear(titleInput);
+    await user.type(titleInput, 'Update PID algorithm v2');
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await waitFor(() => {
+      expect(updateChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Update PID algorithm v2',
+          partId: null,
+        }),
+      );
+    });
+  });
 });

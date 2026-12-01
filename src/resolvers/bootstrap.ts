@@ -298,6 +298,7 @@ const MIGRATION_STATEMENTS: string[] = [
   'ALTER TABLE coverage_run ADD COLUMN summary TEXT NULL',
   'ALTER TABLE coverage_run ADD COLUMN error_code VARCHAR(32) NULL',
   'ALTER TABLE coverage_run ADD COLUMN error_message TEXT NULL',
+  'ALTER TABLE change_record MODIFY COLUMN part_id VARCHAR(64) NULL',
 ];
 
 export function createProductionForgeApiProvider(): ForgeApiProvider {

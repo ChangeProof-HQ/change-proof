@@ -15,6 +15,7 @@ import {
   ChangeStatusSchema,
   ChangeTypeSchema,
   DEFAULT_CHANGE_INTAKE_DRAFT,
+  isPartRequiredForChangeType,
   isPastIsoDate,
   mapCoverageStatusToBadge,
   RiskLevelSchema,
@@ -286,7 +287,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
       title: draft.title.trim(),
       description: draft.description,
       changeType: draft.changeType,
-      partId: draft.partId.trim(),
+      partId: draft.partId.trim() || undefined,
       reason: draft.reason.trim(),
       ownerId: draft.ownerId.trim(),
       implementationDate: draft.implementationDate.trim() || undefined,
@@ -423,7 +424,9 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
 
                 <div className="cp-impact-field">
                   <label htmlFor="intake-part-id" className="cp-impact-label">
-                    Linked part
+                    {isPartRequiredForChangeType(draft.changeType)
+                      ? 'Linked part'
+                      : 'Linked part / component (optional)'}
                   </label>
                   <input
                     id="intake-part-id"
@@ -434,7 +437,11 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.partId}
-                    placeholder="PART-4402"
+                    placeholder={
+                      isPartRequiredForChangeType(draft.changeType)
+                        ? 'PART-4402'
+                        : 'Optional (e.g. AUTH-SVC)'
+                    }
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('partId', event.target.value)}
                   />
@@ -780,7 +787,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                             </th>
                             <td className="cp-impact-title-cell">{change.title}</td>
                             <td>{formatLabel(change.changeType)}</td>
-                            <td>{change.partId}</td>
+                            <td>{change.partId ?? '—'}</td>
                             <td>{userNames[change.ownerId] ?? change.ownerId}</td>
                             <td>{change.implementationDate ?? 'Not set'}</td>
                             <td>{formatLabel(change.riskLevel)}</td>

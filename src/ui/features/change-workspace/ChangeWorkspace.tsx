@@ -17,6 +17,10 @@ import {
   type ChangeWorkspaceApiClient,
 } from './changeWorkspaceApi';
 import {
+  isPartRequiredForChangeType,
+  type ChangeType,
+} from '../impact-workspace/impactWorkspaceSchema';
+import {
   ArtifactDispositionSchema,
   ArtifactRelationshipSchema,
   ArtifactTypeSchema,
@@ -709,7 +713,13 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   return (
     <AppShell
       title={change ? change.title : issueKey || 'Change Workspace'}
-      context={change ? `${change.jiraIssueKey} · Part ${change.partId}` : issueKey}
+      context={
+        change
+          ? change.partId
+            ? `${change.jiraIssueKey} · Part ${change.partId}`
+            : change.jiraIssueKey
+          : issueKey
+      }
       navItems={PHASE_2_NAV_ITEMS}
     >
       <div className="cp-change-workspace">
@@ -923,7 +933,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       setEditChangeDraft({
                         title: change.title,
                         description: change.description,
-                        partId: change.partId,
+                        partId: change.partId ?? '',
                         ownerId: change.ownerId,
                         changeType: change.changeType,
                         riskLevel: change.riskLevel,
@@ -985,7 +995,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               <dl className="cp-change-meta-grid">
                 <div className="cp-change-meta-item">
                   <dt>Part</dt>
-                  <dd>{change.partId}</dd>
+                  <dd>{change.partId ?? '—'}</dd>
                 </div>
                 <div className="cp-change-meta-item">
                   <dt>Owner</dt>
@@ -1922,15 +1932,22 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 noValidate
                 onSubmit={(event) => {
                   event.preventDefault();
-                  if (!editChangeDraft.title.trim() || !editChangeDraft.partId.trim()) {
-                    setChangeUpdateError('Title and Part ID are required.');
+                  const nextType = editChangeDraft.changeType as ChangeType;
+                  if (!editChangeDraft.title.trim()) {
+                    setChangeUpdateError('Title is required.');
+                    return;
+                  }
+                  if (isPartRequiredForChangeType(nextType) && !editChangeDraft.partId.trim()) {
+                    setChangeUpdateError(
+                      'Part ID is required for design, material, and supplier changes.',
+                    );
                     return;
                   }
                   updateChangeMutation.mutate({
                     changeId,
                     title: editChangeDraft.title.trim(),
                     description: editChangeDraft.description,
-                    partId: editChangeDraft.partId.trim(),
+                    partId: editChangeDraft.partId.trim() || null,
                     ownerId: editChangeDraft.ownerId.trim(),
                     changeType: editChangeDraft.changeType as UpdateChangeInput['changeType'],
                     riskLevel: RiskLevelSchema.parse(editChangeDraft.riskLevel),
@@ -1960,7 +1977,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 </div>
                 <div className="cp-change-field">
                   <label htmlFor="edit-chg-part" className="cp-change-label">
-                    Part ID
+                    {isPartRequiredForChangeType(editChangeDraft.changeType as ChangeType)
+                      ? 'Part ID'
+                      : 'Part / component ID (optional)'}
                   </label>
                   <input
                     id="edit-chg-part"

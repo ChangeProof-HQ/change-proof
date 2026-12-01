@@ -33,7 +33,7 @@ export interface AssembledAgentContext {
     title: string;
     description: string;
     changeType: ChangeRecord['changeType'];
-    partId: string;
+    partId?: string;
     reason: string;
     status: ChangeRecord['status'];
     riskLevel: ChangeRecord['riskLevel'];
@@ -193,7 +193,7 @@ export async function assembleAgentContext(
       title: change.title,
       description: change.description,
       changeType: change.changeType,
-      partId: change.partId,
+      ...(change.partId ? { partId: change.partId } : {}),
       reason: change.reason,
       status: change.status,
       riskLevel: change.riskLevel,

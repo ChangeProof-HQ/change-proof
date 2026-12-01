@@ -17,8 +17,9 @@ import {
   UpdateArtifactDispositionInputSchema,
   UpdateChangeInputSchema,
 } from './schemas';
-import type {
-  ChangeImpactService,
+import {
+  isPartRequiredForChangeType,
+  type ChangeImpactService,
   ChangeImpactServiceDependencies,
   ChangeRecord,
   CoverageRun,
@@ -164,8 +165,11 @@ export function createChangeImpactService(
         }
 
         const timestamp = now();
+        const normalizedPartId = data.partId?.trim() ? data.partId.trim() : undefined;
         // Ensure part exists in part_record so intake is not blocked by Phase 2/3 registry
-        await repo.ensurePart(data.cloudId, data.partId, data.ownerId, timestamp);
+        if (normalizedPartId) {
+          await repo.ensurePart(data.cloudId, normalizedPartId, data.ownerId, timestamp);
+        }
 
         const record: ChangeRecord = {
           id: generateId(),
@@ -174,7 +178,7 @@ export function createChangeImpactService(
           title: data.title,
           description: data.description,
           changeType: data.changeType,
-          partId: data.partId,
+          ...(normalizedPartId ? { partId: normalizedPartId } : {}),
           reason: data.reason,
           disposition: data.disposition ?? 'pending',
           status: 'draft',
@@ -284,12 +288,37 @@ export function createChangeImpactService(
           return errorResult('CONFLICT', 'Orphaned change records are read-only.');
         }
 
+        const nextChangeType = data.changeType ?? existing.changeType;
+        const normalizedPatchPartId =
+          data.partId !== undefined
+            ? data.partId?.trim()
+              ? data.partId.trim()
+              : null
+            : undefined;
+        const effectivePartId =
+          normalizedPatchPartId !== undefined ? normalizedPatchPartId : (existing.partId ?? null);
+
+        if (isPartRequiredForChangeType(nextChangeType) && !effectivePartId) {
+          return errorResult(
+            'VALIDATION_ERROR',
+            'A linked part is required for design, material, and supplier changes.',
+            {
+              details: [
+                {
+                  path: 'partId',
+                  message: 'A linked part is required for design, material, and supplier changes.',
+                },
+              ],
+            },
+          );
+        }
+
         const timestamp = now();
         await deps.db.withTransaction(async (tx) => {
-          if (data.partId && data.partId !== existing.partId) {
+          if (normalizedPatchPartId && normalizedPatchPartId !== existing.partId) {
             await repo.ensurePart(
               data.cloudId,
-              data.partId,
+              normalizedPatchPartId,
               data.ownerId ?? existing.ownerId,
               timestamp,
               tx,
@@ -303,7 +332,7 @@ export function createChangeImpactService(
               ...(data.title !== undefined ? { title: data.title } : {}),
               ...(data.description !== undefined ? { description: data.description } : {}),
               ...(data.changeType !== undefined ? { changeType: data.changeType } : {}),
-              ...(data.partId !== undefined ? { partId: data.partId } : {}),
+              ...(normalizedPatchPartId !== undefined ? { partId: normalizedPatchPartId } : {}),
               ...(data.reason !== undefined ? { reason: data.reason } : {}),
               ...(data.ownerId !== undefined ? { ownerId: data.ownerId } : {}),
               ...(data.implementationDate !== undefined

@@ -23,6 +23,12 @@ export type {
 export type ChangeType =
   'design' | 'material' | 'process' | 'supplier' | 'software' | 'documentation' | 'other';
 
+export const PART_REQUIRED_CHANGE_TYPES: readonly ChangeType[] = ['design', 'material', 'supplier'];
+
+export function isPartRequiredForChangeType(changeType: ChangeType): boolean {
+  return PART_REQUIRED_CHANGE_TYPES.includes(changeType);
+}
+
 export type ChangeDisposition = 'pending' | 'approved' | 'rejected' | 'on_hold';
 
 export type ChangeStatus =
@@ -52,7 +58,7 @@ export interface ChangeRecord {
   title: string;
   description: string;
   changeType: ChangeType;
-  partId: string;
+  partId?: string;
   reason: string;
   disposition: ChangeDisposition;
   status: ChangeStatus;
@@ -208,7 +214,7 @@ export interface GraphDiscoveryResult {
 export interface ChangeDiscoveryPort {
   discoverDirectLinks(
     ctx: { correlationId: string },
-    params: { changeId: string; jiraIssueKey: string; partId: string },
+    params: { changeId: string; jiraIssueKey: string; partId?: string },
   ): Promise<DiscoveredCandidate[]>;
   discoverGraphLinks(
     ctx: { correlationId: string },
