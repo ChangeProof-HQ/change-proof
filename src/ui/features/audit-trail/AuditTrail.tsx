@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { AppShell } from '../../components/AppShell';
 import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
@@ -33,6 +34,21 @@ const ACTION_FILTER_OPTIONS = [
   { value: 'permission_denied', label: 'Permission denied' },
 ] as const;
 
+/**
+ * Returns the currently focusable elements inside `root`, in DOM order. Used by the
+ * event-detail drawer to move initial focus and cycle Tab inside the dialog (NFR-031).
+ */
+function getDrawerFocusables(root: HTMLElement | null): HTMLElement[] {
+  if (!root) {
+    return [];
+  }
+  return Array.from(
+    root.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])',
+    ),
+  ).filter((element) => !element.hasAttribute('aria-hidden'));
+}
+
 function triggerCsvDownload(csv: string, filename: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return;
@@ -58,6 +74,11 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
   const [exportError, setExportError] = useState<string | null>(null);
   const [exportSuccess, setExportSuccess] = useState<string | null>(null);
 
+  // The row "Inspect" button that opened the drawer keeps a live reference so focus
+  // returns to it when the drawer closes (Discipline 3, NFR-031).
+  const drawerTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const drawerPanelRef = useRef<HTMLElement | null>(null);
+
   const changeId = searchParams.get('changeId') ?? '';
   const searchTerm = searchParams.get('search') ?? '';
   const rawAction = searchParams.get('action') ?? '';
@@ -80,6 +101,58 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
 
   function clearFilters(): void {
     setSearchParams(new URLSearchParams(), { replace: true });
+  }
+
+  // Dialog focus contract: on open, initial focus moves to the drawer's first focusable
+  // control; on close, focus returns to the row action that opened it (NFR-031).
+  useEffect(() => {
+    if (!selectedEvent) {
+      return;
+    }
+    const first = getDrawerFocusables(drawerPanelRef.current)[0];
+    if (first) {
+      first.focus();
+    } else {
+      drawerPanelRef.current?.focus();
+    }
+    return () => {
+      const trigger = drawerTriggerRef.current;
+      if (trigger && trigger.isConnected) {
+        trigger.focus();
+      }
+    };
+  }, [selectedEvent]);
+
+  /** Escape closes the drawer; Tab and Shift+Tab cycle inside the dialog. */
+  function handleDrawerKeyDown(event: ReactKeyboardEvent<HTMLElement>): void {
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      setSelectedEvent(null);
+      return;
+    }
+    if (event.key !== 'Tab') {
+      return;
+    }
+    const focusables = getDrawerFocusables(drawerPanelRef.current);
+    if (focusables.length === 0) {
+      return;
+    }
+    const first = focusables[0]!;
+    const last = focusables[focusables.length - 1]!;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || !drawerPanelRef.current?.contains(active))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && (active === last || !drawerPanelRef.current?.contains(active))) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  /** Records the row action that opened the drawer so focus can be restored on close. */
+  function openEventDetail(event: ReactMouseEvent<HTMLButtonElement>, evt: AuditEventView): void {
+    drawerTriggerRef.current = event.currentTarget;
+    setSelectedEvent(evt);
   }
 
   const eventsQuery = useQuery({
@@ -195,8 +268,19 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
             }
           />
 
+          {exportMutation.isPending ? (
+            <div className="cp-audit-export-status" role="status" aria-live="polite">
+              <span className="cp-audit-spinner" aria-hidden="true" />
+              <span>Generating CSV export…</span>
+            </div>
+          ) : null}
+
           {eventsQuery.isLoading ? (
-            <div aria-label="Loading audit events" className="cp-audit">
+            <div
+              className="cp-audit-skeleton-stack"
+              role="status"
+              aria-label="Loading audit events"
+            >
               <div className="cp-audit-skeleton" />
               <div className="cp-audit-skeleton" />
               <div className="cp-audit-skeleton" />
@@ -237,6 +321,9 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
           ) : (
             <div className="cp-audit-table-wrap">
               <table className="cp-audit-table">
+                <caption className="cp-sr-only">
+                  Audit events with actor, action, target, timestamp, and correlation ID
+                </caption>
                 <thead>
                   <tr>
                     <th scope="col">Occurred</th>
@@ -251,7 +338,9 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
                 <tbody>
                   {events.map((evt) => (
                     <tr key={evt.id}>
-                      <td>{formatDateTime(evt.occurredAt)}</td>
+                      <th scope="row" className="cp-audit-row-header">
+                        {formatDateTime(evt.occurredAt)}
+                      </th>
                       <td>{resolveActor(evt.actorId)}</td>
                       <td>{formatLabel(evt.action)}</td>
                       <td>
@@ -272,7 +361,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
                         <button
                           type="button"
                           className="cp-btn cp-btn-ghost"
-                          onClick={() => setSelectedEvent(evt)}
+                          onClick={(event) => openEventDetail(event, evt)}
                         >
                           Inspect
                         </button>
@@ -293,10 +382,13 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
               onClick={() => setSelectedEvent(null)}
             />
             <aside
+              ref={drawerPanelRef}
               className="cp-audit-drawer-panel"
               role="dialog"
               aria-modal="true"
               aria-label="Audit event detail"
+              tabIndex={-1}
+              onKeyDown={handleDrawerKeyDown}
             >
               <div className="cp-audit-drawer-header">
                 <h2 className="cp-audit-drawer-title">Event detail</h2>
@@ -311,7 +403,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
 
               {selectedEvent.redacted ? (
                 <div className="cp-audit-banner" role="status">
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-xs)' }}>
+                  <div className="cp-audit-redaction">
                     <StatusBadge status="restricted" label="Redacted" />
                     <p className="cp-audit-banner-text">
                       Details redacted: you do not have access to this artifact.
