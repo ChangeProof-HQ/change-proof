@@ -61,6 +61,12 @@ export interface RegisteredResolvers {
   listPackets?: ResolverFn;
   issuePacket?: ResolverFn;
   exportPacketPdf?: ResolverFn;
+  recordApproval?: ResolverFn;
+  listApprovals?: ResolverFn;
+  attemptEditApproval?: ResolverFn;
+  attemptDeleteApproval?: ResolverFn;
+  listAuditEvents?: ResolverFn;
+  exportAuditCsv?: ResolverFn;
   lookupJiraIssue?: ResolverFn;
   resolveUsers?: ResolverFn;
   draftAssessment?: ResolverFn;
@@ -158,6 +164,30 @@ resolver.define('issuePacket', withErrorBoundary('issuePacket', dispatch('issueP
 resolver.define(
   'exportPacketPdf',
   withErrorBoundary('exportPacketPdf', dispatch('exportPacketPdf')),
+);
+resolver.define(
+  'recordApproval',
+  withErrorBoundary('recordApproval', dispatch('recordApproval')),
+);
+resolver.define(
+  'listApprovals',
+  withErrorBoundary('listApprovals', dispatch('listApprovals')),
+);
+resolver.define(
+  'attemptEditApproval',
+  withErrorBoundary('attemptEditApproval', dispatch('attemptEditApproval')),
+);
+resolver.define(
+  'attemptDeleteApproval',
+  withErrorBoundary('attemptDeleteApproval', dispatch('attemptDeleteApproval')),
+);
+resolver.define(
+  'listAuditEvents',
+  withErrorBoundary('listAuditEvents', dispatch('listAuditEvents')),
+);
+resolver.define(
+  'exportAuditCsv',
+  withErrorBoundary('exportAuditCsv', dispatch('exportAuditCsv')),
 );
 resolver.define(
   'lookupJiraIssue',
