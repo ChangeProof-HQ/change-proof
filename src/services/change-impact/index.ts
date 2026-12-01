@@ -151,8 +151,8 @@ export function createChangeImpactService(
         const effectiveProjectId =
           data.projectId === 'proj-1'
             ? (rules.projectIds.find((p) => p.toUpperCase() === projectKey) ??
-               rules.projectIds[0] ??
-               projectKey)
+              rules.projectIds[0] ??
+              projectKey)
             : data.projectId;
 
         // FEAT-001: Duplicate Jira issue key resolves to one change record, never two.
