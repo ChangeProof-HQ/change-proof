@@ -873,7 +873,8 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                     >
                                       {artifact.artifactRef}
                                       <span className="cp-change-external-icon" aria-hidden="true">
-                                        {' '}↗
+                                        {' '}
+                                        ↗
                                       </span>
                                     </a>
                                   ) : (
@@ -892,8 +893,12 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         title={`Open ${artifact.title ?? artifact.artifactRef} in new tab`}
                                       >
                                         {artifact.title ?? 'Untitled'}
-                                        <span className="cp-change-external-icon" aria-hidden="true">
-                                          {' '}↗
+                                        <span
+                                          className="cp-change-external-icon"
+                                          aria-hidden="true"
+                                        >
+                                          {' '}
+                                          ↗
                                         </span>
                                       </a>
                                     ) : (
@@ -1138,12 +1143,16 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         title={`Open ${gap.artifactRef} in new tab`}
                                       >
                                         {gap.artifactRef}
-                                        <span className="cp-change-external-icon" aria-hidden="true">
-                                          {' '}↗
+                                        <span
+                                          className="cp-change-external-icon"
+                                          aria-hidden="true"
+                                        >
+                                          {' '}
+                                          ↗
                                         </span>
                                       </a>
                                     ) : (
-                                      gap.artifactRef ?? '—'
+                                      (gap.artifactRef ?? '—')
                                     )}
                                   </td>
                                   <td>{gap.description}</td>
