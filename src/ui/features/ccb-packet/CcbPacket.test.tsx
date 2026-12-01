@@ -5,8 +5,8 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { CcbPacket } from './CcbPacket';
-import type { CcbPacketApiClient } from './ccbPacketApi';
-import type { PacketDocument } from './ccbPacketSchema';
+import type { CcbPacketApiClient } from '../../api/client';
+import type { PacketDocument } from '../../api/schemas';
 
 function makePacketDoc(overrides: Partial<PacketDocument> = {}): PacketDocument {
   return {

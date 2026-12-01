@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import { AuditTrail } from './AuditTrail';
-import type { AuditTrailApiClient } from './auditTrailApi';
+import type { AuditTrailApiClient } from '../../api/client';
 
 function renderAuditTrail(apiClient: AuditTrailApiClient, initialEntry = '/audit') {
   const queryClient = new QueryClient({

@@ -22,21 +22,30 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { resolveArtifactHref } from '../../lib/artifact-href';
-import { isPastIsoDate } from '../impact-workspace/impactWorkspaceSchema';
+import { formatLabel } from '../../lib/format';
 import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
+import { createBridgeChangeWorkspaceClient, type ChangeWorkspaceApiClient } from '../../api/client';
 import {
-  createBridgeChangeWorkspaceClient,
-  type ChangeWorkspaceApiClient,
-} from './changeWorkspaceApi';
-import {
-  isPartRequiredForChangeType,
-  type ChangeType,
-} from '../impact-workspace/impactWorkspaceSchema';
+  agentEnabledQueryKey,
+  changeQueryKey,
+  ccbPacketQueryKey,
+  coverageSummaryQueryKey,
+  impactArtifactsQueryKey,
+  invalidateArtifactCoverage,
+  invalidateArtifactWrites,
+  invalidateCoverageWrites,
+  invalidateScanState,
+  resolveUsersQueryKey,
+  scanStatusPollOptions,
+  scanStatusQueryKey,
+} from '../../api/queries';
 import {
   ArtifactDispositionSchema,
   ArtifactRelationshipSchema,
   ArtifactTypeSchema,
   DEFAULT_MANUAL_ARTIFACT_DRAFT,
+  isPastIsoDate,
+  isPartRequiredForChangeType,
   mapAccessStatusToBadge,
   mapDispositionToBadge,
   RiskLevelSchema,
@@ -47,6 +56,7 @@ import {
   type ArtifactDisposition,
   type ArtifactRelationship,
   type ArtifactType,
+  type ChangeType,
   type CoverageGap,
   type GapResolutionAction,
   type ImpactArtifact,
@@ -54,7 +64,7 @@ import {
   type ResolveCoverageGapInput,
   type UpdateArtifactDispositionInput,
   type UpdateChangeInput,
-} from './changeWorkspaceSchema';
+} from '../../api/schemas';
 import './ChangeWorkspace.css';
 
 const ARTIFACTS_PAGE_SIZE = 100;
@@ -82,13 +92,6 @@ const REGISTER_FILTER_OPTIONS = [
   { value: 'unknown', label: 'Unknown' },
   { value: 'deferred', label: 'Deferred' },
 ] as const;
-
-function formatLabel(value: string): string {
-  return value
-    .split('_')
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-}
 
 /**
  * Change Workspace screen (/changes/:issueKey, FEAT-001, FEAT-002, FEAT-003,
@@ -183,7 +186,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   }, []);
 
   const changeQuery = useQuery({
-    queryKey: ['change', issueKey],
+    queryKey: changeQueryKey(issueKey),
     queryFn: () => client.getChange(issueKey),
     enabled: issueKey.length > 0,
   });
@@ -192,17 +195,18 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const changeId = change?.id ?? issueKey;
 
   const scanStatusQuery = useQuery({
-    queryKey: ['scanStatus', changeId, activeRunId],
+    queryKey: scanStatusQueryKey(changeId, activeRunId),
     queryFn: () => client.getScanStatus(changeId, activeRunId),
     enabled: Boolean(change) && (Boolean(activeRunId) || change?.status === 'scanning'),
-    refetchInterval: (query) => {
-      const status = query.state.data?.run.status;
-      return status === 'queued' || status === 'running' ? 1000 : false;
-    },
+    ...scanStatusPollOptions,
   });
 
   const artifactsQuery = useQuery({
-    queryKey: ['impactArtifacts', changeId, dispositionFilter, artifactOffset],
+    queryKey: impactArtifactsQueryKey(
+      changeId,
+      ...(dispositionFilter ? [dispositionFilter] : []),
+      artifactOffset,
+    ),
     queryFn: () =>
       client.listImpactArtifacts({
         changeId,
@@ -214,7 +218,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   });
 
   const coverageQuery = useQuery({
-    queryKey: ['coverageSummary', changeId],
+    queryKey: coverageSummaryQueryKey(changeId),
     queryFn: () => client.getCoverageSummary(changeId),
     enabled: Boolean(change),
   });
@@ -261,9 +265,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
   useEffect(() => {
     if (scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial')) {
-      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      void invalidateArtifactWrites(queryClient, { issueKey, changeId });
     }
   }, [scanRun?.status, changeId, issueKey, queryClient, scanRun]);
 
@@ -284,8 +286,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setScanError(null);
       setActiveRunId(result.run.id);
       setAnnouncement('Impact scan started.');
-      queryClient.invalidateQueries({ queryKey: ['scanStatus', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      void invalidateScanState(queryClient, { issueKey, changeId });
     },
     onError: (err) => {
       const msg = err instanceof Error ? err.message : 'Failed to start impact scan.';
@@ -297,15 +298,15 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const dispositionMutation = useMutation({
     mutationFn: (input: UpdateArtifactDispositionInput) => client.updateArtifactDisposition(input),
     onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: ['impactArtifacts', changeId] });
-      await queryClient.cancelQueries({ queryKey: ['coverageSummary', changeId] });
+      await queryClient.cancelQueries({ queryKey: impactArtifactsQueryKey(changeId) });
+      await queryClient.cancelQueries({ queryKey: coverageSummaryQueryKey(changeId) });
 
       const previousArtifactsQueries = queryClient.getQueriesData<{
         items: ImpactArtifact[];
         total: number;
         limit: number;
         offset: number;
-      }>({ queryKey: ['impactArtifacts', changeId] });
+      }>({ queryKey: impactArtifactsQueryKey(changeId) });
       const previousCoverage = queryClient.getQueryData<{
         totalCount: number;
         coveredCount: number;
@@ -313,7 +314,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         thresholdPercent: number;
         meetsThreshold: boolean;
         openGapCount: number;
-      }>(['coverageSummary', changeId]);
+      }>(coverageSummaryQueryKey(changeId));
 
       let nextItemsForCoverage: ImpactArtifact[] | null = null;
       queryClient.setQueriesData<{
@@ -321,7 +322,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         total: number;
         limit: number;
         offset: number;
-      }>({ queryKey: ['impactArtifacts', changeId] }, (old) => {
+      }>({ queryKey: impactArtifactsQueryKey(changeId) }, (old) => {
         if (!old) return old;
         const updatedItems = old.items.map((item) =>
           item.id === input.artifactId
@@ -351,7 +352,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
             (a.disposition === 'affected' || a.disposition === 'not_affected'),
         ).length;
         const pct = total > 0 ? Math.round((covered / total) * 10000) / 100 : 100;
-        queryClient.setQueryData(['coverageSummary', changeId], {
+        queryClient.setQueryData(coverageSummaryQueryKey(changeId), {
           ...previousCoverage,
           coveredCount: covered,
           coveragePercent: pct,
@@ -374,7 +375,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         total: number;
         limit: number;
         offset: number;
-      }>({ queryKey: ['impactArtifacts', changeId] }, (old) =>
+      }>({ queryKey: impactArtifactsQueryKey(changeId) }, (old) =>
         old
           ? {
               ...old,
@@ -382,9 +383,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
             }
           : old,
       );
-      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      void invalidateArtifactWrites(queryClient, { issueKey, changeId });
       setAnnouncement(`Disposition updated to ${formatLabel(updated.disposition)}.`);
     },
     onError: (err, input, context) => {
@@ -394,7 +393,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         }
       }
       if (context?.previousCoverage !== undefined) {
-        queryClient.setQueryData(['coverageSummary', changeId], context.previousCoverage);
+        queryClient.setQueryData(coverageSummaryQueryKey(changeId), context.previousCoverage);
       }
       setDispositionError({
         artifactId: input.artifactId,
@@ -411,8 +410,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setIsManualModalOpen(false);
       setManualDraft(DEFAULT_MANUAL_ARTIFACT_DRAFT);
       setManualErrors({});
-      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      void invalidateArtifactCoverage(queryClient, changeId);
       setAnnouncement('Manual artifact added to register.');
     },
     onError: () => {
@@ -432,9 +430,8 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setImplDateDraft(undefined);
       setIsEditChangeOpen(false);
       setEditChangeDraft(null);
-      queryClient.setQueryData(['change', issueKey], updated);
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      queryClient.setQueryData(changeQueryKey(issueKey), updated);
+      void invalidateCoverageWrites(queryClient, { issueKey, changeId });
       setAnnouncement('Change details updated.');
     },
     onError: (err) => {
@@ -447,8 +444,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const recheckMutation = useMutation({
     mutationFn: (artifactId: string) => client.recheckArtifactReadability(changeId, artifactId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
+      void invalidateArtifactCoverage(queryClient, changeId);
       setAnnouncement('Artifact readability re-checked.');
     },
   });
@@ -461,9 +457,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       return client.removeArtifact(changeId, artifactId);
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['impactArtifacts', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      void invalidateArtifactWrites(queryClient, { issueKey, changeId });
       setAnnouncement('Artifact removed from register.');
     },
   });
@@ -471,8 +465,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const calculateCoverageMutation = useMutation({
     mutationFn: () => client.calculateCoverage(changeId, activeRunId),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      void invalidateCoverageWrites(queryClient, { issueKey, changeId });
       setAnnouncement('Coverage recalculated.');
     },
   });
@@ -483,8 +476,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setResolvingGap(null);
       setGapNote('');
       setGapNoteError(null);
-      queryClient.invalidateQueries({ queryKey: ['coverageSummary', changeId] });
-      queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      void invalidateCoverageWrites(queryClient, { issueKey, changeId });
       setAnnouncement('Coverage gap updated.');
     },
     onError: () => {
@@ -512,7 +504,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   }, [change, allArtifacts]);
 
   const usersQuery = useQuery({
-    queryKey: ['resolveUsers', ownerIds],
+    queryKey: resolveUsersQueryKey(ownerIds),
     queryFn: () => (client.resolveUsers ? client.resolveUsers(ownerIds) : Promise.resolve({})),
     enabled: Boolean(client.resolveUsers && ownerIds.length > 0),
     staleTime: 5 * 60_000,
@@ -651,7 +643,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const isOrphaned = change?.status === 'orphaned';
   const missingImplDate = Boolean(change && !change.implementationDate);
   const agentEnabledQuery = useQuery({
-    queryKey: ['agentEnabled'],
+    queryKey: agentEnabledQueryKey,
     queryFn: () => (client.getAgentEnabled ? client.getAgentEnabled() : Promise.resolve(true)),
   });
   const isAgentEnabled = agentEnabledQuery.data !== false;
@@ -694,9 +686,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setAgentApplyError(null);
       setIsAgentDrawerOpen(false);
       setAnnouncement('Proposed dispositions applied.');
-      await queryClient.invalidateQueries({ queryKey: ['impactArtifacts', issueKey] });
-      await queryClient.invalidateQueries({ queryKey: ['coverageSummary', issueKey] });
-      await queryClient.invalidateQueries({ queryKey: ['change', issueKey] });
+      await queryClient.invalidateQueries({ queryKey: impactArtifactsQueryKey(issueKey) });
+      await queryClient.invalidateQueries({ queryKey: coverageSummaryQueryKey(issueKey) });
+      await queryClient.invalidateQueries({ queryKey: changeQueryKey(issueKey) });
     },
     onError: (err) => {
       setAgentApplyError(
@@ -717,7 +709,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setIsSubmittingPacket(false);
       setIsPacketDialogOpen(false);
       if (res) {
-        await queryClient.invalidateQueries({ queryKey: ['ccbPacket', issueKey] });
+        await queryClient.invalidateQueries({ queryKey: ccbPacketQueryKey(issueKey) });
         setPacketMessage('CCB packet generated.');
         setAnnouncement('CCB packet generated.');
         navigate(`/changes/${encodeURIComponent(issueKey)}/packet`);

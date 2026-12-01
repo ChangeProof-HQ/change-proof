@@ -6,7 +6,7 @@ import {
   mapDispositionToBadge,
   type AgentFinding,
   type AgentResponse,
-} from './changeWorkspaceSchema';
+} from '../../api/schemas';
 import './DraftAssessmentDrawer.css';
 
 export interface DraftAssessmentDrawerProps {

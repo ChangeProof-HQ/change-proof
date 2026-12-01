@@ -5,15 +5,15 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ForgeRuntimeProvider } from '../../bootstrap/forgeContext';
 import { ThemeProvider } from '../../theme/ThemeProvider';
-import type { ChangeRecord } from '../impact-workspace/impactWorkspaceSchema';
+import type { ChangeRecord } from '../../api/schemas';
 import { ChangeWorkspace } from './ChangeWorkspace';
 import { resolveArtifactHref } from '../../lib/artifact-href';
-import type { ChangeWorkspaceApiClient } from './changeWorkspaceApi';
+import type { ChangeWorkspaceApiClient } from '../../api/client';
 import type {
   CoverageSummary,
   ImpactArtifact,
   ListImpactArtifactsResponse,
-} from './changeWorkspaceSchema';
+} from '../../api/schemas';
 
 const BASE_CHANGE: ChangeRecord = {
   id: 'chg-1',
