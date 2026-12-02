@@ -114,6 +114,12 @@
 }
 
 .cp-toolbar-count {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  background-color: var(--surface-secondary);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
   color: var(--text-secondary);
 }
