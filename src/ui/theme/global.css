@@ -24,6 +24,19 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+code,
+kbd,
+samp,
+pre,
+.cp-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-num {
+  font-variant-numeric: tabular-nums;
+}
+
 a {
   color: var(--primary-500);
   text-decoration: none;
