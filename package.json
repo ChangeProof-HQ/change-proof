@@ -11,7 +11,7 @@
     "dev": "npx @forge/cli tunnel",
     "deploy:dev": "npm run build && forge deploy -e development",
     "dev:ui": "vite",
-    "dev:ui:watch": "vite build --watch",
+    "dev:ui:watch": "vite build --watch --emptyOutDir false",
     "build": "vite build && tsc --noEmit",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.node.json --noEmit",
     "test": "node -e \"import('node:child_process').then(({spawnSync})=>{const r=spawnSync(process.execPath,['./node_modules/vitest/vitest.mjs','run'],{stdio:'inherit',env:{...process.env,NODE_OPTIONS:[process.env.NODE_OPTIONS,'--experimental-sqlite'].filter(Boolean).join(' ')}});process.exit(r.status??1);})\"",
