@@ -19,6 +19,7 @@ import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { SemanticIcon } from '../../components/icons';
+import { Select } from '../../components/Select';
 import { StatusBadge } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
@@ -1418,28 +1419,26 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                     <label htmlFor={`disp-${artifact.id}`} className="cp-sr-only">
                                       Disposition for {artifact.artifactRef}
                                     </label>
-                                    <select
+                                    <Select
                                       id={`disp-${artifact.id}`}
-                                      className="cp-change-select"
+                                      inline
                                       value={artifact.disposition}
                                       disabled={isOffline || isOrphaned || isPendingRow}
-                                      onChange={(event) => {
-                                        const nextDisposition = ArtifactDispositionSchema.parse(
-                                          event.target.value,
-                                        );
+                                      ariaLabel={`Disposition for ${artifact.artifactRef}`}
+                                      options={ArtifactDispositionSchema.options.map((opt) => ({
+                                        value: opt,
+                                        label: formatLabel(opt),
+                                      }))}
+                                      onChange={(nextValue) => {
+                                        const nextDisposition =
+                                          ArtifactDispositionSchema.parse(nextValue);
                                         dispositionMutation.mutate({
                                           changeId,
                                           artifactId: artifact.id,
                                           disposition: nextDisposition,
                                         });
                                       }}
-                                    >
-                                      {ArtifactDispositionSchema.options.map((opt) => (
-                                        <option key={opt} value={opt}>
-                                          {formatLabel(opt)}
-                                        </option>
-                                      ))}
-                                    </select>
+                                    />
                                   </div>
                                 </td>
                                 <td>
@@ -1772,24 +1771,22 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <label htmlFor="manual-type" className="cp-change-label">
                     Artifact type
                   </label>
-                  <select
+                  <Select
                     id="manual-type"
-                    className="cp-change-select"
                     value={manualDraft.artifactType}
                     disabled={addArtifactMutation.isPending}
-                    onChange={(event) =>
+                    ariaLabel="Artifact type"
+                    options={ArtifactTypeSchema.options.map((opt) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
                       setManualDraft((prev) => ({
                         ...prev,
-                        artifactType: ArtifactTypeSchema.parse(event.target.value) as ArtifactType,
+                        artifactType: ArtifactTypeSchema.parse(nextValue) as ArtifactType,
                       }))
                     }
-                  >
-                    {ArtifactTypeSchema.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="cp-change-field">
@@ -1842,24 +1839,22 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <label htmlFor="manual-severity" className="cp-change-label">
                     Severity
                   </label>
-                  <select
+                  <Select
                     id="manual-severity"
-                    className="cp-change-select"
                     value={manualDraft.severity}
                     disabled={addArtifactMutation.isPending}
-                    onChange={(event) =>
+                    ariaLabel="Severity"
+                    options={RiskLevelSchema.options.map((opt) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
                       setManualDraft((prev) => ({
                         ...prev,
-                        severity: RiskLevelSchema.parse(event.target.value),
+                        severity: RiskLevelSchema.parse(nextValue),
                       }))
                     }
-                  >
-                    {RiskLevelSchema.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="cp-change-modal-actions">
@@ -1912,16 +1907,17 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <label htmlFor="gap-action" className="cp-change-label">
                     Resolution action
                   </label>
-                  <select
+                  <Select
                     id="gap-action"
-                    className="cp-change-select"
                     value={gapAction}
                     disabled={resolveGapMutation.isPending}
-                    onChange={(event) => setGapAction(event.target.value as GapResolutionAction)}
-                  >
-                    <option value="resolve">Resolve</option>
-                    <option value="accept">Accept risk</option>
-                  </select>
+                    ariaLabel="Resolution action"
+                    options={[
+                      { value: 'resolve', label: 'Resolve' },
+                      { value: 'accept', label: 'Accept risk' },
+                    ]}
+                    onChange={(nextValue) => setGapAction(nextValue as GapResolutionAction)}
+                  />
                 </div>
 
                 <div className="cp-change-field">
@@ -2053,18 +2049,12 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       description="Design, Material, and Supplier changes require a linked part. Software, Process, Documentation, and Other do not."
                     />
                   </span>
-                  <select
+                  <Select
                     id="edit-chg-type"
-                    className="cp-change-select"
                     value={editChangeDraft.changeType}
                     disabled={updateChangeMutation.isPending}
-                    onChange={(event) =>
-                      setEditChangeDraft((prev) =>
-                        prev ? { ...prev, changeType: event.target.value } : prev,
-                      )
-                    }
-                  >
-                    {[
+                    ariaLabel="Change type"
+                    options={[
                       'design',
                       'material',
                       'process',
@@ -2072,12 +2062,13 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       'software',
                       'documentation',
                       'other',
-                    ].map((opt) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                    ].map((opt) => ({ value: opt, label: formatLabel(opt) }))}
+                    onChange={(nextValue) =>
+                      setEditChangeDraft((prev) =>
+                        prev ? { ...prev, changeType: nextValue } : prev,
+                      )
+                    }
+                  />
                 </div>
                 <div className="cp-change-field">
                   <span className="cp-field-label-wrap">
@@ -2089,23 +2080,21 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       description="Estimated impact severity (Low, Medium, High, or Critical). Guides review depth and board scrutiny."
                     />
                   </span>
-                  <select
+                  <Select
                     id="edit-chg-risk"
-                    className="cp-change-select"
                     value={editChangeDraft.riskLevel}
                     disabled={updateChangeMutation.isPending}
-                    onChange={(event) =>
+                    ariaLabel="Risk level"
+                    options={RiskLevelSchema.options.map((opt) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
                       setEditChangeDraft((prev) =>
-                        prev ? { ...prev, riskLevel: event.target.value } : prev,
+                        prev ? { ...prev, riskLevel: nextValue } : prev,
                       )
                     }
-                  >
-                    {RiskLevelSchema.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div className="cp-change-field">
                   <span className="cp-field-label-wrap">
@@ -2307,50 +2296,46 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <label htmlFor="edit-art-disposition" className="cp-change-label">
                     Disposition
                   </label>
-                  <select
+                  <Select
                     id="edit-art-disposition"
-                    className="cp-change-select"
                     value={editArtifactDraft.disposition}
                     disabled={dispositionMutation.isPending}
-                    onChange={(event) =>
+                    ariaLabel="Disposition"
+                    options={ArtifactDispositionSchema.options.map((opt) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
                       setEditArtifactDraft((prev) =>
                         prev
                           ? {
                               ...prev,
-                              disposition: ArtifactDispositionSchema.parse(event.target.value),
+                              disposition: ArtifactDispositionSchema.parse(nextValue),
                             }
                           : prev,
                       )
                     }
-                  >
-                    {ArtifactDispositionSchema.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div className="cp-change-field">
                   <label htmlFor="edit-art-severity" className="cp-change-label">
                     Severity
                   </label>
-                  <select
+                  <Select
                     id="edit-art-severity"
-                    className="cp-change-select"
                     value={editArtifactDraft.severity}
                     disabled={dispositionMutation.isPending}
-                    onChange={(event) =>
+                    ariaLabel="Severity"
+                    options={RiskLevelSchema.options.map((opt) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
                       setEditArtifactDraft((prev) =>
-                        prev ? { ...prev, severity: event.target.value } : prev,
+                        prev ? { ...prev, severity: nextValue } : prev,
                       )
                     }
-                  >
-                    {RiskLevelSchema.options.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
                 <div className="cp-change-field">
                   <span className="cp-field-label-wrap">

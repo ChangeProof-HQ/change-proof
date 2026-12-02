@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/AppShell';
 import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
+import { Select } from '../../components/Select';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { APPROVAL_ROLE_OPTIONS } from '../../components/dialogs/approval-form-model';
@@ -533,26 +534,23 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
                               ) : null}
                             </div>
                             <div className="cp-settings-field-row">
-                              <select
+                              <Select
                                 id={selectId}
-                                className={
-                                  errorMsg || isBroken
-                                    ? 'cp-settings-select cp-settings-select--error'
-                                    : 'cp-settings-select'
-                                }
                                 value={isBroken ? '' : draft[field]}
+                                placeholder="Select an issue type…"
+                                options={[
+                                  { value: '', label: 'Select an issue type…' },
+                                  ...metadata.availableIssueTypes.map((issueType) => ({
+                                    value: issueType.id,
+                                    label: issueType.name,
+                                  })),
+                                ]}
                                 disabled={isReadOnly || isSaving}
-                                aria-invalid={Boolean(errorMsg)}
-                                aria-describedby={errorMsg ? `${selectId}-error` : undefined}
-                                onChange={(event) => updateDraft(field, event.target.value)}
-                              >
-                                <option value="">Select an issue type…</option>
-                                {metadata.availableIssueTypes.map((issueType) => (
-                                  <option key={issueType.id} value={issueType.id}>
-                                    {issueType.name}
-                                  </option>
-                                ))}
-                              </select>
+                                ariaLabel={label}
+                                ariaInvalid={Boolean(errorMsg)}
+                                ariaDescribedBy={errorMsg ? `${selectId}-error` : undefined}
+                                onChange={(nextValue) => updateDraft(field, nextValue)}
+                              />
                               {isBroken && !isReadOnly ? (
                                 <button
                                   type="button"

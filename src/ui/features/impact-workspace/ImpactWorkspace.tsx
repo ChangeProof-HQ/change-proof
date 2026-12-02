@@ -17,6 +17,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
 import { SemanticIcon } from '../../components/icons';
+import { Select } from '../../components/Select';
 import { UserPicker } from '../../components/UserPicker';
 import { createBridgeImpactWorkspaceClient, type ImpactWorkspaceApiClient } from '../../api/client';
 import {
@@ -370,32 +371,17 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     (items.length > 0 || hasActiveFilters);
 
   const headerActions = showHeaderActions ? (
-    <div className="cp-impact-action-group">
-      <button
-        type="button"
-        className="cp-btn cp-btn-secondary"
-        disabled={!selectedChangeKey}
-        onClick={() => {
-          if (selectedChangeKey) {
-            navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
-          }
-        }}
-      >
-        Open change
-      </button>
-
-      <button
-        type="button"
-        className="cp-btn cp-btn-primary"
-        onClick={() => {
-          setSuccessMessage(null);
-          setIsIntakeOpen((open) => !open);
-        }}
-        aria-expanded={isIntakeOpen}
-      >
-        {isIntakeOpen ? 'Close intake form' : 'Create change'}
-      </button>
-    </div>
+    <button
+      type="button"
+      className="cp-btn cp-btn-primary"
+      onClick={() => {
+        setSuccessMessage(null);
+        setIsIntakeOpen((open) => !open);
+      }}
+      aria-expanded={isIntakeOpen}
+    >
+      {isIntakeOpen ? 'Close intake form' : 'Create change'}
+    </button>
   ) : null;
 
   return (
@@ -537,21 +523,19 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                       description="Design, Material, and Supplier changes require a linked part. Software, Process, Documentation, and Other do not."
                     />
                   </span>
-                  <select
+                  <Select
                     id="intake-type"
-                    className="cp-impact-select"
                     value={draft.changeType}
                     disabled={createMutation.isPending}
-                    onChange={(event) =>
-                      updateDraft('changeType', ChangeTypeSchema.parse(event.target.value))
+                    ariaLabel="Change type"
+                    options={ChangeTypeSchema.options.map((opt: ChangeType) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
+                      updateDraft('changeType', ChangeTypeSchema.parse(nextValue))
                     }
-                  >
-                    {ChangeTypeSchema.options.map((opt: ChangeType) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="cp-impact-field">
@@ -564,21 +548,19 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                       description="Estimated impact severity (Low, Medium, High, or Critical). Guides review depth and board scrutiny."
                     />
                   </span>
-                  <select
+                  <Select
                     id="intake-risk"
-                    className="cp-impact-select"
                     value={draft.riskLevel}
                     disabled={createMutation.isPending}
-                    onChange={(event) =>
-                      updateDraft('riskLevel', RiskLevelSchema.parse(event.target.value))
+                    ariaLabel="Risk level"
+                    options={RiskLevelSchema.options.map((opt: RiskLevel) => ({
+                      value: opt,
+                      label: formatLabel(opt),
+                    }))}
+                    onChange={(nextValue) =>
+                      updateDraft('riskLevel', RiskLevelSchema.parse(nextValue))
                     }
-                  >
-                    {RiskLevelSchema.options.map((opt: RiskLevel) => (
-                      <option key={opt} value={opt}>
-                        {formatLabel(opt)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                 </div>
 
                 <div className="cp-impact-field">
@@ -806,14 +788,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
               <article className="cp-impact-card">
                 <div className="cp-impact-card-header">
                   <h2 className="cp-impact-card-label">Changes at risk</h2>
-                  <span
-                    className={
-                      summary.atRisk > 0
-                        ? 'cp-impact-card-dot cp-impact-card-dot--danger'
-                        : 'cp-impact-card-dot cp-impact-card-dot--ok'
-                    }
-                    aria-hidden="true"
-                  />
                 </div>
                 <p className="cp-impact-card-value cp-mono">{summary.atRisk}</p>
                 <p className="cp-impact-card-meta">
@@ -826,10 +800,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
               <article className="cp-impact-card">
                 <div className="cp-impact-card-header">
                   <h2 className="cp-impact-card-label">Average coverage</h2>
-                  <span
-                    className="cp-impact-card-dot cp-impact-card-dot--accent"
-                    aria-hidden="true"
-                  />
                 </div>
                 <p className="cp-impact-card-value cp-mono">
                   {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
@@ -850,14 +820,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
               <article className="cp-impact-card">
                 <div className="cp-impact-card-header">
                   <h2 className="cp-impact-card-label">Open gaps</h2>
-                  <span
-                    className={
-                      summary.openGapsCount > 0
-                        ? 'cp-impact-card-dot cp-impact-card-dot--warning'
-                        : 'cp-impact-card-dot cp-impact-card-dot--ok'
-                    }
-                    aria-hidden="true"
-                  />
                 </div>
                 <p className="cp-impact-card-value cp-mono">{summary.openGapsCount}</p>
                 <p className="cp-impact-card-meta">
@@ -883,19 +845,14 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                   <label htmlFor={riskFilterId} className="cp-sr-only">
                     Risk filter
                   </label>
-                  <select
+                  <Select
                     id={riskFilterId}
-                    className="cp-impact-select"
+                    inline
                     value={riskFilter ?? ''}
-                    onChange={(event) => updateUrlParam('risk', event.target.value)}
-                    aria-label="Risk filter"
-                  >
-                    {RISK_FILTER_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
+                    options={RISK_FILTER_OPTIONS}
+                    ariaLabel="Risk filter"
+                    onChange={(nextValue) => updateUrlParam('risk', nextValue)}
+                  />
                 </div>
               }
             />
@@ -1043,6 +1000,33 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         Next
                       </button>
                     </div>
+                  </div>
+                ) : null}
+                {selectionPresent && selectedChangeKey ? (
+                  <div
+                    className="cp-impact-floating-bar"
+                    role="region"
+                    aria-label="Selected change actions"
+                  >
+                    <span className="cp-impact-floating-label">
+                      <span className="cp-mono">{selectedChangeKey}</span> selected
+                    </span>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-primary"
+                      onClick={() => {
+                        navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
+                      }}
+                    >
+                      Open change
+                    </button>
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-ghost"
+                      onClick={() => setSelectedChangeKey(null)}
+                    >
+                      Clear
+                    </button>
                   </div>
                 ) : null}
               </>

@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { Select } from '../Select';
 import './ConfirmationDialog.css';
 import './ApprovalForm.css';
 import {
@@ -50,7 +51,7 @@ export function ApprovalForm({
   const [commentError, setCommentError] = useState<string | null>(null);
 
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const roleSelectRef = useRef<HTMLSelectElement | null>(null);
+  const roleSelectRef = useRef<HTMLButtonElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -172,26 +173,21 @@ export function ApprovalForm({
             <label htmlFor={roleId} className="cp-approval-label">
               Board role
             </label>
-            <select
+            <Select
               ref={roleSelectRef}
               id={roleId}
-              className="cp-approval-select"
               value={role}
-              onChange={(event) => {
-                setRole(event.target.value);
+              placeholder="Select role…"
+              options={APPROVAL_ROLE_OPTIONS}
+              disabled={isSubmitting}
+              ariaLabel="Board role"
+              ariaInvalid={Boolean(roleError)}
+              ariaDescribedBy={roleError ? roleErrorId : undefined}
+              onChange={(nextRole) => {
+                setRole(nextRole);
                 if (roleError) setRoleError(null);
               }}
-              disabled={isSubmitting}
-              aria-invalid={Boolean(roleError)}
-              aria-describedby={roleError ? roleErrorId : undefined}
-            >
-              <option value="">Select role…</option>
-              {APPROVAL_ROLE_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
+            />
             {roleError ? (
               <p id={roleErrorId} className="cp-approval-error" role="alert">
                 {roleError}

@@ -136,10 +136,14 @@ describe('Settings screen (FEAT-008, 06-settings.md, NFR-031)', () => {
     expect(screen.getByText('Select a Change issue type.')).toBeInTheDocument();
 
     // Map all four issue types and advance to Step 3
-    await user.selectOptions(screen.getByLabelText('Change issue type'), 'it-change');
-    await user.selectOptions(screen.getByLabelText('Part issue type'), 'it-part');
-    await user.selectOptions(screen.getByLabelText('Supplier issue type'), 'it-supplier');
-    await user.selectOptions(screen.getByLabelText('Certification issue type'), 'it-cert');
+    await user.click(screen.getByLabelText('Change issue type'));
+    await user.click(screen.getByRole('option', { name: 'Engineering Change' }));
+    await user.click(screen.getByLabelText('Part issue type'));
+    await user.click(screen.getByRole('option', { name: 'Part' }));
+    await user.click(screen.getByLabelText('Supplier issue type'));
+    await user.click(screen.getByRole('option', { name: 'Supplier' }));
+    await user.click(screen.getByLabelText('Certification issue type'));
+    await user.click(screen.getByRole('option', { name: 'Certification' }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     // Save on Step 3
@@ -334,7 +338,8 @@ describe('Settings screen (FEAT-008, 06-settings.md, NFR-031)', () => {
 
     // Issue type mapping: cleared mapping
     const changeSelect = screen.getByLabelText('Change issue type');
-    await user.selectOptions(changeSelect, '');
+    await user.click(changeSelect);
+    await user.click(screen.getByRole('option', { name: 'Select an issue type…' }));
     await user.click(screen.getByRole('button', { name: 'Save configuration' }));
 
     const changeError = screen.getByText('Select a Change issue type.');

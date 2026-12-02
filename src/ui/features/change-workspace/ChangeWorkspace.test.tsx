@@ -269,7 +269,8 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     renderChangeWorkspace(createMockClient({ updateArtifactDisposition }));
 
     const select = await screen.findByLabelText('Disposition for CONF-1001');
-    await user.selectOptions(select, 'affected');
+    await user.click(select);
+    await user.click(screen.getByRole('option', { name: 'Affected' }));
 
     expect(await screen.findByText('Disposition save failed')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Retry' }));
@@ -794,16 +795,17 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       renderChangeWorkspace(createMockClient({ updateArtifactDisposition }));
 
       const select = await screen.findByLabelText('Disposition for CONF-1001');
-      await user.selectOptions(select, 'affected');
+      await user.click(select);
+      await user.click(screen.getByRole('option', { name: 'Affected' }));
 
       // No optimistic rewrite: the prior server value stays visible while submitting.
-      expect(select).toHaveValue('unknown');
+      expect(select).toHaveTextContent('Unknown');
       expect(select).toBeDisabled();
 
       pending.resolve({ ...SAMPLE_ARTIFACTS[0]!, disposition: 'affected' });
 
       await waitFor(() => {
-        expect(screen.getByLabelText('Disposition for CONF-1001')).toHaveValue('affected');
+        expect(screen.getByLabelText('Disposition for CONF-1001')).toHaveTextContent('Affected');
       });
     });
 

@@ -16,7 +16,8 @@ describe('ApprovalForm (FEAT-005, 03-ccb-packet.md, NFR-031)', () => {
     expect(screen.getByText('Enter an approval comment.')).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText('Board role'), 'quality');
+    await user.click(screen.getByLabelText('Board role'));
+    await user.click(screen.getByRole('option', { name: 'Quality' }));
     await user.type(screen.getByLabelText('Approval comment'), 'Verified all drawings.');
     await user.click(screen.getByRole('button', { name: 'Record approval' }));
 

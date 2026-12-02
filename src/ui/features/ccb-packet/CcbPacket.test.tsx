@@ -213,7 +213,8 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
     expect(screen.getAllByText('CONF-999').length).toBeGreaterThan(0);
 
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.selectOptions(screen.getByLabelText('Board role'), 'quality');
+    await user.click(screen.getByLabelText('Board role'));
+    await user.click(screen.getByRole('option', { name: 'Quality' }));
     await user.type(screen.getByLabelText('Approval comment'), 'Approved with condition.');
     await user.click(screen.getByRole('button', { name: 'Record approval' }));
 
@@ -387,7 +388,8 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
 
     await screen.findByText('Coverage statement');
     await user.click(screen.getByRole('button', { name: 'Approve' }));
-    await user.selectOptions(screen.getByLabelText('Board role'), 'quality');
+    await user.click(screen.getByLabelText('Board role'));
+    await user.click(screen.getByRole('option', { name: 'Quality' }));
     await user.type(screen.getByLabelText('Approval comment'), 'Approved with condition.');
     await user.click(screen.getByRole('button', { name: 'Record approval' }));
 
