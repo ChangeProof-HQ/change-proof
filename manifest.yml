@@ -114,5 +114,3 @@ permissions:
 resources:
   - key: main-ui
     path: dist
-    tunnel:
-      port: 5173
