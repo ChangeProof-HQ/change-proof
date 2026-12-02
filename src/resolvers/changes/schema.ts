@@ -266,6 +266,17 @@ export const RemoveArtifactOutputSchema = z.object({
   artifactId: z.string(),
 });
 
+export const DeleteChangeRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+  })
+  .strict();
+
+export const DeleteChangeOutputSchema = z.object({
+  deleted: z.boolean(),
+  changeId: z.string(),
+});
+
 export const LookupJiraIssueRequestSchema = z
   .object({
     jiraIssueKey: z.string().trim().min(1),
@@ -301,6 +312,22 @@ export const SearchUsersOutputSchema = z.object({
     z.object({
       accountId: z.string().min(1),
       displayName: z.string().min(1),
+    }),
+  ),
+});
+
+export const SearchJiraIssuesRequestSchema = z
+  .object({
+    query: z.string().trim().max(100).default(''),
+  })
+  .strict();
+
+export const SearchJiraIssuesOutputSchema = z.object({
+  issues: z.array(
+    z.object({
+      id: z.string(),
+      key: z.string(),
+      summary: z.string(),
     }),
   ),
 });

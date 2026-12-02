@@ -1110,6 +1110,58 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       );
       return res.rows[0] ? mapCoverageRunRow(res.rows[0]) : null;
     },
+
+    async hasNonDraftHistoryForChange(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<boolean> {
+      const approvalRes = await executor.query<{ found: number }>(
+        `SELECT 1 AS found FROM approval_record WHERE cloud_id = ? AND change_id = ? LIMIT 1`,
+        [cloudId, changeId],
+      );
+      if (approvalRes.rows.length > 0) return true;
+
+      const packetRes = await executor.query<{ found: number }>(
+        `SELECT 1 AS found FROM packet WHERE cloud_id = ? AND change_id = ? AND status != 'draft' LIMIT 1`,
+        [cloudId, changeId],
+      );
+      if (packetRes.rows.length > 0) return true;
+
+      const auditRes = await executor.query<{ found: number }>(
+        `SELECT 1 AS found FROM audit_event WHERE cloud_id = ? AND change_id = ? LIMIT 1`,
+        [cloudId, changeId],
+      );
+      return auditRes.rows.length > 0;
+    },
+
+    async deleteDraftChange(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<boolean> {
+      await executor.execute(`DELETE FROM packet WHERE cloud_id = ? AND change_id = ?`, [
+        cloudId,
+        changeId,
+      ]);
+      await executor.execute(`DELETE FROM coverage_gap WHERE cloud_id = ? AND change_id = ?`, [
+        cloudId,
+        changeId,
+      ]);
+      await executor.execute(`DELETE FROM coverage_run WHERE cloud_id = ? AND change_id = ?`, [
+        cloudId,
+        changeId,
+      ]);
+      await executor.execute(`DELETE FROM impact_artifact WHERE cloud_id = ? AND change_id = ?`, [
+        cloudId,
+        changeId,
+      ]);
+      await executor.execute(`DELETE FROM change_record WHERE cloud_id = ? AND id = ?`, [
+        cloudId,
+        changeId,
+      ]);
+      return true;
+    },
   };
 }
 

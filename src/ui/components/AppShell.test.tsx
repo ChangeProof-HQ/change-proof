@@ -26,7 +26,7 @@ describe('AppShell', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByRole('img', { name: 'ChangeProof' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 1, name: 'Impact Workspace' })).toBeInTheDocument();
     expect(screen.getByText('Project: ENG-1')).toBeInTheDocument();
 
@@ -58,6 +58,28 @@ describe('AppShell', () => {
     await user.tab();
     expect(screen.getByRole('link', { name: 'Skip to main content' })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('link', { name: 'ChangeProof home' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toHaveFocus();
+  });
+
+  it('collapses and expands the sidebar to icon-only mode', async () => {
+    const user = userEvent.setup();
+
+    render(
+      <MemoryRouter initialEntries={['/']}>
+        <ThemeProvider initialTheme="light">
+          <AppShell title="Impact Workspace" navItems={FULL_NAV_ITEMS}>
+            <p>Content</p>
+          </AppShell>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    const collapseBtn = screen.getByRole('button', { name: 'Collapse sidebar' });
+    expect(collapseBtn).toHaveAttribute('aria-expanded', 'true');
+
+    await user.click(collapseBtn);
+    const expandBtn = screen.getByRole('button', { name: 'Expand sidebar' });
+    expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('title', 'Workspace');
   });
 });

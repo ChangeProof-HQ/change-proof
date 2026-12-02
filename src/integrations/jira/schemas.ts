@@ -118,6 +118,39 @@ export const JiraSearchUsersSchema = z.array(
   }),
 );
 
+export const JiraIssuePickerSchema = z.object({
+  sections: z
+    .array(
+      z.object({
+        issues: z
+          .array(
+            z.object({
+              id: z.union([z.string(), z.number()]).transform(String),
+              key: z.string(),
+              summaryText: z.string().optional(),
+              summary: z.string().optional(),
+            }),
+          )
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+
+export const JiraSearchJqlSchema = z.object({
+  issues: z.array(
+    z.object({
+      id: z.string(),
+      key: z.string(),
+      fields: z
+        .object({
+          summary: z.string().optional(),
+        })
+        .optional(),
+    }),
+  ),
+});
+
 export type RawJiraProject = z.infer<typeof JiraProjectSchema>;
 export type RawJiraPagedProjects = z.infer<typeof JiraPagedProjectsSchema>;
 export type RawJiraIssueType = z.infer<typeof JiraIssueTypeSchema>;

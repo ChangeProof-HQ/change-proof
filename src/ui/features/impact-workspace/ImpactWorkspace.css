@@ -11,21 +11,31 @@
   gap: var(--space-sm);
 }
 
-.cp-impact-summary-grid {
+.cp-impact-stat-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-md);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  overflow: hidden;
 }
 
-.cp-impact-card {
+.cp-impact-stat {
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
   padding: var(--space-md) var(--space-lg);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-lg);
-  background-color: var(--surface);
-  box-shadow: var(--shadow-sm);
+}
+
+.cp-impact-stat + .cp-impact-stat {
+  border-left: var(--border-width) solid var(--border);
+}
+
+.cp-impact-stat-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
 }
 
 .cp-impact-card-header {
@@ -69,7 +79,7 @@
 .cp-impact-card-value {
   margin: 0;
   font-size: var(--text-h1-size);
-  font-weight: var(--text-h1-weight);
+  font-weight: var(--text-caption-weight);
   line-height: var(--text-h1-line-height);
   color: var(--text-primary);
 }
@@ -180,6 +190,11 @@
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-lg);
   background-color: var(--surface);
+  transition: opacity var(--transition-fast);
+}
+
+.cp-impact-table-wrap--fetching {
+  opacity: 0.65;
 }
 
 .cp-impact-table {
@@ -195,11 +210,22 @@
   font-size: var(--text-body-size);
   line-height: var(--text-body-line-height);
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.cp-impact-table tbody tr:last-child td,
+.cp-impact-table tbody tr:last-child th {
+  border-bottom: 0;
 }
 
 .cp-impact-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   font-size: var(--text-caption-size);
   font-weight: var(--text-body-strong-weight);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: var(--text-secondary);
   background-color: var(--surface-secondary);
 }
@@ -224,7 +250,7 @@
 }
 
 .cp-impact-title-cell {
-  max-width: calc(var(--sidebar-width) * 1.5);
+  max-width: var(--sidebar-width);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -251,13 +277,35 @@
 }
 
 .cp-impact-intake-card {
+  width: min(100%, calc(var(--sidebar-width) * 3));
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  border-radius: var(--radius-lg);
-  border: var(--border-width) solid var(--border);
+  gap: var(--space-lg);
+  padding: var(--space-sm) 0 var(--space-xl);
   background-color: var(--surface);
+}
+
+.cp-impact-intake-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.cp-impact-intake-title {
+  margin: 0;
+  font-size: var(--text-h2-size);
+  font-weight: var(--text-h2-weight);
+  line-height: var(--text-h2-line-height);
+  color: var(--text-primary);
+}
+
+.cp-impact-intake-subtitle {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line-height);
+  color: var(--text-secondary);
 }
 
 .cp-impact-intake-grid {
@@ -319,6 +367,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-sm);
+  margin-top: var(--space-xl);
 }
 
 .cp-impact-label-row {
@@ -362,5 +411,199 @@
   padding-left: var(--space-xs);
   font-size: var(--text-body-size);
   font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast {
+  position: fixed;
+  top: var(--space-lg);
+  right: var(--space-lg);
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: calc(var(--sidebar-width) * 1.8);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--success-300);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success-700);
+  flex-shrink: 0;
+}
+
+.cp-impact-toast-text {
+  margin: 0;
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line-height);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cp-impact-toast-close:hover {
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.cp-impact-floating-bar {
+  position: sticky;
+  bottom: var(--space-lg);
+  align-self: center;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-full);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.cp-impact-floating-label {
+  padding-left: var(--space-xs);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast {
+  position: fixed;
+  top: var(--space-lg);
+  right: var(--space-lg);
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: calc(var(--sidebar-width) * 1.8);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--success-300);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success-700);
+  flex-shrink: 0;
+}
+
+.cp-impact-toast-text {
+  margin: 0;
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line-height);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cp-impact-toast-close:hover {
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.cp-impact-floating-bar {
+  position: sticky;
+  bottom: var(--space-lg);
+  align-self: center;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-full);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.cp-impact-floating-label {
+  padding-left: var(--space-xs);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast {
+  position: fixed;
+  top: var(--space-lg);
+  right: var(--space-lg);
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: calc(var(--sidebar-width) * 1.8);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--success-300);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success-700);
+  flex-shrink: 0;
+}
+
+.cp-impact-toast-text {
+  margin: 0;
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-weight);
+  line-height: var(--text-body-line-height);
+  color: var(--text-primary);
+}
+
+.cp-impact-toast-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-xs);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.cp-impact-toast-close:hover {
+  background-color: var(--surface-secondary);
   color: var(--text-primary);
 }

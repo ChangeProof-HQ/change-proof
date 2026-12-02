@@ -4,6 +4,26 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--neutral-300) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: calc(var(--space-xs) + var(--border-width) * 2);
+  height: calc(var(--space-xs) + var(--border-width) * 2);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--neutral-300);
+  border-radius: var(--radius-full);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--neutral-400);
 }
 
 html,
@@ -87,12 +107,13 @@ a:hover {
   justify-content: center;
   gap: var(--space-sm);
   min-height: var(--btn-primary-height);
-  padding: var(--btn-primary-padding);
+  padding: var(--space-xs) var(--space-md);
   border-radius: var(--btn-primary-radius);
   font-family: var(--font-body);
   font-size: var(--text-body-size);
   font-weight: var(--text-body-strong-weight);
   line-height: var(--text-body-line-height);
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--transition-fast);
   border: none;

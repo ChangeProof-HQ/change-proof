@@ -46,6 +46,7 @@ export interface RegisteredResolvers {
   createChange?: ResolverFn;
   getChange?: ResolverFn;
   updateChange?: ResolverFn;
+  deleteChange?: ResolverFn;
   startScan?: ResolverFn;
   getScanStatus?: ResolverFn;
   listImpactArtifacts?: ResolverFn;
@@ -68,6 +69,7 @@ export interface RegisteredResolvers {
   listAuditEvents?: ResolverFn;
   exportAuditCsv?: ResolverFn;
   lookupJiraIssue?: ResolverFn;
+  searchJiraIssues?: ResolverFn;
   resolveUsers?: ResolverFn;
   searchUsers?: ResolverFn;
   draftAssessment?: ResolverFn;
@@ -121,6 +123,7 @@ resolver.define('listChanges', withErrorBoundary('listChanges', dispatch('listCh
 resolver.define('createChange', withErrorBoundary('createChange', dispatch('createChange')));
 resolver.define('getChange', withErrorBoundary('getChange', dispatch('getChange')));
 resolver.define('updateChange', withErrorBoundary('updateChange', dispatch('updateChange')));
+resolver.define('deleteChange', withErrorBoundary('deleteChange', dispatch('deleteChange')));
 resolver.define('startScan', withErrorBoundary('startScan', dispatch('startScan')));
 resolver.define('getScanStatus', withErrorBoundary('getScanStatus', dispatch('getScanStatus')));
 resolver.define(
@@ -178,6 +181,10 @@ resolver.define('exportAuditCsv', withErrorBoundary('exportAuditCsv', dispatch('
 resolver.define(
   'lookupJiraIssue',
   withErrorBoundary('lookupJiraIssue', dispatch('lookupJiraIssue')),
+);
+resolver.define(
+  'searchJiraIssues',
+  withErrorBoundary('searchJiraIssues', dispatch('searchJiraIssues')),
 );
 resolver.define('resolveUsers', withErrorBoundary('resolveUsers', dispatch('resolveUsers')));
 resolver.define('searchUsers', withErrorBoundary('searchUsers', dispatch('searchUsers')));

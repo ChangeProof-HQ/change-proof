@@ -16,8 +16,10 @@ import {
   JiraIssueSchema,
   JiraIssueTypesArraySchema,
   JiraMetadataProbeSchema,
+  JiraIssuePickerSchema,
   JiraPagedProjectsSchema,
   JiraRemoteLinksArraySchema,
+  JiraSearchJqlSchema,
   JiraSearchUsersSchema,
 } from './schemas';
 
@@ -58,6 +60,10 @@ export interface JiraClient {
     ctx: RequestContext,
     query: string,
   ): Promise<Array<{ accountId: string; displayName: string }>>;
+  searchIssues?(
+    ctx: RequestContext,
+    query: string,
+  ): Promise<Array<{ id: string; key: string; summary: string }>>;
 }
 
 /**
@@ -272,6 +278,76 @@ export function createJiraClient(transport: TransportClient): JiraClient {
             u.active !== false && u.accountType !== 'app' && Boolean(u.accountId && u.displayName),
         )
         .map((u) => ({ accountId: u.accountId, displayName: u.displayName as string }));
+    },
+
+    async searchIssues(ctx, query) {
+      const q = query.trim();
+
+      // Primary: Jira issue picker matches partial keys (e.g. "ENG") and summaries.
+      try {
+        const pickerRaw = await transport.request({
+          product: 'jira',
+          authContext: ctx.authContext ?? 'user',
+          operation: 'jira.issuePicker',
+          method: 'GET',
+          path: '/rest/api/3/issue/picker',
+          query: {
+            query: q,
+            currentJQL: 'updated >= -365d ORDER BY updated DESC',
+            showSubTasks: 'true',
+          },
+          correlationId: ctx.correlationId,
+          schema: JiraIssuePickerSchema,
+        });
+
+        const seen = new Set<string>();
+        const picked: Array<{ id: string; key: string; summary: string }> = [];
+        for (const section of pickerRaw.sections ?? []) {
+          for (const issue of section.issues ?? []) {
+            if (seen.has(issue.key)) continue;
+            seen.add(issue.key);
+            picked.push({
+              id: issue.id,
+              key: issue.key,
+              summary: issue.summaryText ?? issue.summary ?? '',
+            });
+          }
+        }
+        if (picked.length > 0) {
+          return picked.slice(0, 20);
+        }
+      } catch {
+        // Fall back to bounded JQL search below.
+      }
+
+      const escaped = q.replace(/["\\]/g, ' ').trim();
+      const isExactKey = /^[A-Za-z][A-Za-z0-9_]*-\d+$/.test(q);
+      const jql = !escaped
+        ? 'updated >= -365d ORDER BY updated DESC'
+        : isExactKey
+          ? `key = "${q.toUpperCase()}" OR summary ~ "${escaped}" ORDER BY updated DESC`
+          : `summary ~ "${escaped}" ORDER BY updated DESC`;
+
+      const raw = await transport.request({
+        product: 'jira',
+        authContext: ctx.authContext ?? 'user',
+        operation: 'jira.searchIssues',
+        method: 'GET',
+        path: '/rest/api/3/search/jql',
+        query: {
+          jql,
+          fields: 'summary',
+          maxResults: '20',
+        },
+        correlationId: ctx.correlationId,
+        schema: JiraSearchJqlSchema,
+      });
+
+      return raw.issues.map((issue) => ({
+        id: issue.id,
+        key: issue.key,
+        summary: issue.fields?.summary ?? '',
+      }));
     },
   };
 }
