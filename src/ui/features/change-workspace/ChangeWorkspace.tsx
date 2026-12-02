@@ -6,6 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
 } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -20,7 +21,7 @@ import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { SemanticIcon } from '../../components/icons';
 import { Select } from '../../components/Select';
-import { StatusBadge } from '../../components/StatusBadge';
+import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
 import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { resolveArtifactHref } from '../../lib/artifact-href';
@@ -60,9 +61,11 @@ import {
   type ArtifactDisposition,
   type ArtifactRelationship,
   type ArtifactType,
+  type ChangeStatus,
   type ChangeType,
   type CoverageGap,
   type GapResolutionAction,
+  type RiskLevel,
   type ImpactArtifact,
   type ManualArtifactDraft,
   type ResolveCoverageGapInput,
@@ -72,6 +75,44 @@ import {
 import './ChangeWorkspace.css';
 
 const ARTIFACTS_PAGE_SIZE = 100;
+
+const RISK_BADGE_VARIANT: Record<RiskLevel, StatusBadgeVariant> = {
+  critical: 'affected',
+  high: 'unavailable',
+  medium: 'unknown',
+  low: 'not-affected',
+};
+
+const STATUS_BADGE_VARIANT: Record<ChangeStatus, StatusBadgeVariant> = {
+  draft: 'unknown',
+  scanning: 'unverified',
+  assessing: 'unverified',
+  in_review: 'deferred',
+  approved: 'not-affected',
+  implementing: 'stale',
+  closed: 'complete',
+  orphaned: 'missing',
+};
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0];
+  if (!first) return '?';
+  const last = parts.at(-1);
+  if (parts.length === 1 || !last) return first.slice(0, 2).toUpperCase();
+  return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
+}
+
+function DisabledTooltip({ reason, children }: { reason?: string; children: ReactNode }) {
+  if (!reason) {
+    return <>{children}</>;
+  }
+  return (
+    <span className="cp-tooltip-wrap" data-tooltip={reason}>
+      {children}
+    </span>
+  );
+}
 
 function handleArtifactLinkClick(event: MouseEvent<HTMLAnchorElement>, href: string): void {
   if (
@@ -318,6 +359,18 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     },
   });
 
+  function refreshCoverageAndGaps() {
+    void client
+      .calculateCoverage(changeId, activeRunId)
+      .then((result) => {
+        queryClient.setQueryData(coverageSummaryQueryKey(changeId), result.summary);
+        void invalidateCoverageWrites(queryClient, { issueKey, changeId });
+      })
+      .catch(() => {
+        void invalidateCoverageWrites(queryClient, { issueKey, changeId });
+      });
+  }
+
   // Server-confirmed writes (Discipline 6): the control enters its submitting state, the cache
   // updates only from the resolver result, and a failure preserves the prior value with an
   // inline Retry. No optimistic cache rewrite and no local coverage recomputation.
@@ -345,6 +398,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
           : old,
       );
       void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+      refreshCoverageAndGaps();
       setAnnouncement(`Disposition updated to ${formatLabel(updated.disposition)}.`);
     },
     onError: (err, input) => {
@@ -371,6 +425,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setManualDraft(DEFAULT_MANUAL_ARTIFACT_DRAFT);
       setManualErrors({});
       void invalidateArtifactCoverage(queryClient, changeId);
+      refreshCoverageAndGaps();
       setAnnouncement('Manual artifact added to register.');
     },
     onError: () => {
@@ -391,7 +446,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       setIsEditChangeOpen(false);
       setEditChangeDraft(null);
       queryClient.setQueryData(changeQueryKey(issueKey), updated);
-      void invalidateCoverageWrites(queryClient, { issueKey, changeId });
+      refreshCoverageAndGaps();
       setAnnouncement('Change details updated.');
     },
     onError: (err) => {
@@ -405,6 +460,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     mutationFn: (artifactId: string) => client.recheckArtifactReadability(changeId, artifactId),
     onSuccess: () => {
       void invalidateArtifactCoverage(queryClient, changeId);
+      refreshCoverageAndGaps();
       setAnnouncement('Artifact readability re-checked.');
     },
   });
@@ -418,6 +474,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     },
     onSuccess: () => {
       void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+      refreshCoverageAndGaps();
       setAnnouncement('Artifact removed from register.');
     },
   });
@@ -739,64 +796,167 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     isBusy: dispositionMutation.isPending,
   });
 
-  const primaryActionLabel =
-    isScanRunning || startScanMutation.isPending
-      ? 'Scan running…'
-      : !change?.lastScanAt
-        ? 'Run impact scan'
-        : change.coverageStatus === 'complete' && !isPacketDisabled
-          ? 'Generate packet'
-          : 'Review coverage';
+  const hasPacket =
+    Boolean(change && !['draft', 'assessing', 'scanning'].includes(change.status)) ||
+    generatePacketMutation.isSuccess;
 
-  function handlePrimaryAction() {
-    if (!change || isScanRunning) {
-      return;
-    }
-    if (!change.lastScanAt) {
-      startScanMutation.mutate();
-    } else if (change.coverageStatus === 'complete' && !isPacketDisabled) {
-      setIsPacketDialogOpen(true);
-    } else {
-      setActiveTab('coverage');
-    }
-  }
+  const scanDisabledReason = isOffline
+    ? 'You are offline'
+    : isOrphaned
+      ? 'Change is orphaned'
+      : isScanRunning || startScanMutation.isPending
+        ? 'Impact scan is already running'
+        : undefined;
+
+  const packetDisabledReason = isOffline
+    ? 'You are offline'
+    : isOrphaned
+      ? 'Change is orphaned'
+      : missingImplDate
+        ? 'Set an implementation date to generate a packet'
+        : coverageSummary?.packetBlocked
+          ? 'Resolve open coverage gaps to generate a packet'
+          : undefined;
+
+  const editChangeDisabledReason = isOffline
+    ? 'You are offline'
+    : isOrphaned
+      ? 'Change is orphaned'
+      : !client.updateChange
+        ? 'Editing is unavailable'
+        : undefined;
+
+  const deleteDraftDisabledReason = isOffline
+    ? 'You are offline'
+    : deleteChangeMutation.isPending
+      ? 'Deleting draft…'
+      : undefined;
+
+  const agentDisabledReason = isOffline
+    ? 'You are offline'
+    : isOrphaned
+      ? 'Change is orphaned'
+      : undefined;
+
+  const headerActions = change ? (
+    <>
+      <DisabledTooltip reason={editChangeDisabledReason}>
+        <button
+          type="button"
+          className="cp-btn cp-btn-ghost"
+          disabled={Boolean(editChangeDisabledReason)}
+          onClick={() => {
+            setChangeUpdateError(null);
+            setEditChangeDraft({
+              title: change.title,
+              description: change.description,
+              partId: change.partId ?? '',
+              ownerId: change.ownerId,
+              changeType: change.changeType,
+              riskLevel: change.riskLevel,
+              reason: change.reason,
+              implementationDate: change.implementationDate ?? '',
+            });
+            setIsEditChangeOpen(true);
+          }}
+        >
+          Edit change
+        </button>
+      </DisabledTooltip>
+
+      {change.status === 'draft' && client.deleteChange ? (
+        isDeleteDialogOpen ? (
+          <>
+            <button
+              type="button"
+              className="cp-btn cp-btn-destructive"
+              disabled={isOffline || deleteChangeMutation.isPending}
+              onClick={() => deleteChangeMutation.mutate()}
+            >
+              {deleteChangeMutation.isPending ? 'Deleting…' : 'Confirm delete'}
+            </button>
+            <button
+              type="button"
+              className="cp-btn cp-btn-ghost"
+              disabled={deleteChangeMutation.isPending}
+              onClick={() => setIsDeleteDialogOpen(false)}
+            >
+              Cancel
+            </button>
+          </>
+        ) : (
+          <DisabledTooltip reason={deleteDraftDisabledReason}>
+            <button
+              type="button"
+              className="cp-btn cp-btn-ghost cp-change-delete-btn"
+              disabled={Boolean(deleteDraftDisabledReason)}
+              onClick={() => setIsDeleteDialogOpen(true)}
+            >
+              Delete draft
+            </button>
+          </DisabledTooltip>
+        )
+      ) : null}
+
+      <DisabledTooltip reason={scanDisabledReason}>
+        {!change.lastScanAt ? (
+          <button
+            type="button"
+            className="cp-btn cp-btn-primary"
+            onClick={() => startScanMutation.mutate()}
+            disabled={Boolean(scanDisabledReason)}
+          >
+            {isScanRunning || startScanMutation.isPending ? 'Scan running…' : 'Run impact scan'}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="cp-btn cp-btn-secondary"
+            onClick={() => startScanMutation.mutate()}
+            disabled={Boolean(scanDisabledReason)}
+          >
+            {isScanRunning || startScanMutation.isPending ? 'Scan running…' : 'Re-run scan'}
+          </button>
+        )}
+      </DisabledTooltip>
+
+      <DisabledTooltip reason={packetDisabledReason}>
+        <button
+          type="button"
+          className={
+            change.lastScanAt && change.coverageStatus === 'complete' && !isPacketDisabled
+              ? 'cp-btn cp-btn-primary'
+              : 'cp-btn cp-btn-secondary'
+          }
+          disabled={isPacketDisabled}
+          onClick={() => setIsPacketDialogOpen(true)}
+        >
+          Generate packet
+        </button>
+      </DisabledTooltip>
+    </>
+  ) : null;
 
   return (
     <AppShell
       title={change ? change.title : issueKey || 'Change Workspace'}
-      context={
-        change
-          ? change.partId
-            ? `${change.jiraIssueKey} · Part ${change.partId}`
-            : change.jiraIssueKey
-          : issueKey
+      context={change ? change.jiraIssueKey : issueKey}
+      contextBadge={
+        change ? (
+          <StatusBadge
+            status={STATUS_BADGE_VARIANT[change.status]}
+            label={formatLabel(change.status)}
+          />
+        ) : undefined
       }
+      backLink={{ to: '/', label: 'Back to Workspace' }}
       navItems={PHASE_2_NAV_ITEMS}
+      actions={headerActions}
     >
       <div className="cp-change-workspace">
         <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
           {announcement || scanAnnouncement}
         </div>
-
-        {/* Entry/exit navigation stays a quiet context row: the change summary and the
-            primary next action own the first view (02-change-workspace.md Visual Focus). */}
-        <nav className="cp-change-context-links" aria-label="Workspace navigation">
-          <Link to="/" className="cp-change-context-link">
-            Back to Impact Workspace
-          </Link>
-          <Link
-            to={`/changes/${encodeURIComponent(issueKey)}/packet`}
-            className="cp-change-context-link"
-          >
-            View packet
-          </Link>
-          <Link
-            to={`/audit?changeId=${encodeURIComponent(issueKey)}`}
-            className="cp-change-context-link"
-          >
-            Audit trail
-          </Link>
-        </nav>
 
         {isOffline ? (
           <div className="cp-change-banner cp-change-banner--warning" role="alert">
@@ -960,126 +1120,20 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               </div>
             ) : null}
 
-            <section className="cp-change-summary-card" aria-labelledby="change-summary-heading">
-              <div className="cp-change-summary-top">
-                <div>
-                  <h2 id="change-summary-heading" className="cp-change-banner-title">
-                    Change summary
-                  </h2>
-                  <p className="cp-change-description">{change.description}</p>
-                </div>
-
-                <div className="cp-change-actions">
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-primary"
-                    onClick={handlePrimaryAction}
-                    disabled={
-                      isScanRunning || isOffline || isOrphaned || startScanMutation.isPending
-                    }
-                  >
-                    {primaryActionLabel}
-                  </button>
-
-                  {change.lastScanAt ? (
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-ghost"
-                      onClick={() => startScanMutation.mutate()}
-                      disabled={
-                        isScanRunning || isOffline || isOrphaned || startScanMutation.isPending
-                      }
-                    >
-                      Re-run scan
-                    </button>
+            <section className="cp-change-summary-card" aria-label="Change summary">
+              {change.description?.trim() || !isAgentEnabled ? (
+                <div className="cp-change-summary-top">
+                  {change.description?.trim() ? (
+                    <p className="cp-change-description">{change.description}</p>
                   ) : null}
 
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-ghost"
-                    disabled={isOffline || isOrphaned || !client.updateChange}
-                    onClick={() => {
-                      setChangeUpdateError(null);
-                      setEditChangeDraft({
-                        title: change.title,
-                        description: change.description,
-                        partId: change.partId ?? '',
-                        ownerId: change.ownerId,
-                        changeType: change.changeType,
-                        riskLevel: change.riskLevel,
-                        reason: change.reason,
-                        implementationDate: change.implementationDate ?? '',
-                      });
-                      setIsEditChangeOpen(true);
-                    }}
-                  >
-                    Edit change
-                  </button>
-
-                  {change.status === 'draft' && client.deleteChange ? (
-                    isDeleteDialogOpen ? (
-                      <>
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-destructive"
-                          disabled={isOffline || deleteChangeMutation.isPending}
-                          onClick={() => deleteChangeMutation.mutate()}
-                        >
-                          {deleteChangeMutation.isPending ? 'Deleting…' : 'Confirm delete'}
-                        </button>
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-ghost"
-                          disabled={deleteChangeMutation.isPending}
-                          onClick={() => setIsDeleteDialogOpen(false)}
-                        >
-                          Cancel
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-destructive"
-                        disabled={isOffline || deleteChangeMutation.isPending}
-                        onClick={() => setIsDeleteDialogOpen(true)}
-                      >
-                        Delete draft
-                      </button>
-                    )
-                  ) : null}
-
-                  {primaryActionLabel !== 'Generate packet' ? (
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-ghost"
-                      disabled={isPacketDisabled}
-                      onClick={() => setIsPacketDialogOpen(true)}
-                    >
-                      Generate packet
-                    </button>
-                  ) : null}
-
-                  {isAgentEnabled ? (
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-secondary"
-                      disabled={isOffline || isOrphaned}
-                      onClick={() => {
-                        setAgentResponse(undefined);
-                        setAgentApplyError(null);
-                        setIsAgentDrawerOpen(true);
-                        draftAssessmentMutation.mutate();
-                      }}
-                    >
-                      Ask agent
-                    </button>
-                  ) : (
+                  {!isAgentEnabled ? (
                     <span className="cp-change-banner-text">
                       Agent disabled by administrator. <Link to="/settings">Settings</Link>
                     </span>
-                  )}
+                  ) : null}
                 </div>
-              </div>
+              ) : null}
 
               {packetError ? (
                 <p className="cp-change-error-text" role="alert">
@@ -1096,14 +1150,55 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               <dl className="cp-change-meta-grid">
                 <div className="cp-change-meta-item">
                   <dt>Part</dt>
-                  <dd>{change.partId ?? '—'}</dd>
+                  <dd>
+                    {change.partId ? (
+                      <span className="cp-change-part-chip">{change.partId}</span>
+                    ) : (
+                      '—'
+                    )}
+                  </dd>
                 </div>
                 <div className="cp-change-meta-item">
                   <dt>Change owner</dt>
-                  <dd title={change.ownerId}>{userNames[change.ownerId] ?? change.ownerId}</dd>
+                  <dd title={change.ownerId}>
+                    <span className="cp-change-owner-badge">
+                      <span className="cp-change-owner-avatar" aria-hidden="true">
+                        {getInitials(userNames[change.ownerId] ?? change.ownerId)}
+                      </span>
+                      <span className="cp-change-owner-name">
+                        {userNames[change.ownerId] ?? change.ownerId}
+                      </span>
+                    </span>
+                  </dd>
                 </div>
                 <div className="cp-change-meta-item">
-                  <dt>Implementation date</dt>
+                  <dt>Risk</dt>
+                  <dd>
+                    <StatusBadge
+                      status={RISK_BADGE_VARIANT[change.riskLevel]}
+                      label={formatLabel(change.riskLevel)}
+                    />
+                  </dd>
+                </div>
+                <div className="cp-change-meta-item">
+                  <dt className="cp-change-meta-dt-row">
+                    <span>Implementation date</span>
+                    {missingImplDate ? (
+                      <span
+                        className="cp-change-date-flag cp-change-date-flag--required"
+                        title="Implementation date is missing — packet generation is disabled"
+                      >
+                        Required
+                      </span>
+                    ) : pastImplDate ? (
+                      <span
+                        className="cp-change-date-flag cp-change-date-flag--warn"
+                        title="Retrospective warning: the implementation date is in the past"
+                      >
+                        Past date
+                      </span>
+                    ) : null}
+                  </dt>
                   <dd>
                     <div className="cp-change-owner-cell">
                       <label htmlFor="change-impl-date" className="cp-sr-only">
@@ -1112,7 +1207,11 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       <input
                         id="change-impl-date"
                         type="date"
-                        className="cp-change-owner-input"
+                        className={
+                          missingImplDate
+                            ? 'cp-change-date-input cp-change-date-input--missing'
+                            : 'cp-change-date-input'
+                        }
                         value={implDateDraft ?? change.implementationDate ?? ''}
                         disabled={
                           isOffline ||
@@ -1126,7 +1225,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       implDateDraft !== (change.implementationDate ?? '') ? (
                         <button
                           type="button"
-                          className="cp-btn cp-btn-secondary"
+                          className="cp-btn cp-btn-secondary cp-change-row-btn"
                           disabled={isOffline || isOrphaned || updateChangeMutation.isPending}
                           onClick={() =>
                             updateChangeMutation.mutate({
@@ -1141,62 +1240,71 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                         </button>
                       ) : null}
                     </div>
-                  </dd>
-                </div>
-                <div className="cp-change-meta-item">
-                  <dt>Risk &amp; Status</dt>
-                  <dd>
-                    {formatLabel(change.riskLevel)} · {formatLabel(change.status)}
+                    {missingImplDate ? (
+                      <span className="cp-sr-only" role="status">
+                        Implementation date is missing — packet disabled
+                      </span>
+                    ) : pastImplDate ? (
+                      <span className="cp-sr-only" role="status">
+                        Retrospective warning: date is in the past
+                      </span>
+                    ) : null}
                   </dd>
                 </div>
               </dl>
-
-              {missingImplDate ? (
-                <p className="cp-change-banner-text" role="status">
-                  Implementation date is missing: certificate-expiry checks are Not evaluated and
-                  packet generation is disabled until an implementation date is set.
-                </p>
-              ) : null}
-
-              {pastImplDate ? (
-                <p className="cp-change-banner-text" role="status">
-                  Retrospective warning: the implementation date is in the past.
-                </p>
-              ) : null}
             </section>
 
-            <div
-              className="cp-change-tabs"
-              role="tablist"
-              aria-label="Assessment sections"
-              onKeyDown={handleTablistKeyDown}
-            >
-              <button
-                type="button"
-                role="tab"
-                id="tab-register"
-                ref={registerTabRef}
-                aria-selected={activeTab === 'register'}
-                aria-controls="panel-register"
-                tabIndex={activeTab === 'register' ? 0 : -1}
-                className="cp-change-tab"
-                onClick={() => setActiveTab('register')}
+            <div className="cp-change-tabs-row">
+              <div
+                className="cp-change-tabs"
+                role="tablist"
+                aria-label="Assessment sections"
+                onKeyDown={handleTablistKeyDown}
               >
-                Register ({artifactsTotal})
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="tab-coverage"
-                ref={coverageTabRef}
-                aria-selected={activeTab === 'coverage'}
-                aria-controls="panel-coverage"
-                tabIndex={activeTab === 'coverage' ? 0 : -1}
-                className="cp-change-tab"
-                onClick={() => setActiveTab('coverage')}
-              >
-                Coverage &amp; Gaps ({coverageSummary?.openGapCount ?? 0})
-              </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-register"
+                  ref={registerTabRef}
+                  aria-selected={activeTab === 'register'}
+                  aria-controls="panel-register"
+                  tabIndex={activeTab === 'register' ? 0 : -1}
+                  className="cp-change-tab"
+                  onClick={() => setActiveTab('register')}
+                >
+                  Register ({artifactsTotal})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  id="tab-coverage"
+                  ref={coverageTabRef}
+                  aria-selected={activeTab === 'coverage'}
+                  aria-controls="panel-coverage"
+                  tabIndex={activeTab === 'coverage' ? 0 : -1}
+                  className="cp-change-tab"
+                  onClick={() => setActiveTab('coverage')}
+                >
+                  Open Gaps ({coverageSummary?.openGapCount ?? 0})
+                </button>
+              </div>
+
+              {hasPacket ? (
+                <nav className="cp-change-context-links" aria-label="Workspace navigation">
+                  <Link
+                    to={`/changes/${encodeURIComponent(issueKey)}/packet`}
+                    className="cp-change-context-link"
+                  >
+                    View packet
+                  </Link>
+                  <Link
+                    to={`/audit?changeId=${encodeURIComponent(issueKey)}`}
+                    className="cp-change-context-link"
+                  >
+                    Audit trail
+                  </Link>
+                </nav>
+              ) : null}
             </div>
 
             {activeTab === 'register' ? (
@@ -1206,36 +1314,77 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                 aria-labelledby="tab-register"
                 className="cp-change-panel"
               >
-                <DataTableToolbar
-                  searchValue={searchTerm}
-                  onSearchChange={setSearchTerm}
-                  searchPlaceholder="Search artifacts by reference or title…"
-                  searchLabel="Search impact register"
-                  filterOptions={REGISTER_FILTER_OPTIONS}
-                  activeFilter={dispositionFilter}
-                  onFilterChange={(val) => {
-                    setArtifactOffset(0);
-                    setDispositionFilter(val as ArtifactDisposition | '');
-                  }}
-                  filterLabel="Disposition filter"
-                  onExport={handleExportRegisterCsv}
-                  exportLabel="Export CSV"
-                  exportDisabled={filteredArtifacts.length === 0}
-                  resultCountText={`${filteredArtifacts.length} of ${artifactsTotal} artifacts`}
-                  extraControls={
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-secondary"
-                      disabled={isOffline || isOrphaned}
-                      onClick={() => {
-                        setManualErrors({});
-                        setIsManualModalOpen(true);
-                      }}
-                    >
-                      Add artifact
-                    </button>
-                  }
-                />
+                {coverageSummary && coverageSummary.artifactCount > 0 ? (
+                  <div className="cp-change-coverage-strip">
+                    <div className="cp-change-coverage-strip-top">
+                      <div className="cp-change-coverage-strip-info">
+                        <StatusBadge
+                          status={
+                            coverageSummary.meetsThreshold && coverageSummary.openGapCount === 0
+                              ? 'complete'
+                              : 'incomplete'
+                          }
+                          label={
+                            coverageSummary.meetsThreshold && coverageSummary.openGapCount === 0
+                              ? 'Coverage complete'
+                              : 'Coverage incomplete'
+                          }
+                        />
+                        <span className="cp-change-coverage-meta">
+                          {coverageSummary.coveredCount} of {coverageSummary.artifactCount} reviewed
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary cp-change-row-btn"
+                        disabled={isOffline || calculateCoverageMutation.isPending}
+                        onClick={() => calculateCoverageMutation.mutate()}
+                      >
+                        {calculateCoverageMutation.isPending
+                          ? 'Calculating…'
+                          : 'Recalculate coverage'}
+                      </button>
+                    </div>
+                    <CoverageBar
+                      value={coverageSummary.coveragePercent}
+                      threshold={coverageSummary.coverageThreshold}
+                      ariaLabel="Change coverage"
+                    />
+                  </div>
+                ) : null}
+
+                {artifactsTotal > 0 || Boolean(searchTerm) || Boolean(dispositionFilter) ? (
+                  <DataTableToolbar
+                    searchValue={searchTerm}
+                    onSearchChange={setSearchTerm}
+                    searchPlaceholder="Search artifacts by reference or title…"
+                    searchLabel="Search impact register"
+                    filterOptions={REGISTER_FILTER_OPTIONS}
+                    activeFilter={dispositionFilter}
+                    onFilterChange={(val) => {
+                      setArtifactOffset(0);
+                      setDispositionFilter(val as ArtifactDisposition | '');
+                    }}
+                    filterLabel="Disposition filter"
+                    onExport={handleExportRegisterCsv}
+                    exportLabel="Export CSV"
+                    exportDisabled={filteredArtifacts.length === 0}
+                    resultCountText={`${filteredArtifacts.length} of ${artifactsTotal} artifacts`}
+                    extraControls={
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-secondary"
+                        disabled={isOffline || isOrphaned}
+                        onClick={() => {
+                          setManualErrors({});
+                          setIsManualModalOpen(true);
+                        }}
+                      >
+                        Add artifact
+                      </button>
+                    }
+                  />
+                ) : null}
 
                 {dispositionError ? (
                   <div className="cp-change-banner cp-change-banner--error" role="alert">
@@ -1303,12 +1452,9 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       <table className="cp-change-table" aria-label="Impact register">
                         <thead>
                           <tr>
-                            <th scope="col">Reference</th>
-                            <th scope="col">Type</th>
-                            <th scope="col">Title</th>
+                            <th scope="col">Artifact</th>
                             <th scope="col">Relationships</th>
-                            <th scope="col">Access</th>
-                            <th scope="col">Assigned reviewer</th>
+                            <th scope="col">Reviewer</th>
                             <th scope="col">Disposition</th>
                             <th scope="col">Actions</th>
                           </tr>
@@ -1356,62 +1502,61 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                 onFocus={() => setFocusedRowIndex(index)}
                                 onKeyDown={(event) => handleTableKeyDown(event, index)}
                               >
-                                <th scope="row" className="cp-change-ref">
-                                  {artifactHref ? (
-                                    <a
-                                      href={artifactHref}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="cp-change-artifact-link"
-                                      title={`Open ${artifact.artifactRef} in new tab`}
-                                      onClick={(event) =>
-                                        handleArtifactLinkClick(event, artifactHref)
-                                      }
-                                    >
-                                      {artifact.artifactRef}
-                                      <SemanticIcon
-                                        name="external-link"
-                                        className="cp-change-external-icon"
-                                      />
-                                    </a>
-                                  ) : (
-                                    artifact.artifactRef
-                                  )}
-                                </th>
-                                <td>{formatLabel(artifact.artifactType)}</td>
-                                <td>
-                                  {isAvailable ? (
-                                    artifactHref ? (
+                                <th scope="row" className="cp-change-artifact-cell">
+                                  <div className="cp-change-artifact-title-row">
+                                    {isAvailable ? (
+                                      artifactHref ? (
+                                        <a
+                                          href={artifactHref}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="cp-change-artifact-link"
+                                          title={`Open ${artifact.title ?? artifact.artifactRef} in new tab`}
+                                          onClick={(event) =>
+                                            handleArtifactLinkClick(event, artifactHref)
+                                          }
+                                        >
+                                          {artifact.title ?? 'Untitled'}
+                                          <SemanticIcon
+                                            name="external-link"
+                                            className="cp-change-external-icon"
+                                          />
+                                        </a>
+                                      ) : (
+                                        <span>{artifact.title ?? 'Untitled'}</span>
+                                      )
+                                    ) : (
+                                      <span className="cp-change-banner-text">Redacted</span>
+                                    )}
+                                  </div>
+                                  <div className="cp-change-artifact-meta">
+                                    {artifactHref ? (
                                       <a
                                         href={artifactHref}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="cp-change-artifact-link"
-                                        title={`Open ${artifact.title ?? artifact.artifactRef} in new tab`}
+                                        className="cp-change-artifact-link cp-change-ref"
+                                        title={`Open ${artifact.artifactRef} in new tab`}
                                         onClick={(event) =>
                                           handleArtifactLinkClick(event, artifactHref)
                                         }
                                       >
-                                        {artifact.title ?? 'Untitled'}
-                                        <SemanticIcon
-                                          name="external-link"
-                                          className="cp-change-external-icon"
-                                        />
+                                        {artifact.artifactRef}
                                       </a>
                                     ) : (
-                                      (artifact.title ?? 'Untitled')
-                                    )
-                                  ) : (
-                                    <span className="cp-change-banner-text">Redacted</span>
-                                  )}
-                                </td>
+                                      <span className="cp-change-ref">{artifact.artifactRef}</span>
+                                    )}
+                                    <span className="cp-change-type-tag">
+                                      {formatLabel(artifact.artifactType)}
+                                    </span>
+                                    {!isAvailable ? (
+                                      <StatusBadge
+                                        status={mapAccessStatusToBadge(artifact.accessStatus)}
+                                      />
+                                    ) : null}
+                                  </div>
+                                </th>
                                 <td>{artifact.relationships.map(formatLabel).join(', ')}</td>
-                                <td>
-                                  <StatusBadge
-                                    status={mapAccessStatusToBadge(artifact.accessStatus)}
-                                    label={isAvailable ? 'Readable' : undefined}
-                                  />
-                                </td>
                                 <td>
                                   <div className="cp-change-owner-cell">
                                     <label htmlFor={`owner-${artifact.id}`} className="cp-sr-only">
@@ -1464,7 +1609,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                   </div>
                                 </td>
                                 <td>
-                                  <div className="cp-change-actions">
+                                  <div className="cp-change-disposition-cell">
                                     <StatusBadge
                                       status={mapDispositionToBadge(artifact.disposition)}
                                     />
@@ -1491,46 +1636,61 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                         });
                                       }}
                                     />
+                                    {isPendingRow ? (
+                                      <span className="cp-change-saving-pill" role="status">
+                                        <span className="cp-change-spinner" aria-hidden="true" />
+                                        Saving…
+                                      </span>
+                                    ) : null}
                                   </div>
                                 </td>
                                 <td>
-                                  <div className="cp-change-actions">
-                                    <button
-                                      type="button"
-                                      className="cp-btn cp-btn-ghost"
-                                      disabled={
-                                        isOffline ||
-                                        isOrphaned ||
-                                        isEditorBlocked ||
-                                        dispositionMutation.isPending
+                                  <div className="cp-change-row-actions">
+                                    <DisabledTooltip
+                                      reason={
+                                        isOffline
+                                          ? 'You are offline'
+                                          : isOrphaned
+                                            ? 'Change is orphaned'
+                                            : isEditorBlocked
+                                              ? 'Restricted or missing artifacts cannot be edited'
+                                              : dispositionMutation.isPending
+                                                ? 'Saving changes…'
+                                                : undefined
                                       }
-                                      title={
-                                        isEditorBlocked
-                                          ? 'Editing is unavailable for restricted or missing artifacts'
-                                          : undefined
-                                      }
-                                      onClick={() => {
-                                        if (isEditorBlocked) {
-                                          return;
-                                        }
-                                        setEditArtifactError(null);
-                                        setEditingArtifact(artifact);
-                                        setEditArtifactDraft({
-                                          disposition: artifact.disposition,
-                                          severity: artifact.severity,
-                                          ownerId: artifact.ownerId ?? '',
-                                          requiredAction: artifact.requiredAction ?? '',
-                                          evidenceUrl: artifact.evidenceUrl ?? '',
-                                          rationale: artifact.rationale ?? '',
-                                        });
-                                      }}
                                     >
-                                      Edit
-                                    </button>
+                                      <button
+                                        type="button"
+                                        className="cp-btn cp-btn-ghost cp-change-row-btn"
+                                        disabled={
+                                          isOffline ||
+                                          isOrphaned ||
+                                          isEditorBlocked ||
+                                          dispositionMutation.isPending
+                                        }
+                                        onClick={() => {
+                                          if (isEditorBlocked) {
+                                            return;
+                                          }
+                                          setEditArtifactError(null);
+                                          setEditingArtifact(artifact);
+                                          setEditArtifactDraft({
+                                            disposition: artifact.disposition,
+                                            severity: artifact.severity,
+                                            ownerId: artifact.ownerId ?? '',
+                                            requiredAction: artifact.requiredAction ?? '',
+                                            evidenceUrl: artifact.evidenceUrl ?? '',
+                                            rationale: artifact.rationale ?? '',
+                                          });
+                                        }}
+                                      >
+                                        Edit
+                                      </button>
+                                    </DisabledTooltip>
                                     {artifact.accessStatus === 'unavailable' ? (
                                       <button
                                         type="button"
-                                        className="cp-btn cp-btn-secondary"
+                                        className="cp-btn cp-btn-secondary cp-change-row-btn"
                                         disabled={isOffline || recheckMutation.isPending}
                                         onClick={() => recheckMutation.mutate(artifact.id)}
                                       >
@@ -1539,7 +1699,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                     ) : !isAvailable ? (
                                       <button
                                         type="button"
-                                        className="cp-btn cp-btn-ghost"
+                                        className="cp-btn cp-btn-ghost cp-change-row-btn"
                                         onClick={() => setActiveTab('coverage')}
                                       >
                                         Unreadable gap
@@ -1548,7 +1708,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                     {client.removeArtifact ? (
                                       <button
                                         type="button"
-                                        className="cp-btn cp-btn-ghost"
+                                        className="cp-btn cp-btn-ghost cp-change-row-btn cp-change-row-btn--danger"
                                         disabled={
                                           isOffline ||
                                           isOrphaned ||
@@ -1633,163 +1793,146 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     </button>
                   </div>
                 ) : coverageSummary ? (
-                  <>
-                    <div className="cp-change-coverage-card">
-                      <div className="cp-change-coverage-header">
-                        <StatusBadge
-                          status={
-                            coverageSummary.meetsThreshold && coverageSummary.openGapCount === 0
-                              ? 'complete'
-                              : 'incomplete'
-                          }
-                          label={
-                            coverageSummary.meetsThreshold && coverageSummary.openGapCount === 0
-                              ? 'Coverage complete'
-                              : 'Coverage incomplete'
-                          }
-                        />
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-secondary"
-                          disabled={isOffline || calculateCoverageMutation.isPending}
-                          onClick={() => calculateCoverageMutation.mutate()}
-                        >
-                          {calculateCoverageMutation.isPending
-                            ? 'Calculating…'
-                            : 'Recalculate coverage'}
-                        </button>
-                      </div>
-
-                      <CoverageBar
-                        value={coverageSummary.coveragePercent}
-                        threshold={coverageSummary.coverageThreshold}
-                        ariaLabel="Change coverage"
+                  coverageSummary.artifactCount === 0 ? (
+                    <>
+                      <EmptyState
+                        illustrationSrc={emptyWorkbenchUrl}
+                        illustrationAlt="Clean workbench with a single unlinked tag, indicating no linked artifacts"
+                        headline="No artifacts to evaluate yet"
+                        body="Run an impact scan or add artifacts in the Register tab to begin tracking coverage."
+                        action={
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-secondary"
+                            onClick={() => setActiveTab('register')}
+                          >
+                            Go to Register
+                          </button>
+                        }
                       />
+                      {coverageSummary.certificateExpiryEvaluation === 'not_evaluated' ? (
+                        <p className="cp-change-meta-note cp-change-meta-note--warn" role="status">
+                          <strong>Certificate-expiry checks: Not evaluated</strong> — set an
+                          implementation date to enable.
+                        </p>
+                      ) : null}
+                    </>
+                  ) : (
+                    <>
+                      {coverageSummary.gaps.filter((gap) => gap.status === 'open').length === 0 ? (
+                        <EmptyState
+                          illustrationSrc={emptyWorkbenchUrl}
+                          illustrationAlt="Clean workbench with a single unlinked tag, indicating no open gaps"
+                          headline="No open gaps"
+                          body="All linked artifacts are reviewed and ready for packet generation."
+                        />
+                      ) : (
+                        <div className="cp-change-table-wrap">
+                          <table className="cp-change-table" aria-label="Coverage gaps">
+                            <thead>
+                              <tr>
+                                <th scope="col">Gap type</th>
+                                <th scope="col">Artifact</th>
+                                <th scope="col">Description</th>
+                                <th scope="col">Severity</th>
+                                <th scope="col">Action</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {coverageSummary.gaps
+                                .filter((gap) => gap.status === 'open')
+                                .map((gap) => {
+                                  const matchedArtifact = gap.artifactRef
+                                    ? (artifactsQuery.data?.items ?? []).find(
+                                        (item) => item.artifactRef === gap.artifactRef,
+                                      )
+                                    : undefined;
+                                  const inferredArtifactType =
+                                    matchedArtifact?.artifactType ??
+                                    (gap.artifactRef && /^\d+$/.test(gap.artifactRef.trim())
+                                      ? 'confluence_page'
+                                      : gap.artifactRef &&
+                                          /^https?:\/\//i.test(gap.artifactRef.trim())
+                                        ? 'external_link'
+                                        : 'jira_work_item');
+                                  const gapHref = gap.artifactRef
+                                    ? resolveArtifactHref(
+                                        inferredArtifactType,
+                                        gap.artifactRef,
+                                        matchedArtifact?.accessStatus,
+                                        siteUrl,
+                                      )
+                                    : null;
+
+                                  return (
+                                    <tr key={gap.id}>
+                                      <th scope="row">{formatLabel(gap.gapType)}</th>
+                                      <td className="cp-change-ref">
+                                        {gapHref ? (
+                                          <a
+                                            href={gapHref}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="cp-change-artifact-link"
+                                            title={`Open ${gap.artifactRef} in new tab`}
+                                            onClick={(event) =>
+                                              handleArtifactLinkClick(event, gapHref)
+                                            }
+                                          >
+                                            {gap.artifactRef}
+                                            <SemanticIcon
+                                              name="external-link"
+                                              className="cp-change-external-icon"
+                                            />
+                                          </a>
+                                        ) : (
+                                          (gap.artifactRef ?? '—')
+                                        )}
+                                      </td>
+                                      <td>{gap.description}</td>
+                                      <td>{formatLabel(gap.severity)}</td>
+                                      <td>
+                                        {gap.status === 'open' ? (
+                                          <button
+                                            type="button"
+                                            className="cp-btn cp-btn-secondary"
+                                            disabled={isOffline || isOrphaned}
+                                            onClick={() => {
+                                              setResolvingGap(gap);
+                                              setGapAction('resolve');
+                                              setGapNote('');
+                                              setGapNoteError(null);
+                                            }}
+                                          >
+                                            Resolve gap
+                                          </button>
+                                        ) : (
+                                          <span>{gap.resolutionNote ?? 'Closed'}</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
 
                       {coverageSummary.certificateExpiryEvaluation === 'not_evaluated' ? (
-                        <div className="cp-change-banner cp-change-banner--warning" role="status">
-                          <div className="cp-change-banner-body">
-                            <p className="cp-change-banner-title">
-                              Certificate-expiry checks: Not evaluated
-                            </p>
-                            <p className="cp-change-banner-text">
-                              Expiry checks are paused until an implementation date is set.
-                            </p>
-                          </div>
-                        </div>
+                        <p className="cp-change-meta-note cp-change-meta-note--warn" role="status">
+                          <strong>Certificate-expiry checks: Not evaluated</strong> — set an
+                          implementation date to enable.
+                        </p>
                       ) : null}
 
                       {coverageSummary.allNotAffectedWarning ? (
-                        <div className="cp-change-banner cp-change-banner--warning" role="status">
-                          <div className="cp-change-banner-body">
-                            <p className="cp-change-banner-title">
-                              All artifacts marked Not affected
-                            </p>
-                            <p className="cp-change-banner-text">
-                              Confirm that no linked artifact is impacted before generating the
-                              board packet.
-                            </p>
-                          </div>
-                        </div>
+                        <p className="cp-change-meta-note cp-change-meta-note--warn" role="status">
+                          All artifacts marked Not affected — confirm no linked artifact is impacted
+                          before generating the board packet.
+                        </p>
                       ) : null}
-                    </div>
-
-                    {coverageSummary.gaps.length === 0 ? (
-                      <EmptyState
-                        illustrationSrc={emptyWorkbenchUrl}
-                        illustrationAlt="Clean workbench with a single unlinked tag, indicating no open gaps"
-                        headline="No coverage gaps"
-                        body="All linked artifacts are readable, dispositioned, and verified."
-                      />
-                    ) : (
-                      <div className="cp-change-table-wrap">
-                        <table className="cp-change-table" aria-label="Coverage gaps">
-                          <thead>
-                            <tr>
-                              <th scope="col">Gap type</th>
-                              <th scope="col">Artifact</th>
-                              <th scope="col">Description</th>
-                              <th scope="col">Severity</th>
-                              <th scope="col">Status</th>
-                              <th scope="col">Action</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {coverageSummary.gaps.map((gap) => {
-                              const matchedArtifact = gap.artifactRef
-                                ? (artifactsQuery.data?.items ?? []).find(
-                                    (item) => item.artifactRef === gap.artifactRef,
-                                  )
-                                : undefined;
-                              const inferredArtifactType =
-                                matchedArtifact?.artifactType ??
-                                (gap.artifactRef && /^\d+$/.test(gap.artifactRef.trim())
-                                  ? 'confluence_page'
-                                  : gap.artifactRef && /^https?:\/\//i.test(gap.artifactRef.trim())
-                                    ? 'external_link'
-                                    : 'jira_work_item');
-                              const gapHref = gap.artifactRef
-                                ? resolveArtifactHref(
-                                    inferredArtifactType,
-                                    gap.artifactRef,
-                                    matchedArtifact?.accessStatus,
-                                    siteUrl,
-                                  )
-                                : null;
-
-                              return (
-                                <tr key={gap.id}>
-                                  <th scope="row">{formatLabel(gap.gapType)}</th>
-                                  <td className="cp-change-ref">
-                                    {gapHref ? (
-                                      <a
-                                        href={gapHref}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        className="cp-change-artifact-link"
-                                        title={`Open ${gap.artifactRef} in new tab`}
-                                        onClick={(event) => handleArtifactLinkClick(event, gapHref)}
-                                      >
-                                        {gap.artifactRef}
-                                        <SemanticIcon
-                                          name="external-link"
-                                          className="cp-change-external-icon"
-                                        />
-                                      </a>
-                                    ) : (
-                                      (gap.artifactRef ?? '—')
-                                    )}
-                                  </td>
-                                  <td>{gap.description}</td>
-                                  <td>{formatLabel(gap.severity)}</td>
-                                  <td>{formatLabel(gap.status)}</td>
-                                  <td>
-                                    {gap.status === 'open' ? (
-                                      <button
-                                        type="button"
-                                        className="cp-btn cp-btn-secondary"
-                                        disabled={isOffline || isOrphaned}
-                                        onClick={() => {
-                                          setResolvingGap(gap);
-                                          setGapAction('resolve');
-                                          setGapNote('');
-                                          setGapNoteError(null);
-                                        }}
-                                      >
-                                        Resolve gap
-                                      </button>
-                                    ) : (
-                                      <span>{gap.resolutionNote ?? 'Closed'}</span>
-                                    )}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </>
+                    </>
+                  )
                 ) : null}
               </section>
             )}
@@ -2510,6 +2653,31 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
           }}
           onCancel={() => setIsPacketDialogOpen(false)}
         />
+
+        {change && isAgentEnabled ? (
+          <DisabledTooltip reason={agentDisabledReason}>
+            <button
+              type="button"
+              className={
+                isAgentDrawerOpen
+                  ? 'cp-change-agent-fab cp-change-agent-fab--hidden'
+                  : 'cp-change-agent-fab'
+              }
+              aria-hidden={isAgentDrawerOpen}
+              tabIndex={isAgentDrawerOpen ? -1 : undefined}
+              disabled={Boolean(agentDisabledReason)}
+              onClick={() => {
+                setAgentResponse(undefined);
+                setAgentApplyError(null);
+                setIsAgentDrawerOpen(true);
+                draftAssessmentMutation.mutate();
+              }}
+            >
+              <SemanticIcon name="coverage" size="sm" />
+              <span>Ask agent</span>
+            </button>
+          </DisabledTooltip>
+        ) : null}
 
         <DraftAssessmentDrawer
           open={isAgentDrawerOpen}

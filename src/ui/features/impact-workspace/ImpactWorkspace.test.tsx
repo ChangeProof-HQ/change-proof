@@ -120,7 +120,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
 
     render(<App initialEntries={['/changes/ENG-101']} />);
-    expect(screen.getByRole('link', { name: 'Back to Impact Workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Workspace' })).toBeInTheDocument();
   });
 
   it('renders loading skeleton while fetching changes', () => {

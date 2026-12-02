@@ -309,13 +309,13 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     const client = createMockClient();
     renderChangeWorkspace(client);
 
-    await user.click(await screen.findByRole('tab', { name: /Coverage & Gaps/i }));
-
-    expect(screen.getByRole('progressbar', { name: 'Change coverage' })).toHaveAttribute(
+    expect(await screen.findByRole('progressbar', { name: 'Change coverage' })).toHaveAttribute(
       'aria-valuenow',
       '33.3',
     );
     expect(screen.getByText('Coverage incomplete')).toBeInTheDocument();
+
+    await user.click(await screen.findByRole('tab', { name: /Open Gaps/i }));
 
     await user.click(screen.getByRole('button', { name: 'Resolve gap' }));
     const dialog = screen.getByRole('dialog');
@@ -465,7 +465,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       );
     });
 
-    await user.click(screen.getByRole('tab', { name: /Coverage & Gaps/i }));
+    await user.click(screen.getByRole('tab', { name: /Open Gaps/i }));
     const gapLink = await screen.findByRole('link', { name: /4620297/ });
     expect(gapLink).toHaveAttribute(
       'href',
@@ -1004,7 +1004,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
         }),
       );
 
-      await user.click(await screen.findByRole('tab', { name: /Coverage & Gaps/i }));
+      await user.click(await screen.findByRole('tab', { name: /Open Gaps/i }));
       expect(
         await screen.findByText('Certificate-expiry checks: Not evaluated'),
       ).toBeInTheDocument();
@@ -1021,7 +1021,6 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
     });
 
     it('renders the coverage complete badge at or above threshold with no open gaps', async () => {
-      const user = userEvent.setup();
       renderChangeWorkspace(
         createMockClient({
           getCoverageSummary: vi.fn().mockResolvedValue({
@@ -1033,7 +1032,6 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
         }),
       );
 
-      await user.click(await screen.findByRole('tab', { name: /Coverage & Gaps/i }));
       expect(await screen.findByText('Coverage complete')).toBeInTheDocument();
     });
 
@@ -1135,7 +1133,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       renderChangeWorkspace(createMockClient());
 
       const registerTab = await screen.findByRole('tab', { name: /Register/ });
-      const coverageTab = screen.getByRole('tab', { name: /Coverage & Gaps/i });
+      const coverageTab = screen.getByRole('tab', { name: /Open Gaps/i });
       registerTab.focus();
       fireEvent.keyDown(registerTab, { key: 'ArrowRight' });
 
@@ -1147,7 +1145,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       expect(registerTab).toHaveFocus();
 
       await user.click(coverageTab);
-      expect(screen.getByRole('tabpanel', { name: /Coverage & Gaps/i })).toBeInTheDocument();
+      expect(screen.getByRole('tabpanel', { name: /Open Gaps/i })).toBeInTheDocument();
     });
 
     it('traps focus in the manual artifact modal, closes on Escape, and restores the trigger', async () => {

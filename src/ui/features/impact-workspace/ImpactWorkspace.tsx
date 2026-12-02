@@ -430,21 +430,10 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   );
 
   const showHeaderActions =
-    !changesQuery.isPending &&
-    !changesQuery.isError &&
-    (items.length > 0 || hasActiveFilters);
+    !changesQuery.isPending && !changesQuery.isError && (items.length > 0 || hasActiveFilters);
 
-  const headerActions = showHeaderActions ? (
-    isIntakeOpen ? (
-      <button
-        type="button"
-        className="cp-btn cp-btn-ghost"
-        disabled={createMutation.isPending}
-        onClick={() => setIsIntakeOpen(false)}
-      >
-        ← Back to Workspace
-      </button>
-    ) : (
+  const headerActions =
+    showHeaderActions && !isIntakeOpen ? (
       <button
         type="button"
         className="cp-btn cp-btn-primary"
@@ -456,13 +445,23 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
       >
         Create change
       </button>
-    )
-  ) : null;
+    ) : null;
 
   return (
     <AppShell
-      title="Impact Workspace"
-      context={contextLine}
+      title={isIntakeOpen ? 'New engineering change' : 'Impact Workspace'}
+      context={
+        isIntakeOpen ? 'Link an existing Jira ticket to start an impact assessment.' : contextLine
+      }
+      backLink={
+        isIntakeOpen
+          ? {
+              label: 'Back to Workspace',
+              onClick: () => setIsIntakeOpen(false),
+              disabled: createMutation.isPending,
+            }
+          : undefined
+      }
       navItems={PHASE_2_NAV_ITEMS}
       actions={headerActions}
     >
@@ -500,18 +499,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
         ) : null}
 
         {isIntakeOpen ? (
-          <section className="cp-impact-intake-card" aria-labelledby="intake-heading">
-            <div className="cp-impact-intake-header">
-              <div>
-                <h2 id="intake-heading" className="cp-impact-intake-title">
-                  New engineering change
-                </h2>
-                <p className="cp-impact-intake-subtitle">
-                  Link an existing Jira ticket to start an impact assessment.
-                </p>
-              </div>
-            </div>
-
+          <section className="cp-impact-intake-card" aria-label="New engineering change">
             {createMutation.isError ? (
               <div className="cp-impact-banner cp-impact-banner--error" role="alert">
                 <div className="cp-impact-banner-body">
