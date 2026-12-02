@@ -72,22 +72,22 @@
       "role": "Muted text, disabled icons"
     },
     "neutral-400": {
-      "light": "#949DAD",
+      "light": "#AAB1BE",
       "dark": "#949DAD",
       "role": "Generated intermediate shade between neutral-500 and neutral-300"
     },
     "neutral-300": {
-      "light": "#B3B9C4",
+      "light": "#DFE1E6",
       "dark": "#758195",
       "role": "Borders, dividers"
     },
     "neutral-200": {
-      "light": "#DCDFE4",
+      "light": "#F7F8F9",
       "dark": "#1D2B45",
       "role": "Secondary surfaces, table headers"
     },
     "neutral-100": {
-      "light": "#F1F2F4",
+      "light": "#FFFFFF",
       "dark": "#2C3E5D",
       "role": "Primary surfaces, tinted backgrounds"
     },

@@ -342,3 +342,25 @@
   font-size: var(--text-caption-size);
   color: var(--primary-700);
 }
+
+.cp-impact-floating-bar {
+  position: sticky;
+  bottom: var(--space-lg);
+  align-self: center;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-full);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.cp-impact-floating-label {
+  padding-left: var(--space-xs);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}

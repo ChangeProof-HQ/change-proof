@@ -174,7 +174,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
 
     expect(await screen.findByText('ENG-101')).toBeInTheDocument();
     expect(screen.getByText('Update brake caliper torque specification')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Open change' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Open change' })).not.toBeInTheDocument();
 
     await user.click(screen.getByText('Update brake caliper torque specification'));
     const openBtn = screen.getByRole('button', { name: 'Open change' });
@@ -188,7 +188,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(await screen.findByText('ENG-101')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'ENG-101' })).toBeInTheDocument();
   });
 
   it('navigates to Change Workspace when Open change is clicked', async () => {
@@ -333,7 +333,8 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     renderImpactWorkspace({ listChanges, createChange });
     await user.click(await screen.findByRole('button', { name: 'Create change' }));
 
-    await user.selectOptions(screen.getByLabelText('Change type'), 'software');
+    await user.click(screen.getByLabelText('Change type'));
+    await user.click(screen.getByRole('option', { name: 'Software' }));
     expect(screen.getByLabelText('Linked part / component (optional)')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Jira issue key'), { target: { value: 'ENGS-44' } });
@@ -461,7 +462,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     expect(screen.getByTestId('url-probe')).toHaveTextContent('/?search=NOMATCH&risk=high');
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(await screen.findByText('ENG-101')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'ENG-101' })).toBeInTheDocument();
     expect(screen.getByTestId('url-probe')).toHaveTextContent('/');
   });
 });
