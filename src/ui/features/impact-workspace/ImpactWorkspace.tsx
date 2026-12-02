@@ -364,8 +364,47 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     draft.implementationDate.trim() && isPastIsoDate(draft.implementationDate.trim()),
   );
 
+  const showHeaderActions =
+    !changesQuery.isPending &&
+    !changesQuery.isError &&
+    (items.length > 0 || hasActiveFilters);
+
+  const headerActions = showHeaderActions ? (
+    <div className="cp-impact-action-group">
+      <button
+        type="button"
+        className="cp-btn cp-btn-secondary"
+        disabled={!selectedChangeKey}
+        onClick={() => {
+          if (selectedChangeKey) {
+            navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
+          }
+        }}
+      >
+        Open change
+      </button>
+
+      <button
+        type="button"
+        className="cp-btn cp-btn-primary"
+        onClick={() => {
+          setSuccessMessage(null);
+          setIsIntakeOpen((open) => !open);
+        }}
+        aria-expanded={isIntakeOpen}
+      >
+        {isIntakeOpen ? 'Close intake form' : 'Create change'}
+      </button>
+    </div>
+  ) : null;
+
   return (
-    <AppShell title="Impact Workspace" context={contextLine} navItems={PHASE_2_NAV_ITEMS}>
+    <AppShell
+      title="Impact Workspace"
+      context={contextLine}
+      navItems={PHASE_2_NAV_ITEMS}
+      actions={headerActions}
+    >
       <div className="cp-impact-workspace">
         <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
@@ -763,57 +802,71 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
 
         {!changesQuery.isPending && !changesQuery.isError ? (
           <>
-            {/* Overview strip: quiet summary cards beside the workspace actions so the change
-                table below owns the first view (01-impact-workspace.md Visual Focus). */}
-            <div className="cp-impact-overview">
-              <section className="cp-impact-summary-grid" aria-label="Workspace summary">
-                <article className="cp-impact-card">
+            <section className="cp-impact-summary-grid" aria-label="Workspace summary">
+              <article className="cp-impact-card">
+                <div className="cp-impact-card-header">
                   <h2 className="cp-impact-card-label">Changes at risk</h2>
-                  <p className="cp-impact-card-value">{summary.atRisk}</p>
-                </article>
-                <article className="cp-impact-card">
-                  <h2 className="cp-impact-card-label">Average coverage</h2>
-                  <p className="cp-impact-card-value">
-                    {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
-                  </p>
-                </article>
-                <article className="cp-impact-card">
-                  <h2 className="cp-impact-card-label">Open gaps</h2>
-                  <p className="cp-impact-card-value">{summary.openGapsCount}</p>
-                </article>
-              </section>
-
-              {/* The empty state owns the create action when nothing is in scope, so the
-                  overview action group only renders alongside actual rows or filtered views. */}
-              {items.length === 0 && !hasActiveFilters ? null : (
-                <div className="cp-impact-action-group">
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-primary"
-                    onClick={() => {
-                      setSuccessMessage(null);
-                      setIsIntakeOpen((open) => !open);
-                    }}
-                    aria-expanded={isIntakeOpen}
-                  >
-                    {isIntakeOpen ? 'Close intake form' : 'Create change'}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="cp-btn cp-btn-secondary"
-                    disabled={!selectedChangeKey}
-                    onClick={() => {
-                      if (selectedChangeKey) {
-                        navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
-                      }
-                    }}
-                  >
-                    Open change
-                  </button>
+                  <span
+                    className={
+                      summary.atRisk > 0
+                        ? 'cp-impact-card-dot cp-impact-card-dot--danger'
+                        : 'cp-impact-card-dot cp-impact-card-dot--ok'
+                    }
+                    aria-hidden="true"
+                  />
                 </div>
-              )}
-            </div>
+                <p className="cp-impact-card-value cp-mono">{summary.atRisk}</p>
+                <p className="cp-impact-card-meta">
+                  {summary.atRisk > 0
+                    ? 'High/critical risk or incomplete coverage'
+                    : 'No changes at risk'}
+                </p>
+              </article>
+
+              <article className="cp-impact-card">
+                <div className="cp-impact-card-header">
+                  <h2 className="cp-impact-card-label">Average coverage</h2>
+                  <span
+                    className="cp-impact-card-dot cp-impact-card-dot--accent"
+                    aria-hidden="true"
+                  />
+                </div>
+                <p className="cp-impact-card-value cp-mono">
+                  {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
+                </p>
+                <div className="cp-impact-card-meter" aria-hidden="true">
+                  <div
+                    className="cp-impact-card-meter-fill"
+                    style={{ width: `${summary.avgCoverage ?? 0}%` }}
+                  />
+                </div>
+                <p className="cp-impact-card-meta">
+                  {summary.avgCoverage === null
+                    ? 'No coverage scans yet'
+                    : `Across ${items.length} ${items.length === 1 ? 'change' : 'changes'} in view`}
+                </p>
+              </article>
+
+              <article className="cp-impact-card">
+                <div className="cp-impact-card-header">
+                  <h2 className="cp-impact-card-label">Open gaps</h2>
+                  <span
+                    className={
+                      summary.openGapsCount > 0
+                        ? 'cp-impact-card-dot cp-impact-card-dot--warning'
+                        : 'cp-impact-card-dot cp-impact-card-dot--ok'
+                    }
+                    aria-hidden="true"
+                  />
+                </div>
+                <p className="cp-impact-card-value cp-mono">{summary.openGapsCount}</p>
+                <p className="cp-impact-card-meta">
+                  {summary.openGapsCount > 0
+                    ? 'Incomplete or stale coverage'
+                    : 'All coverage complete'}
+                </p>
+              </article>
+            </section>
 
             <DataTableToolbar
               searchValue={searchTerm}

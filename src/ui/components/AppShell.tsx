@@ -11,6 +11,7 @@ export interface AppShellProps {
   title: string;
   context?: string;
   navItems?: readonly NavItem[];
+  actions?: ReactNode;
   settingsTo?: string;
   onSettingsClick?: () => void;
   children: ReactNode;
@@ -24,6 +25,7 @@ export function AppShell({
   title,
   context,
   navItems = PHASE_1_NAV_ITEMS,
+  actions,
   settingsTo,
   onSettingsClick,
   children,
@@ -63,15 +65,18 @@ export function AppShell({
             {context ? <p className="cp-shell-context">{context}</p> : null}
           </div>
 
-          {settingsTo ? (
-            <Link to={settingsTo} className="cp-btn cp-btn-ghost">
-              Settings
-            </Link>
-          ) : onSettingsClick ? (
-            <button type="button" className="cp-btn cp-btn-ghost" onClick={onSettingsClick}>
-              Settings
-            </button>
-          ) : null}
+          <div className="cp-shell-header-actions">
+            {actions}
+            {settingsTo ? (
+              <Link to={settingsTo} className="cp-btn cp-btn-ghost">
+                Settings
+              </Link>
+            ) : onSettingsClick ? (
+              <button type="button" className="cp-btn cp-btn-ghost" onClick={onSettingsClick}>
+                Settings
+              </button>
+            ) : null}
+          </div>
         </header>
 
         <main id="main-content" className="cp-shell-main" tabIndex={-1}>
