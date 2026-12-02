@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
@@ -165,6 +165,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
         limit: 100,
         offset: 0,
       }),
+    placeholderData: keepPreviousData,
   });
 
   const eventsData = eventsQuery.data;

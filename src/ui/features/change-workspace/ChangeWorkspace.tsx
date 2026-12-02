@@ -36,6 +36,7 @@ import {
   impactArtifactsQueryKey,
   invalidateArtifactCoverage,
   invalidateArtifactWrites,
+  invalidateChangesList,
   invalidateCoverageWrites,
   invalidateScanState,
   resolveUsersQueryKey,
@@ -118,6 +119,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   const [ownerDrafts, setOwnerDrafts] = useState<Record<string, string>>({});
   const [implDateDraft, setImplDateDraft] = useState<string | undefined>(undefined);
   const [changeUpdateError, setChangeUpdateError] = useState<string | null>(null);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isEditChangeOpen, setIsEditChangeOpen] = useState(false);
   const [editChangeDraft, setEditChangeDraft] = useState<{
     title: string;
@@ -202,6 +204,24 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
   const change = changeQuery.data;
   const changeId = change?.id ?? issueKey;
+
+  const deleteChangeMutation = useMutation({
+    mutationFn: () => {
+      if (!client.deleteChange) {
+        return Promise.reject(new Error('Draft ECO deletion is not available.'));
+      }
+      return client.deleteChange(changeId);
+    },
+    onSuccess: () => {
+      setIsDeleteDialogOpen(false);
+      void invalidateChangesList(queryClient);
+      navigate('/');
+    },
+    onError: () => {
+      setIsDeleteDialogOpen(false);
+      setAnnouncement('Failed to delete draft ECO.');
+    },
+  });
 
   const scanStatusQuery = useQuery({
     queryKey: scanStatusQueryKey(changeId, activeRunId),
@@ -995,6 +1015,38 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   >
                     Edit change
                   </button>
+
+                  {change.status === 'draft' && client.deleteChange ? (
+                    isDeleteDialogOpen ? (
+                      <>
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-destructive"
+                          disabled={isOffline || deleteChangeMutation.isPending}
+                          onClick={() => deleteChangeMutation.mutate()}
+                        >
+                          {deleteChangeMutation.isPending ? 'Deleting…' : 'Confirm delete'}
+                        </button>
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-ghost"
+                          disabled={deleteChangeMutation.isPending}
+                          onClick={() => setIsDeleteDialogOpen(false)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-destructive"
+                        disabled={isOffline || deleteChangeMutation.isPending}
+                        onClick={() => setIsDeleteDialogOpen(true)}
+                      >
+                        Delete draft
+                      </button>
+                    )
+                  ) : null}
 
                   {primaryActionLabel !== 'Generate packet' ? (
                     <button

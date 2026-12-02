@@ -126,6 +126,10 @@ function makeMockService(): ChangeImpactService {
       ok: true as const,
       value: { deleted: true, artifactId: 'art-1' },
     })),
+    deleteChange: vi.fn(async () => ({
+      ok: true as const,
+      value: { deleted: true, changeId: 'chg-1' },
+    })),
   };
 }
 

@@ -1,11 +1,18 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
-import lockupLightUrl from '../../../.assets/brand/changeproof-lockup.svg';
-import lockupDarkUrl from '../../../.assets/brand/changeproof-lockup-dark.svg';
-import { useTheme } from '../theme/theme-context';
 import { PHASE_1_NAV_ITEMS, type NavItem } from './app-shell-nav';
 import { SemanticIcon } from './icons';
 import './AppShell.css';
+
+const SIDEBAR_STORAGE_KEY = 'cp_sidebar_collapsed';
+
+function readInitialCollapsed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export interface AppShellProps {
   title: string;
@@ -30,27 +37,65 @@ export function AppShell({
   onSettingsClick,
   children,
 }: AppShellProps) {
-  const { theme } = useTheme();
-  const lockupSrc = theme === 'dark' ? lockupDarkUrl : lockupLightUrl;
+  const [isCollapsed, setIsCollapsed] = useState<boolean>(readInitialCollapsed);
+
+  function toggleSidebar() {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {
+        // Ignore storage restrictions inside sandboxed iframes.
+      }
+      return next;
+    });
+  }
 
   return (
-    <div className="cp-shell">
+    <div className={isCollapsed ? 'cp-shell cp-shell--collapsed' : 'cp-shell'}>
       <a href="#main-content" className="cp-skip-link">
         Skip to main content
       </a>
 
       <aside className="cp-shell-sidebar">
-        <Link to="/" className="cp-shell-brand" aria-label="ChangeProof home">
-          <img src={lockupSrc} alt="ChangeProof" className="cp-shell-lockup" />
-        </Link>
+        <div className="cp-shell-brand-bar">
+          <span className={isCollapsed ? 'cp-sr-only' : 'cp-shell-brand-label'}>
+            Navigation
+          </span>
+          <button
+            type="button"
+            className="cp-shell-collapse-btn"
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!isCollapsed}
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            onClick={toggleSidebar}
+          >
+            <span
+              className={
+                isCollapsed
+                  ? 'cp-shell-collapse-icon cp-shell-collapse-icon--collapsed'
+                  : 'cp-shell-collapse-icon cp-shell-collapse-icon--expanded'
+              }
+              aria-hidden="true"
+            >
+              <SemanticIcon name="chevron-down" size="sm" />
+            </span>
+          </button>
+        </div>
 
-        <nav aria-label="Workspace navigation">
+        <nav className="cp-shell-nav" aria-label="Workspace navigation">
           <ul className="cp-shell-nav-list">
             {navItems.map((item) => (
               <li key={item.to}>
-                <NavLink to={item.to} end={item.to === '/'} className="cp-shell-nav-link">
+                <NavLink
+                  to={item.to}
+                  end={item.to === '/'}
+                  className="cp-shell-nav-link"
+                  aria-label={item.label}
+                  title={isCollapsed ? item.label : undefined}
+                >
                   {item.icon ? <SemanticIcon name={item.icon} size="sm" /> : null}
-                  <span>{item.label}</span>
+                  <span className={isCollapsed ? 'cp-sr-only' : undefined}>{item.label}</span>
                 </NavLink>
               </li>
             ))}

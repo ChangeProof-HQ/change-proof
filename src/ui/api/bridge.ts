@@ -151,6 +151,17 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       } as unknown as T;
     }
 
+    case 'searchJiraIssues':
+      return {
+        issues: [],
+      } as unknown as T;
+
+    case 'deleteChange':
+      return {
+        deleted: true,
+        changeId: (p.changeId as string) ?? 'ECO-1',
+      } as unknown as T;
+
     case 'updateChange': {
       const changeKey = (p.changeId as string) ?? 'ECO-1';
       return {

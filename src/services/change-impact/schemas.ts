@@ -268,3 +268,12 @@ export const RemoveArtifactInputSchema = z
     artifactId: z.string().min(1),
   })
   .strict();
+
+export const DeleteChangeInputSchema = z
+  .object({
+    cloudId: z.string().min(1),
+    accountId: z.string().min(1),
+    correlationId: z.string().min(1),
+    changeId: z.string().min(1),
+  })
+  .strict();

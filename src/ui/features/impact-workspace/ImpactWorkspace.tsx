@@ -7,7 +7,7 @@ import {
   type FormEvent,
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { AppShell } from '../../components/AppShell';
@@ -19,6 +19,7 @@ import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBad
 import { SemanticIcon } from '../../components/icons';
 import { Select } from '../../components/Select';
 import { UserPicker } from '../../components/UserPicker';
+import { JiraIssuePicker } from './JiraIssuePicker';
 import { createBridgeImpactWorkspaceClient, type ImpactWorkspaceApiClient } from '../../api/client';
 import {
   changesListQueryKey,
@@ -119,6 +120,12 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   const hasActiveFilters = Boolean(searchTerm.trim() || statusFilter || riskFilter);
 
   const [selectedChangeKey, setSelectedChangeKey] = useState<string | null>(null);
+  const [searchInput, setSearchInput] = useState(searchTerm);
+  const [prevSearchTerm, setPrevSearchTerm] = useState(searchTerm);
+  if (searchTerm !== prevSearchTerm) {
+    setPrevSearchTerm(searchTerm);
+    setSearchInput(searchTerm);
+  }
   const [isIntakeOpen, setIsIntakeOpen] = useState(false);
   const [draft, setDraft] = useState<ChangeIntakeDraft>(DEFAULT_CHANGE_INTAKE_DRAFT);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -126,6 +133,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   const [announcement, setAnnouncement] = useState('');
   const [isLookingUpJira, setIsLookingUpJira] = useState(false);
   const [autofillNotice, setAutofillNotice] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<ChangeRecord | null>(null);
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
   );
@@ -162,9 +170,19 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     [searchTerm, statusFilter, riskFilter, offset],
   );
 
+  useEffect(() => {
+    if (searchInput === searchTerm) return;
+    const timer = window.setTimeout(() => {
+      updateUrlParam('search', searchInput);
+    }, 200);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchInput]);
+
   const changesQuery = useQuery({
     queryKey: changesListQueryKey(queryParams),
     queryFn: () => client.listChanges(queryParams),
+    placeholderData: keepPreviousData,
   });
 
   const createMutation = useMutation({
@@ -184,12 +202,36 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: (changeId: string) => {
+      if (!client.deleteChange) {
+        return Promise.reject(new Error('Draft ECO deletion is not available.'));
+      }
+      return client.deleteChange(changeId);
+    },
+    onSuccess: () => {
+      const deletedKey = deleteTarget?.jiraIssueKey ?? selectedChangeKey ?? '';
+      void invalidateChangesList(queryClient);
+      setDeleteTarget(null);
+      setSelectedChangeKey(null);
+      setSuccessMessage(deletedKey ? `Draft ECO ${deletedKey} deleted.` : 'Draft ECO deleted.');
+      setAnnouncement(deletedKey ? `Draft ECO ${deletedKey} deleted.` : 'Draft ECO deleted.');
+    },
+    onError: () => {
+      setDeleteTarget(null);
+      setAnnouncement('Failed to delete draft ECO.');
+    },
+  });
+
   const items = useMemo<ChangeRecord[]>(() => changesQuery.data?.items ?? [], [changesQuery.data]);
   const total = changesQuery.data?.total ?? 0;
 
   const ownerIds = useMemo(
-    () => Array.from(new Set(items.map((item) => item.ownerId).filter(Boolean))).sort(),
-    [items],
+    () =>
+      Array.from(
+        new Set([...items.map((item) => item.ownerId), draft.ownerId].filter(Boolean)),
+      ).sort(),
+    [items, draft.ownerId],
   );
   const usersQuery = useQuery({
     queryKey: resolveUsersQueryKey(ownerIds),
@@ -203,16 +245,12 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   // pagination can leave a stale selection behind, in which case the first row stays tabbable.
   const selectionPresent =
     selectedChangeKey !== null && items.some((item) => item.jiraIssueKey === selectedChangeKey);
+  const selectedChange = useMemo(
+    () => items.find((item) => item.jiraIssueKey === selectedChangeKey) ?? null,
+    [items, selectedChangeKey],
+  );
 
   const summary = useMemo(() => {
-    const atRisk = items.filter(
-      (item) =>
-        item.riskLevel === 'high' ||
-        item.riskLevel === 'critical' ||
-        item.coverageStatus === 'incomplete' ||
-        item.coverageStatus === 'stale',
-    ).length;
-
     const withCoverage = items.filter((item) => typeof item.coveragePercent === 'number');
     const avgCoverage =
       withCoverage.length > 0
@@ -226,8 +264,37 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
       (item) => item.coverageStatus === 'incomplete' || item.coverageStatus === 'stale',
     ).length;
 
-    return { atRisk, avgCoverage, openGapsCount };
-  }, [items]);
+    return {
+      totalCount: total,
+      scannedCount: withCoverage.length,
+      avgCoverage,
+      openGapsCount,
+    };
+  }, [items, total]);
+
+  const trackedIssueKeys = useMemo(
+    () => new Set(items.map((item) => item.jiraIssueKey.toUpperCase())),
+    [items],
+  );
+
+  useEffect(() => {
+    if (!isIntakeOpen) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !createMutation.isPending) {
+        setIsIntakeOpen(false);
+      }
+    }
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isIntakeOpen, createMutation.isPending]);
+
+  useEffect(() => {
+    if (!successMessage) return;
+    const timer = window.setTimeout(() => {
+      setSuccessMessage(null);
+    }, 4500);
+    return () => window.clearTimeout(timer);
+  }, [successMessage]);
 
   function updateUrlParam(key: string, value: string) {
     setSearchParams((prev) => {
@@ -354,12 +421,9 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     });
   }
 
-  const contextLine = useMemo(() => {
-    if (changesQuery.isPending) {
-      return 'Loading workspace…';
-    }
-    return total === 1 ? '1 engineering change in scope' : `${total} engineering changes in scope`;
-  }, [changesQuery.isPending, total]);
+  const contextLine = changesQuery.isPending
+    ? 'Loading workspace…'
+    : 'Assess engineering impact, coverage, and board readiness';
 
   const showPastDateWarning = Boolean(
     draft.implementationDate.trim() && isPastIsoDate(draft.implementationDate.trim()),
@@ -371,17 +435,28 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     (items.length > 0 || hasActiveFilters);
 
   const headerActions = showHeaderActions ? (
-    <button
-      type="button"
-      className="cp-btn cp-btn-primary"
-      onClick={() => {
-        setSuccessMessage(null);
-        setIsIntakeOpen((open) => !open);
-      }}
-      aria-expanded={isIntakeOpen}
-    >
-      {isIntakeOpen ? 'Close intake form' : 'Create change'}
-    </button>
+    isIntakeOpen ? (
+      <button
+        type="button"
+        className="cp-btn cp-btn-ghost"
+        disabled={createMutation.isPending}
+        onClick={() => setIsIntakeOpen(false)}
+      >
+        ← Back to Workspace
+      </button>
+    ) : (
+      <button
+        type="button"
+        className="cp-btn cp-btn-primary"
+        onClick={() => {
+          setSuccessMessage(null);
+          setIsIntakeOpen(true);
+        }}
+        aria-expanded={isIntakeOpen}
+      >
+        Create change
+      </button>
+    )
   ) : null;
 
   return (
@@ -408,18 +483,34 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
         ) : null}
 
         {successMessage ? (
-          <div className="cp-impact-banner cp-impact-banner--success" role="status">
-            <div className="cp-impact-banner-body">
-              <p className="cp-impact-banner-title">{successMessage}</p>
-            </div>
+          <div className="cp-impact-toast" role="status">
+            <span className="cp-impact-toast-icon" aria-hidden="true">
+              <SemanticIcon name="check-mark" size="sm" />
+            </span>
+            <p className="cp-impact-toast-text">{successMessage}</p>
+            <button
+              type="button"
+              className="cp-impact-toast-close"
+              aria-label="Dismiss notification"
+              onClick={() => setSuccessMessage(null)}
+            >
+              <SemanticIcon name="close" size="sm" />
+            </button>
           </div>
         ) : null}
 
         {isIntakeOpen ? (
           <section className="cp-impact-intake-card" aria-labelledby="intake-heading">
-            <h2 id="intake-heading" className="cp-impact-banner-title">
-              New engineering change
-            </h2>
+            <div className="cp-impact-intake-header">
+              <div>
+                <h2 id="intake-heading" className="cp-impact-intake-title">
+                  New engineering change
+                </h2>
+                <p className="cp-impact-intake-subtitle">
+                  Link an existing Jira ticket to start an impact assessment.
+                </p>
+              </div>
+            </div>
 
             {createMutation.isError ? (
               <div className="cp-impact-banner cp-impact-banner--error" role="alert">
@@ -444,7 +535,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                       </label>
                       <FieldInfo
                         label="Jira issue key"
-                        description="Existing Jira issue this change tracks (for example, ENGS-02). Click Autofill from Jira to pull its title, description, and assignee."
+                        description="Search and pick an untracked Jira issue, or type a key and click Autofill from Jira."
                       />
                     </span>
                     <button
@@ -456,19 +547,25 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                       {isLookingUpJira ? 'Fetching…' : 'Autofill from Jira'}
                     </button>
                   </div>
-                  <input
+                  <JiraIssuePicker
                     id="intake-issue-key"
-                    type="text"
                     className={
                       fieldErrors.jiraIssueKey
                         ? 'cp-impact-input cp-impact-input--error'
                         : 'cp-impact-input'
                     }
                     value={draft.jiraIssueKey}
-                    placeholder="ENG-101"
+                    placeholder="Search Jira tickets…"
                     disabled={createMutation.isPending || isLookingUpJira}
-                    onChange={(event) => updateDraft('jiraIssueKey', event.target.value)}
-                    onBlur={() => handleJiraKeyAutofill()}
+                    excludedKeys={trackedIssueKeys}
+                    searchIssues={client.searchJiraIssues}
+                    onChange={(nextKey) => updateDraft('jiraIssueKey', nextKey)}
+                    onSelectIssue={(selectedKey) => {
+                      void handleJiraKeyAutofill(selectedKey);
+                    }}
+                    onBlur={() => {
+                      void handleJiraKeyAutofill();
+                    }}
                   />
                   {autofillNotice ? (
                     <p className="cp-impact-autofill-hint" role="status">
@@ -502,7 +599,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.title}
-                    placeholder="e.g. Update retry backoff algorithm"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('title', event.target.value)}
                   />
@@ -584,19 +680,9 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.partId}
-                    placeholder={
-                      isPartRequiredForChangeType(draft.changeType)
-                        ? 'PART-4402'
-                        : 'Optional (e.g. AUTH-SVC)'
-                    }
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('partId', event.target.value)}
                   />
-                  <p className="cp-field-hint">
-                    {isPartRequiredForChangeType(draft.changeType)
-                      ? 'Required for Design, Material, and Supplier changes.'
-                      : 'Optional for this change type — leave blank if no part applies.'}
-                  </p>
                   {fieldErrors.partId ? (
                     <p className="cp-impact-error-text" role="alert">
                       {fieldErrors.partId}
@@ -623,14 +709,11 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                     }
                     value={draft.ownerId}
                     displayValue={userNames[draft.ownerId]}
-                    placeholder="Search Jira user by name…"
+                    placeholder="Search Jira users…"
                     disabled={createMutation.isPending}
                     searchUsers={client.searchUsers}
                     onChange={(accountId) => updateDraft('ownerId', accountId)}
                   />
-                  <p className="cp-field-hint">
-                    Select a Jira user (auto-filled when the Jira issue has an assignee).
-                  </p>
                   {fieldErrors.ownerId ? (
                     <p className="cp-impact-error-text" role="alert">
                       {fieldErrors.ownerId}
@@ -691,7 +774,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         : 'cp-impact-input'
                     }
                     value={draft.reason}
-                    placeholder="e.g. Reduce p99 timeout errors under peak load"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('reason', event.target.value)}
                   />
@@ -717,7 +799,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                     rows={3}
                     className="cp-impact-textarea"
                     value={draft.description}
-                    placeholder="Optional technical details or scope notes"
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('description', event.target.value)}
                   />
@@ -751,7 +832,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
             aria-label="Loading impact workspace"
             aria-busy="true"
           >
-            <div className="cp-impact-summary-grid">
+            <div className="cp-impact-stat-strip">
               <div className="cp-impact-skeleton-block" />
               <div className="cp-impact-skeleton-block" />
               <div className="cp-impact-skeleton-block" />
@@ -782,24 +863,26 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
           </div>
         ) : null}
 
-        {!changesQuery.isPending && !changesQuery.isError ? (
+        {!changesQuery.isPending && !changesQuery.isError && !isIntakeOpen ? (
           <>
-            <section className="cp-impact-summary-grid" aria-label="Workspace summary">
-              <article className="cp-impact-card">
+            <section className="cp-impact-stat-strip" aria-label="Workspace summary">
+              <article className="cp-impact-stat">
                 <div className="cp-impact-card-header">
-                  <h2 className="cp-impact-card-label">Changes at risk</h2>
+                  <h2 className="cp-impact-card-label">Total ECOs</h2>
+                  <span className="cp-impact-stat-icon" aria-hidden="true">
+                    <SemanticIcon name="impact" size="sm" />
+                  </span>
                 </div>
-                <p className="cp-impact-card-value cp-mono">{summary.atRisk}</p>
-                <p className="cp-impact-card-meta">
-                  {summary.atRisk > 0
-                    ? 'High/critical risk or incomplete coverage'
-                    : 'No changes at risk'}
-                </p>
+                <p className="cp-impact-card-value cp-mono">{summary.totalCount}</p>
+                <p className="cp-impact-card-meta">Engineering change orders in scope</p>
               </article>
 
-              <article className="cp-impact-card">
+              <article className="cp-impact-stat">
                 <div className="cp-impact-card-header">
                   <h2 className="cp-impact-card-label">Average coverage</h2>
+                  <span className="cp-impact-stat-icon" aria-hidden="true">
+                    <SemanticIcon name="coverage" size="sm" />
+                  </span>
                 </div>
                 <p className="cp-impact-card-value cp-mono">
                   {summary.avgCoverage === null ? '—' : `${summary.avgCoverage}%`}
@@ -812,27 +895,30 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                 </div>
                 <p className="cp-impact-card-meta">
                   {summary.avgCoverage === null
-                    ? 'No coverage scans yet'
-                    : `Across ${items.length} ${items.length === 1 ? 'change' : 'changes'} in view`}
+                    ? 'No coverage scans completed yet'
+                    : `Mean coverage across ${summary.scannedCount} scanned ECOs`}
                 </p>
               </article>
 
-              <article className="cp-impact-card">
+              <article className="cp-impact-stat">
                 <div className="cp-impact-card-header">
                   <h2 className="cp-impact-card-label">Open gaps</h2>
+                  <span className="cp-impact-stat-icon" aria-hidden="true">
+                    <SemanticIcon name="gap" size="sm" />
+                  </span>
                 </div>
                 <p className="cp-impact-card-value cp-mono">{summary.openGapsCount}</p>
                 <p className="cp-impact-card-meta">
                   {summary.openGapsCount > 0
-                    ? 'Incomplete or stale coverage'
-                    : 'All coverage complete'}
+                    ? 'ECOs with incomplete or stale coverage'
+                    : 'All scanned ECOs have complete coverage'}
                 </p>
               </article>
             </section>
 
             <DataTableToolbar
-              searchValue={searchTerm}
-              onSearchChange={(val) => updateUrlParam('search', val)}
+              searchValue={searchInput}
+              onSearchChange={setSearchInput}
               searchPlaceholder="Search by key, title, or part…"
               searchLabel="Search changes"
               filterOptions={STATUS_FILTER_OPTIONS}
@@ -893,7 +979,13 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
               )
             ) : (
               <>
-                <div className="cp-impact-table-wrap">
+                <div
+                  className={
+                    changesQuery.isPlaceholderData
+                      ? 'cp-impact-table-wrap cp-impact-table-wrap--fetching'
+                      : 'cp-impact-table-wrap'
+                  }
+                >
                   <table
                     className="cp-impact-table"
                     role="grid"
@@ -905,7 +997,6 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                         <th scope="col">Key</th>
                         <th scope="col">Title</th>
                         <th scope="col">Type</th>
-                        <th scope="col">Part</th>
                         <th scope="col">Owner</th>
                         <th scope="col">Implementation date</th>
                         <th scope="col">Risk</th>
@@ -939,9 +1030,10 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                                 {change.jiraIssueKey}
                               </Link>
                             </th>
-                            <td className="cp-impact-title-cell">{change.title}</td>
+                            <td className="cp-impact-title-cell" title={change.title}>
+                              {change.title}
+                            </td>
                             <td>{formatLabel(change.changeType)}</td>
-                            <td>{change.partId ?? '—'}</td>
                             <td>{userNames[change.ownerId] ?? change.ownerId}</td>
                             <td>{change.implementationDate ?? 'Not set'}</td>
                             <td>
@@ -1008,25 +1100,64 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                     role="region"
                     aria-label="Selected change actions"
                   >
-                    <span className="cp-impact-floating-label">
-                      <span className="cp-mono">{selectedChangeKey}</span> selected
-                    </span>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-primary"
-                      onClick={() => {
-                        navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
-                      }}
-                    >
-                      Open change
-                    </button>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-ghost"
-                      onClick={() => setSelectedChangeKey(null)}
-                    >
-                      Clear
-                    </button>
+                    {deleteTarget && deleteTarget.jiraIssueKey === selectedChangeKey ? (
+                      <>
+                        <span className="cp-impact-floating-label">
+                          Delete draft <span className="cp-mono">{deleteTarget.jiraIssueKey}</span>?
+                        </span>
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-destructive"
+                          disabled={isOffline || deleteMutation.isPending}
+                          onClick={() => deleteMutation.mutate(deleteTarget.id)}
+                        >
+                          {deleteMutation.isPending ? 'Deleting…' : 'Confirm delete'}
+                        </button>
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-ghost"
+                          disabled={deleteMutation.isPending}
+                          onClick={() => setDeleteTarget(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="cp-impact-floating-label">
+                          <span className="cp-mono">{selectedChangeKey}</span> selected
+                        </span>
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-primary"
+                          onClick={() => {
+                            navigate(`/changes/${encodeURIComponent(selectedChangeKey)}`);
+                          }}
+                        >
+                          Open change
+                        </button>
+                        {selectedChange?.status === 'draft' && client.deleteChange ? (
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-destructive"
+                            disabled={isOffline || deleteMutation.isPending}
+                            onClick={() => setDeleteTarget(selectedChange)}
+                          >
+                            Delete draft
+                          </button>
+                        ) : null}
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-ghost"
+                          onClick={() => {
+                            setDeleteTarget(null);
+                            setSelectedChangeKey(null);
+                          }}
+                        >
+                          Clear
+                        </button>
+                      </>
+                    )}
                   </div>
                 ) : null}
               </>

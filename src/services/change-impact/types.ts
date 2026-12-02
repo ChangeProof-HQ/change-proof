@@ -350,4 +350,5 @@ export interface ChangeImpactService {
   updateArtifactDisposition(input: unknown): Promise<Result<ImpactArtifact>>;
   recheckArtifactReadability(input: unknown): Promise<Result<ImpactArtifact>>;
   removeArtifact(input: unknown): Promise<Result<{ deleted: boolean; artifactId: string }>>;
+  deleteChange(input: unknown): Promise<Result<{ deleted: boolean; changeId: string }>>;
 }

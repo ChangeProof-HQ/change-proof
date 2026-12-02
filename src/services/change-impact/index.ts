@@ -5,6 +5,7 @@ import { executeScanBatch, getScanProgressKey, SCANNER_VERSION } from './scanWor
 import {
   AddManualArtifactInputSchema,
   CreateChangeInputSchema,
+  DeleteChangeInputSchema,
   GetChangeInputSchema,
   GetScanStatusInputSchema,
   ListChangesInputSchema,
@@ -909,6 +910,42 @@ export function createChangeImpactService(
         return { ok: true, value: { deleted: true, artifactId: data.artifactId } };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to remove impact artifact.');
+      }
+    },
+
+    async deleteChange(
+      input: unknown,
+    ): Promise<Result<{ deleted: boolean; changeId: string }>> {
+      const parsed = DeleteChangeInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        if (change.status !== 'draft') {
+          return errorResult('CONFLICT', 'Only draft ECOs can be deleted.');
+        }
+
+        const hasHistory = await repo.hasNonDraftHistoryForChange(data.cloudId, change.id);
+        if (hasHistory) {
+          return errorResult(
+            'CONFLICT',
+            'Cannot delete an ECO with issued packets, approvals, or audit history.',
+          );
+        }
+
+        await deps.db.withTransaction(async (tx) => {
+          await repo.deleteDraftChange(data.cloudId, change.id, tx);
+        });
+
+        return { ok: true, value: { deleted: true, changeId: change.id } };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to delete draft ECO.');
       }
     },
   };

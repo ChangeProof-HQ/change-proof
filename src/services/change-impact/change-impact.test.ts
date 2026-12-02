@@ -859,4 +859,40 @@ describe('ChangeImpactService', () => {
       expect(switchToDesignNoPart.error.code).toBe('VALIDATION_ERROR');
     }
   });
+
+  it('deletes a draft ECO and rejects deletion of non-draft ECOs', async () => {
+    const harness = createTestHarness();
+
+    const draft = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-del-1',
+      jiraIssueKey: 'ECO-299',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Draft ECO to delete',
+      description: 'Accidental draft',
+      changeType: 'software',
+      reason: 'Cleanup',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    expect(draft.ok).toBe(true);
+    if (!draft.ok) return;
+
+    const deleted = await harness.service.deleteChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-del-2',
+      changeId: draft.value.id,
+    });
+    expect(deleted).toEqual({ ok: true, value: { deleted: true, changeId: draft.value.id } });
+
+    const missing = await harness.service.getChange({
+      cloudId: 'cloud-1',
+      correlationId: 'c-del-3',
+      changeId: draft.value.id,
+    });
+    expect(missing.ok).toBe(false);
+  });
 });

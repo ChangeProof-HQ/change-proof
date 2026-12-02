@@ -8,6 +8,8 @@ import {
   AddManualArtifactRequestSchema,
   ChangeRecordOutputSchema,
   CreateChangeRequestSchema,
+  DeleteChangeOutputSchema,
+  DeleteChangeRequestSchema,
   GetChangeRequestSchema,
   GetScanStatusOutputSchema,
   GetScanStatusRequestSchema,
@@ -21,6 +23,8 @@ import {
   RemoveArtifactRequestSchema,
   ResolveUsersOutputSchema,
   ResolveUsersRequestSchema,
+  SearchJiraIssuesOutputSchema,
+  SearchJiraIssuesRequestSchema,
   SearchUsersOutputSchema,
   SearchUsersRequestSchema,
   LookupJiraIssueRequestSchema,
@@ -68,6 +72,10 @@ export interface ChangeResolverDependencies {
       ctx: { correlationId: string; authContext?: 'user' | 'app' },
       query: string,
     ): Promise<Array<{ accountId: string; displayName: string }>>;
+    searchIssues?(
+      ctx: { correlationId: string; authContext?: 'user' | 'app' },
+      query: string,
+    ): Promise<Array<{ id: string; key: string; summary: string }>>;
   };
 }
 
@@ -537,6 +545,59 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
       } catch {
         return SearchUsersOutputSchema.parse({ users: [] });
       }
+    },
+
+    async searchJiraIssues(req: ResolverRequest) {
+      const parsed = SearchJiraIssuesRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      if (!deps.jira?.searchIssues) {
+        return SearchJiraIssuesOutputSchema.parse({ issues: [] });
+      }
+
+      try {
+        const issues = await deps.jira.searchIssues(
+          { correlationId: ctx.correlationId, authContext: 'user' },
+          parsed.query,
+        );
+        return SearchJiraIssuesOutputSchema.parse({ issues });
+      } catch {
+        return SearchJiraIssuesOutputSchema.parse({ issues: [] });
+      }
+    },
+
+    async deleteChange(req: ResolverRequest) {
+      const parsed = DeleteChangeRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+
+      const existing = await deps.changeImpactService.getChange({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        changeId: parsed.changeId,
+      });
+      if (!existing.ok) {
+        throw mapServiceErrorToAppError(existing.error);
+      }
+
+      const allowed = await deps.auth.canAccessProject(ctx, existing.value.projectId);
+      if (!allowed) {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          'You do not have permission to delete this change.',
+        );
+      }
+
+      const result = await deps.changeImpactService.deleteChange({
+        cloudId: ctx.cloudId,
+        accountId: ctx.accountId,
+        correlationId: ctx.correlationId,
+        changeId: existing.value.id,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      return DeleteChangeOutputSchema.parse(result.value);
     },
   };
 }

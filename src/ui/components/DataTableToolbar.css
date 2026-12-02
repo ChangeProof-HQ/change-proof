@@ -67,7 +67,8 @@
   top: calc(100% + var(--space-xs));
   left: 0;
   z-index: 40;
-  min-width: calc(var(--space-lg) * 5);
+  width: max-content;
+  min-width: max(100%, calc(var(--space-lg) * 5));
   max-height: calc(var(--space-lg) * 8);
   overflow-y: auto;
   display: flex;
@@ -93,6 +94,7 @@
   font-size: var(--text-body-size);
   line-height: var(--text-body-line-height);
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
 

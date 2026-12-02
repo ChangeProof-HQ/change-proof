@@ -46,7 +46,6 @@
   background-color: var(--surface);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-md);
 }
 
 .cp-audit-table-wrap {
@@ -67,12 +66,23 @@
   text-align: left;
   border-bottom: var(--border-width) solid var(--border);
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.cp-audit-table tbody tr:last-child td,
+.cp-audit-table tbody tr:last-child th {
+  border-bottom: 0;
 }
 
 .cp-audit-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background-color: var(--surface-secondary);
   font-size: var(--text-caption-size);
-  font-weight: var(--text-caption-weight);
+  font-weight: var(--text-body-strong-weight);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
   color: var(--text-secondary);
 }
 

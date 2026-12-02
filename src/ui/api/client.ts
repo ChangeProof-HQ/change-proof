@@ -74,7 +74,9 @@ import {
 export interface ImpactWorkspaceApiClient {
   listChanges: (params: Partial<ListChangesParams>) => Promise<ListChangesResponse>;
   createChange: (input: CreateChangeInput) => Promise<ChangeRecord>;
+  deleteChange?: (changeId: string) => Promise<{ deleted: boolean; changeId: string }>;
   lookupJiraIssue: (params: { jiraIssueKey: string }) => Promise<LookupJiraIssueResponse>;
+  searchJiraIssues?: (query: string) => Promise<Array<{ id: string; key: string; summary: string }>>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
   searchUsers?: (query: string) => Promise<Array<{ accountId: string; displayName: string }>>;
 }
@@ -92,9 +94,20 @@ export function createBridgeImpactWorkspaceClient(): ImpactWorkspaceApiClient {
       const raw = await invokeBridge<unknown>('createChange', validated);
       return ChangeRecordSchema.parse(raw);
     },
+    async deleteChange(changeId: string): Promise<{ deleted: boolean; changeId: string }> {
+      return invokeBridge<{ deleted: boolean; changeId: string }>('deleteChange', { changeId });
+    },
     async lookupJiraIssue(params: { jiraIssueKey: string }): Promise<LookupJiraIssueResponse> {
       const raw = await invokeBridge<unknown>('lookupJiraIssue', params);
       return LookupJiraIssueResponseSchema.parse(raw);
+    },
+    async searchJiraIssues(
+      query: string,
+    ): Promise<Array<{ id: string; key: string; summary: string }>> {
+      const raw = await invokeBridge<{
+        issues?: Array<{ id: string; key: string; summary: string }>;
+      }>('searchJiraIssues', { query });
+      return raw?.issues ?? [];
     },
     async resolveUsers(accountIds: string[]): Promise<Record<string, string>> {
       const raw = await invokeBridge<{ users?: Record<string, string> }>('resolveUsers', {
@@ -123,6 +136,7 @@ export interface ListArtifactsParams {
 export interface ChangeWorkspaceApiClient {
   getChange: (changeId: string) => Promise<ChangeRecord>;
   updateChange?: (input: UpdateChangeInput) => Promise<ChangeRecord>;
+  deleteChange?: (changeId: string) => Promise<{ deleted: boolean; changeId: string }>;
   startScan: (changeId: string) => Promise<StartScanResponse>;
   getScanStatus: (changeId: string, runId?: string) => Promise<GetScanStatusResponse>;
   listImpactArtifacts: (params: ListArtifactsParams) => Promise<ListImpactArtifactsResponse>;
@@ -155,6 +169,9 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
       const validated = UpdateChangeInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('updateChange', validated);
       return ChangeRecordSchema.parse(raw);
+    },
+    async deleteChange(changeId: string): Promise<{ deleted: boolean; changeId: string }> {
+      return invokeBridge<{ deleted: boolean; changeId: string }>('deleteChange', { changeId });
     },
     async startScan(changeId: string): Promise<StartScanResponse> {
       const raw = await invokeBridge<unknown>('startScan', { changeId });
