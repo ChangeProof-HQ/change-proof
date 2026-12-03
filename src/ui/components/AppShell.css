@@ -152,6 +152,38 @@
   gap: var(--space-xs);
 }
 
+.cp-shell-back-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-full);
+  background-color: var(--surface-secondary);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: 1.25;
+  color: var(--text-primary);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.cp-shell-back-link:hover:not(:disabled) {
+  background-color: var(--btn-secondary-hover-bg);
+  text-decoration: none;
+}
+
+.cp-shell-back-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .cp-shell-header-actions {
   display: flex;
   flex-wrap: wrap;
@@ -166,6 +198,13 @@
   font-weight: var(--text-h1-weight);
   line-height: var(--text-h1-line-height);
   color: var(--text-primary);
+}
+
+.cp-shell-context-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
 }
 
 .cp-shell-context {

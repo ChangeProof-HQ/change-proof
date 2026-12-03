@@ -144,15 +144,15 @@ export function ApprovalForm({
   const submitClass = isReject ? 'cp-btn cp-btn-destructive' : 'cp-btn cp-btn-primary';
 
   return (
-    <div className="cp-dialog-overlay" onKeyDown={handleKeyDown}>
+    <div className="cp-drawer-overlay" onKeyDown={handleKeyDown}>
       <div
-        className="cp-dialog-backdrop"
+        className="cp-drawer-backdrop"
         aria-hidden="true"
         onClick={isSubmitting ? undefined : onCancel}
       />
       <div
         ref={panelRef}
-        className="cp-dialog-panel"
+        className="cp-drawer-panel"
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -234,7 +234,14 @@ export function ApprovalForm({
               {cancelLabel}
             </button>
             <button type="submit" className={submitClass} disabled={isSubmitting}>
-              {isSubmitting ? 'Submitting…' : resolvedSubmitLabel}
+              {isSubmitting ? (
+                <>
+                  <span className="cp-approval-spinner" aria-hidden="true" />
+                  Submitting…
+                </>
+              ) : (
+                resolvedSubmitLabel
+              )}
             </button>
           </div>
         </form>

@@ -8,6 +8,7 @@ export interface ConfirmationDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: 'primary' | 'destructive';
+  placement?: 'drawer' | 'popover' | 'modal';
   isSubmitting?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
@@ -26,6 +27,7 @@ export function ConfirmationDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'primary',
+  placement = 'drawer',
   isSubmitting = false,
   onConfirm,
   onCancel,
@@ -93,16 +95,28 @@ export function ConfirmationDialog({
   const confirmClass =
     tone === 'destructive' ? 'cp-btn cp-btn-destructive' : 'cp-btn cp-btn-primary';
 
+  const isPopover = placement === 'popover';
+  const isDrawer = placement === 'drawer';
+
   return (
-    <div className="cp-dialog-overlay" onKeyDown={handleKeyDown}>
+    <div
+      className={
+        isPopover ? 'cp-popover-anchor' : isDrawer ? 'cp-drawer-overlay' : 'cp-dialog-overlay'
+      }
+      onKeyDown={handleKeyDown}
+    >
       <div
-        className="cp-dialog-backdrop"
+        className={
+          isPopover ? 'cp-popover-backdrop' : isDrawer ? 'cp-drawer-backdrop' : 'cp-dialog-backdrop'
+        }
         aria-hidden="true"
         onClick={isSubmitting ? undefined : onCancel}
       />
       <div
         ref={panelRef}
-        className="cp-dialog-panel"
+        className={
+          isPopover ? 'cp-popover-panel' : isDrawer ? 'cp-drawer-panel' : 'cp-dialog-panel'
+        }
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}

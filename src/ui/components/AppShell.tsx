@@ -8,15 +8,26 @@ const SIDEBAR_STORAGE_KEY = 'cp_sidebar_collapsed';
 
 function readInitialCollapsed(): boolean {
   try {
-    return typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    return (
+      typeof window !== 'undefined' && window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1'
+    );
   } catch {
     return false;
   }
 }
 
+export interface AppShellBackLink {
+  label: string;
+  to?: string;
+  onClick?: () => void;
+  disabled?: boolean;
+}
+
 export interface AppShellProps {
   title: string;
   context?: string;
+  contextBadge?: ReactNode;
+  backLink?: AppShellBackLink;
   navItems?: readonly NavItem[];
   actions?: ReactNode;
   settingsTo?: string;
@@ -31,6 +42,8 @@ export interface AppShellProps {
 export function AppShell({
   title,
   context,
+  contextBadge,
+  backLink,
   navItems = PHASE_1_NAV_ITEMS,
   actions,
   settingsTo,
@@ -59,9 +72,7 @@ export function AppShell({
 
       <aside className="cp-shell-sidebar">
         <div className="cp-shell-brand-bar">
-          <span className={isCollapsed ? 'cp-sr-only' : 'cp-shell-brand-label'}>
-            Navigation
-          </span>
+          <span className={isCollapsed ? 'cp-sr-only' : 'cp-shell-brand-label'}>Navigation</span>
           <button
             type="button"
             className="cp-shell-collapse-btn"
@@ -106,8 +117,31 @@ export function AppShell({
       <div className="cp-shell-content">
         <header className="cp-shell-header">
           <div className="cp-shell-header-text">
+            {backLink ? (
+              backLink.to ? (
+                <Link to={backLink.to} className="cp-shell-back-link">
+                  <span aria-hidden="true">←</span>
+                  <span>{backLink.label}</span>
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="cp-shell-back-link"
+                  disabled={backLink.disabled}
+                  onClick={backLink.onClick}
+                >
+                  <span aria-hidden="true">←</span>
+                  <span>{backLink.label}</span>
+                </button>
+              )
+            ) : null}
             <h1 className="cp-shell-title">{title}</h1>
-            {context ? <p className="cp-shell-context">{context}</p> : null}
+            {context || contextBadge ? (
+              <div className="cp-shell-context-row">
+                {context ? <p className="cp-shell-context">{context}</p> : null}
+                {contextBadge}
+              </div>
+            ) : null}
           </div>
 
           <div className="cp-shell-header-actions">

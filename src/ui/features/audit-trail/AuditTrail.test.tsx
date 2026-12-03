@@ -95,13 +95,15 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
 
     renderAuditTrail(apiClient, '/audit?changeId=ECO-104');
 
-    expect(await screen.findByText('corr-101')).toBeInTheDocument();
+    expect(await screen.findByText('Darius Chen')).toBeInTheDocument();
+    expect(screen.getByText('Draft → Approved')).toBeInTheDocument();
     expect(listAuditEvents).toHaveBeenCalledWith(expect.objectContaining({ changeId: 'ECO-104' }));
     expect(screen.getByLabelText('Filter by change')).toHaveValue('ECO-104');
 
     const inspectButtons = screen.getAllByRole('button', { name: 'Inspect' });
     await user.click(inspectButtons[0]!);
-    expect(await screen.findByText('Board approved')).toBeInTheDocument();
+    expect(await screen.findByText('corr-101')).toBeInTheDocument();
+    expect(screen.getByText('Board approved')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open packet' })).toHaveAttribute(
       'href',
       '/changes/ECO-104/packet',
@@ -150,7 +152,61 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
 
     await waitFor(() => {
       expect(listAuditEvents).toHaveBeenLastCalledWith(
-        expect.objectContaining({ limit: 100, offset: 0 }),
+        expect.objectContaining({ limit: 25, offset: 0 }),
+      );
+    });
+  });
+
+  it('formats rejected and abstained approvals with matching pill tones and paginates past 25 rows', async () => {
+    const user = userEvent.setup();
+    const listAuditEvents = vi
+      .fn()
+      .mockResolvedValueOnce({
+        items: [
+          {
+            ...AUDIT_EVENT,
+            id: 'evt-rej',
+            afterValue: JSON.stringify({ role: 'quality', decision: 'rejected' }),
+            reason: 'Missing torque test',
+          },
+          {
+            ...AUDIT_EVENT,
+            id: 'evt-abs',
+            afterValue: JSON.stringify({ role: 'engineering', decision: 'abstained' }),
+            reason: undefined,
+          },
+        ],
+        total: 30,
+        limit: 25,
+        offset: 0,
+      })
+      .mockResolvedValueOnce({
+        items: [AUDIT_EVENT],
+        total: 30,
+        limit: 25,
+        offset: 25,
+      });
+
+    renderAuditTrail({
+      listAuditEvents,
+      exportAuditCsv: vi.fn(),
+      resolveUsers: vi.fn().mockResolvedValue({ 'acc-darius': 'Darius Chen' }),
+    });
+
+    expect(await screen.findByText('Changes requested as Quality')).toBeInTheDocument();
+    expect(screen.getByText('Abstained as Engineering')).toBeInTheDocument();
+
+    const pills = within(screen.getByRole('table')).getAllByText(/approval recorded/i);
+    expect(pills[0]).toHaveClass('cp-audit-action-pill--danger');
+    expect(pills[1]).toHaveClass('cp-audit-action-pill--neutral');
+
+    expect(screen.getByText('Showing 1–2 of 30')).toBeInTheDocument();
+    expect(screen.getByText('Page 1 of 2')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+
+    await waitFor(() => {
+      expect(listAuditEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ limit: 25, offset: 25 }),
       );
     });
   });
@@ -212,7 +268,7 @@ describe('AuditTrail declared states (05-audit-trail.md, NFR-031)', () => {
     const apiClient = singleEventClient({ exportAuditCsv });
 
     renderAuditTrail(apiClient);
-    expect(await screen.findByText('corr-101')).toBeInTheDocument();
+    expect(await screen.findByText('Darius Chen')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
     expect(screen.getByText('Generating CSV export…')).toBeInTheDocument();

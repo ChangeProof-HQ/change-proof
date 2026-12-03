@@ -6,12 +6,17 @@ import { AppShell } from '../../components/AppShell';
 import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { EmptyState } from '../../components/EmptyState';
-import { SemanticIcon } from '../../components/icons';
+import { SemanticIcon, type SemanticIconName } from '../../components/icons';
+import { Select } from '../../components/Select';
 import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
+import { Toast } from '../../components/Toast';
+import { UserPicker } from '../../components/UserPicker';
 import { ApprovalForm } from '../../components/dialogs/ApprovalForm';
-import type {
-  ApprovalDecision,
-  ApprovalFormValues,
+import {
+  APPROVAL_ROLE_OPTIONS,
+  type ApprovalDecision,
+  type ApprovalFormValues,
+  type ApprovalRole,
 } from '../../components/dialogs/approval-form-model';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { openExternalUrl } from '../../bootstrap/forge';
@@ -33,8 +38,24 @@ import {
   mapDispositionToBadge,
   resolveRequiredRolesFromPolicy,
 } from '../../api/schemas';
-import type { PacketDocument, PacketRequiredRole } from '../../api/schemas';
+import type { PacketDocument, PacketRequiredRole, RiskLevel } from '../../api/schemas';
 import './CcbPacket.css';
+
+const RISK_BADGE_VARIANT: Record<RiskLevel, StatusBadgeVariant> = {
+  critical: 'affected',
+  high: 'unavailable',
+  medium: 'unknown',
+  low: 'not-affected',
+};
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0];
+  if (!first) return '?';
+  const last = parts.at(-1);
+  if (parts.length === 1 || !last) return first.slice(0, 2).toUpperCase();
+  return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
+}
 
 export interface CcbPacketProps {
   apiClient?: CcbPacketApiClient;
@@ -47,6 +68,18 @@ function getErrorCode(error: unknown): string | undefined {
     return typeof code === 'string' ? code : undefined;
   }
   return undefined;
+}
+
+function mapDecisionIcon(decision: ApprovalDecision): SemanticIconName {
+  switch (decision) {
+    case 'approved':
+      return 'disposition';
+    case 'rejected':
+      return 'cross-circle';
+    case 'abstained':
+    default:
+      return 'info';
+  }
 }
 
 function mapPacketStatusToBadge(status: PacketDocument['packet']['status']): StatusBadgeVariant {
@@ -93,6 +126,16 @@ function downloadBase64File(base64: string, fileName: string, mimeType: string):
   URL.revokeObjectURL(url);
 }
 
+function formatGapDescription(description: string): string {
+  return description
+    .replace(/\bconfluence_page\b/g, 'Confluence page')
+    .replace(/\bjira_work_item\b/g, 'Jira issue')
+    .replace(/\bnot_affected\b/g, 'Not affected')
+    .replace(/\bexplicit affected\b/g, 'explicit Affected')
+    .replace(/"unknown"/g, '"Unknown"')
+    .replace(/"deferred"/g, '"Deferred"');
+}
+
 function downloadTextFile(content: string, fileName: string, mimeType: string): void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return;
@@ -112,21 +155,26 @@ function downloadTextFile(content: string, fileName: string, mimeType: string): 
  * CCB Packet screen (/changes/:issueKey/packet, FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034).
  */
 export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
-  const { siteUrl } = useForgeRuntimeContext();
+  const { siteUrl, accountId } = useForgeRuntimeContext();
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeCcbPacketClient(), [apiClient]);
   const queryClient = useQueryClient();
 
-  const [isGenerateOpen, setIsGenerateOpen] = useState(false);
+  const [generateSource, setGenerateSource] = useState<'header' | 'banner' | 'empty' | null>(null);
   const [mountTimestamp] = useState(() => Date.now());
   const [isIssueOpen, setIsIssueOpen] = useState(false);
   const [issueRoleDrafts, setIssueRoleDrafts] = useState<PacketRequiredRole[]>([]);
   const [issueDueDate, setIssueDueDate] = useState('');
   const [issueValidationError, setIssueValidationError] = useState<string | null>(null);
-  const [approvalModalDecision, setApprovalModalDecision] = useState<ApprovalDecision | null>(null);
+  const [approvalTarget, setApprovalTarget] = useState<{
+    decision: ApprovalDecision;
+    role?: ApprovalRole;
+  } | null>(null);
+  const [showResolvedGaps, setShowResolvedGaps] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [approvalMessage, setApprovalMessage] = useState<string | null>(null);
   const [exportMessage, setExportMessage] = useState<string | null>(null);
 
   const packetQuery = useQuery({
@@ -156,6 +204,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
 
   const accountIds = useMemo(() => {
     const ids = new Set<string>();
+    if (accountId) {
+      ids.add(accountId);
+    }
     if (packetDoc) {
       ids.add(packetDoc.change.ownerId);
       ids.add(packetDoc.packet.generatedBy);
@@ -166,11 +217,14 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
         if (reqRole.assigneeId) ids.add(reqRole.assigneeId);
       }
     }
+    for (const reqRole of issueRoleDrafts) {
+      if (reqRole.assigneeId) ids.add(reqRole.assigneeId);
+    }
     for (const approval of approvalsData?.items ?? []) {
       ids.add(approval.approverId);
     }
     return Array.from(ids).sort();
-  }, [packetDoc, approvalsData]);
+  }, [accountId, packetDoc, issueRoleDrafts, approvalsData]);
 
   const usersQuery = useQuery<Record<string, string>>({
     queryKey: resolveUsersQueryKey(accountIds),
@@ -178,14 +232,14 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
     enabled: accountIds.length > 0 && Boolean(client.resolveUsers),
   });
 
-  const userNames = usersQuery.data ?? {};
-  const resolveUserName = (accountId: string) => userNames[accountId] ?? accountId;
+  const userNames = useMemo(() => usersQuery.data ?? {}, [usersQuery.data]);
+  const resolveUserName = (id: string) => userNames[id] ?? id;
 
   const generateMutation = useMutation({
     mutationFn: () => client.generatePacket(issueKey),
     onSuccess: async () => {
       setActionError(null);
-      setIsGenerateOpen(false);
+      setGenerateSource(null);
       await invalidateApprovalWrites(queryClient, issueKey);
     },
     onError: (err) => {
@@ -194,10 +248,8 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   });
 
   const issueMutation = useMutation({
-    mutationFn: (options?: {
-      requiredRoles?: PacketRequiredRole[];
-      approvalDueAt?: string;
-    }) => client.issuePacket(issueKey, packetId, options),
+    mutationFn: (options?: { requiredRoles?: PacketRequiredRole[]; approvalDueAt?: string }) =>
+      client.issuePacket(issueKey, packetId, options),
     onSuccess: async () => {
       setActionError(null);
       setIssueValidationError(null);
@@ -211,12 +263,22 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
 
   function openIssueDialog() {
     if (!packetDoc) return;
-    const defaultRoles = resolveRequiredRolesFromPolicy(
+    const defaultRoles: PacketRequiredRole[] = resolveRequiredRolesFromPolicy(
       undefined,
       packetDoc.change.changeType,
       packetDoc.change.riskLevel,
     ).map((role) => ({ role, required: true }));
-    setIssueRoleDrafts(packetDoc.packet.requiredRoles ?? defaultRoles);
+    const baseRoles = packetDoc.packet.requiredRoles ?? defaultRoles;
+    setIssueRoleDrafts(
+      baseRoles.map((entry) => {
+        const assigneeId = entry.assigneeId ?? accountId ?? undefined;
+        return {
+          role: entry.role,
+          required: entry.required,
+          ...(assigneeId ? { assigneeId } : {}),
+        };
+      }),
+    );
     const defaultDate = new Date(
       Date.now() + DEFAULT_APPROVAL_POLICY.defaultVotingDays * 86_400_000,
     )
@@ -240,10 +302,13 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
         comment: values.comment,
         idempotencyKey: `approval-${issueKey}-${packetVersion ?? 1}-${values.role}-${values.decision}-${Date.now()}`,
       }),
-    onSuccess: async () => {
+    onSuccess: async (_data, variables) => {
       setApprovalError(null);
-      setApprovalModalDecision(null);
       await invalidateApprovalWrites(queryClient, issueKey);
+      setApprovalTarget(null);
+      setApprovalMessage(
+        `${formatLabel(variables.decision)} vote recorded for ${formatLabel(variables.role)}.`,
+      );
     },
     onError: (err) => {
       setApprovalError(err instanceof Error ? err.message : 'Failed to record decision.');
@@ -291,6 +356,33 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const isBlocked = Boolean(packetDoc?.coverageSummary.packetBlocked);
   const isIssued = packetDoc?.packet.status === 'issued';
   const isDraft = packetDoc?.packet.status === 'draft';
+  const isChangeApproved = packetDoc?.change.status === 'approved';
+  const isChangeRejected =
+    packetDoc?.change.status === 'in_review' && packetDoc?.change.disposition === 'rejected';
+  const requiredRolesList = packetDoc?.packet.requiredRoles ?? [];
+  const assignedRolesList = requiredRolesList.filter((r) => Boolean(r.assigneeId));
+  const myAssignedRoles =
+    accountId && assignedRolesList.length > 0
+      ? assignedRolesList.filter((r) => r.assigneeId === accountId)
+      : [];
+  const isEligibleVoter =
+    assignedRolesList.length === 0 || !accountId || myAssignedRoles.length > 0;
+  const myRoleVotes = myAssignedRoles.map((entry) => {
+    const vote =
+      packetDoc && accountId
+        ? [...approvals]
+            .reverse()
+            .find(
+              (a) =>
+                a.packetVersion === packetDoc.packet.version &&
+                a.approverId === accountId &&
+                a.role === entry.role,
+            )
+        : undefined;
+    return { entry, vote };
+  });
+  const myCompletedVoteCount = myRoleVotes.filter((item) => Boolean(item.vote)).length;
+  const myPendingVoteCount = myRoleVotes.length - myCompletedVoteCount;
   // Unreadable state keys on the register itself (03-ccb-packet.md: accessStatus other than
   // available), independent of the open-gap conditional state.
   const unreadableArtifacts = (packetDoc?.artifactSummary ?? []).filter(
@@ -298,78 +390,138 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   );
   const unreadableCount = unreadableArtifacts.length;
 
+  const renderGeneratePopover = (source: 'header' | 'banner' | 'empty') => (
+    <ConfirmationDialog
+      open={generateSource === source}
+      placement="popover"
+      title={
+        packetDoc
+          ? `Generate packet for ${packetDoc.change.jiraIssueKey}`
+          : `Generate packet for ${issueKey}`
+      }
+      body={
+        packetDoc
+          ? `Current coverage is ${packetDoc.coverageSummary.coveragePercent}%. Confirm to generate a new packet version.`
+          : 'Confirm to generate the CCB packet from the current impact register and coverage summary.'
+      }
+      confirmLabel="Generate packet"
+      isSubmitting={generateMutation.isPending}
+      onConfirm={() => generateMutation.mutate()}
+      onCancel={() => setGenerateSource(null)}
+    />
+  );
+
+  const headerActions = packetDoc ? (
+    <>
+      <Link to={`/audit?changeId=${encodeURIComponent(issueKey)}`} className="cp-btn cp-btn-ghost">
+        Audit trail
+      </Link>
+      {isSuperseded ? (
+        <div className="cp-packet-generate-anchor">
+          <button
+            type="button"
+            className="cp-btn cp-btn-secondary"
+            onClick={() => setGenerateSource('header')}
+            disabled={isBlocked || generateMutation.isPending}
+          >
+            Generate new version
+          </button>
+          {renderGeneratePopover('header')}
+        </div>
+      ) : null}
+      <button
+        type="button"
+        className="cp-btn cp-btn-secondary"
+        onClick={() => exportPdfMutation.mutate()}
+        disabled={exportPdfMutation.isPending}
+      >
+        {exportPdfMutation.isPending ? (
+          <>
+            <span className="cp-packet-spinner" aria-hidden="true" />
+            Generating PDF…
+          </>
+        ) : (
+          'Export packet'
+        )}
+      </button>
+      {isDraft ? (
+        <button
+          type="button"
+          className="cp-btn cp-btn-primary"
+          disabled={isBlocked || issueMutation.isPending}
+          onClick={openIssueDialog}
+        >
+          {issueMutation.isPending ? 'Issuing…' : 'Issue packet'}
+        </button>
+      ) : isEligibleVoter && myAssignedRoles.length === 0 ? (
+        <>
+          <button
+            type="button"
+            className="cp-btn cp-btn-primary"
+            disabled={isBlocked || !isIssued || isSuperseded}
+            onClick={() => {
+              setApprovalError(null);
+              setApprovalTarget({ decision: 'approved' });
+            }}
+          >
+            Approve
+          </button>
+          <button
+            type="button"
+            className="cp-btn cp-btn-destructive"
+            disabled={isBlocked || !isIssued || isSuperseded}
+            onClick={() => {
+              setApprovalError(null);
+              setApprovalTarget({ decision: 'rejected' });
+            }}
+          >
+            Reject
+          </button>
+        </>
+      ) : null}
+    </>
+  ) : null;
+
   return (
     <AppShell
-      title={packetDoc ? `${packetDoc.change.title} — CCB Packet` : `CCB Packet (${issueKey})`}
+      title={packetDoc ? packetDoc.change.title : `CCB Packet (${issueKey})`}
       context={
-        packetDoc
-          ? `${packetDoc.change.jiraIssueKey} · Version ${packetDoc.packet.version} · ${formatLabel(packetDoc.packet.status)}`
-          : issueKey
+        packetDoc ? `${packetDoc.change.jiraIssueKey} v${packetDoc.packet.version}` : issueKey
       }
+      contextBadge={
+        packetDoc ? (
+          isChangeApproved && !isSuperseded ? (
+            <StatusBadge status="complete" icon="disposition" label="Approved" />
+          ) : isChangeRejected && !isSuperseded ? (
+            <StatusBadge status="unavailable" icon="cross-circle" label="Changes requested" />
+          ) : (
+            <StatusBadge
+              status={mapPacketStatusToBadge(packetDoc.packet.status)}
+              icon={packetDoc.packet.status === 'superseded' ? 'clock' : 'info'}
+              label={formatLabel(packetDoc.packet.status)}
+            />
+          )
+        ) : undefined
+      }
+      backLink={{ to: `/changes/${encodeURIComponent(issueKey)}`, label: `Back to ${issueKey}` }}
       navItems={PHASE_2_NAV_ITEMS}
+      actions={headerActions}
     >
       <div className="cp-packet">
-        <div className="cp-packet-secondary-actions">
-          <div className="cp-packet-decision-actions">
-            <Link to={`/changes/${encodeURIComponent(issueKey)}`} className="cp-btn cp-btn-ghost">
-              Back to change
-            </Link>
-            <Link
-              to={`/audit?changeId=${encodeURIComponent(issueKey)}`}
-              className="cp-btn cp-btn-ghost"
-            >
-              Audit trail
-            </Link>
-          </div>
+        <Toast
+          title={actionError ? 'Action failed' : undefined}
+          message={actionError}
+          variant="error"
+          onDismiss={() => setActionError(null)}
+        />
 
-          {packetDoc ? (
-            <div className="cp-packet-decision-actions">
-              {isSuperseded ? (
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-secondary"
-                  onClick={() => setIsGenerateOpen(true)}
-                  disabled={isBlocked || generateMutation.isPending}
-                >
-                  Generate new version
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="cp-btn cp-btn-secondary"
-                onClick={() => exportPdfMutation.mutate()}
-                disabled={exportPdfMutation.isPending}
-              >
-                {exportPdfMutation.isPending ? (
-                  <>
-                    {/* Visual progress cue; the label text carries the state for assistive tech. */}
-                    <span className="cp-packet-spinner" aria-hidden="true" />
-                    Generating PDF…
-                  </>
-                ) : (
-                  'Export packet'
-                )}
-              </button>
-            </div>
-          ) : null}
-        </div>
+        <Toast
+          message={approvalMessage}
+          variant="success"
+          onDismiss={() => setApprovalMessage(null)}
+        />
 
-        {actionError ? (
-          <div className="cp-packet-banner cp-packet-banner--error" role="alert">
-            <div className="cp-packet-banner-body">
-              <p className="cp-packet-banner-title">Action failed</p>
-              <p className="cp-packet-banner-text">{actionError}</p>
-            </div>
-          </div>
-        ) : null}
-
-        {exportMessage ? (
-          <div className="cp-packet-banner cp-packet-banner--info" role="status" aria-live="polite">
-            <div className="cp-packet-banner-body">
-              <p className="cp-packet-banner-text">{exportMessage}</p>
-            </div>
-          </div>
-        ) : null}
+        <Toast message={exportMessage} variant="info" onDismiss={() => setExportMessage(null)} />
 
         {packetQuery.isLoading ? (
           <section aria-label="Loading packet" aria-busy="true" className="cp-packet">
@@ -393,13 +545,16 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
             headline="No CCB packet generated yet"
             body="Generate a board packet once your impact scan and implementation date are ready."
             action={
-              <button
-                type="button"
-                className="cp-btn cp-btn-primary"
-                onClick={() => setIsGenerateOpen(true)}
-              >
-                Generate packet
-              </button>
+              <div className="cp-packet-generate-anchor">
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary"
+                  onClick={() => setGenerateSource('empty')}
+                >
+                  Generate packet
+                </button>
+                {renderGeneratePopover('empty')}
+              </div>
             }
           />
         ) : packetQuery.isError ? (
@@ -446,14 +601,17 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     </ul>
                   ) : null}
                 </div>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-primary"
-                  onClick={() => setIsGenerateOpen(true)}
-                  disabled={isBlocked || generateMutation.isPending}
-                >
-                  Generate new version
-                </button>
+                <div className="cp-packet-generate-anchor">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-primary"
+                    onClick={() => setGenerateSource('banner')}
+                    disabled={isBlocked || generateMutation.isPending}
+                  >
+                    Generate new version
+                  </button>
+                  {renderGeneratePopover('banner')}
+                </div>
               </div>
             ) : null}
 
@@ -525,34 +683,394 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
               </div>
             ) : null}
 
-            <section className="cp-packet-hero" aria-label="Coverage statement and board decision">
+            <div className="cp-packet-guide-bar">
+              <p className="cp-packet-guide-text">
+                {isDraft
+                  ? 'Step 1 of 2 — Review the snapshot below, then click Issue packet to open board voting.'
+                  : isSuperseded
+                    ? 'This packet is superseded and read-only. Generate a new version to vote.'
+                    : isChangeApproved
+                      ? 'Board approved — All required board decisions have been recorded.'
+                      : isChangeRejected
+                        ? 'Changes requested — A board member rejected this packet. Address feedback or generate a new version.'
+                        : 'Step 2 of 2 — Voting is open. Record your board role decision (Approve or Reject).'}
+              </p>
+            </div>
+
+            <dl className="cp-packet-meta-strip" aria-label="Packet metadata">
+              <div className="cp-packet-meta-cell">
+                <dt>Part</dt>
+                <dd>
+                  <span className="cp-packet-part-chip">
+                    {packetDoc.part.status === 'not_applicable'
+                      ? 'Not applicable'
+                      : packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
+                        ? `${packetDoc.part.partNumber} (${packetDoc.part.name})`
+                        : packetDoc.part.partNumber}
+                  </span>
+                  {packetDoc.part.status === 'missing' ? (
+                    <StatusBadge status="missing" label="Missing" />
+                  ) : null}
+                </dd>
+              </div>
+              <div className="cp-packet-meta-cell">
+                <dt>Change owner</dt>
+                <dd>
+                  <span className="cp-packet-owner-badge">
+                    <span className="cp-packet-owner-avatar" aria-hidden="true">
+                      {getInitials(resolveUserName(packetDoc.change.ownerId))}
+                    </span>
+                    <span>{resolveUserName(packetDoc.change.ownerId)}</span>
+                  </span>
+                </dd>
+              </div>
+              <div className="cp-packet-meta-cell">
+                <dt>Risk level</dt>
+                <dd>
+                  <StatusBadge
+                    status={RISK_BADGE_VARIANT[packetDoc.change.riskLevel]}
+                    showIcon={false}
+                    label={formatLabel(packetDoc.change.riskLevel)}
+                  />
+                </dd>
+              </div>
+              <div className="cp-packet-meta-cell">
+                <dt>Implementation date</dt>
+                <dd>{packetDoc.change.implementationDate}</dd>
+              </div>
+            </dl>
+
+            {isIssued && !isSuperseded && myAssignedRoles.length > 0 ? (
+              <section className="cp-packet-vote-card" aria-label="Your board vote">
+                <div className="cp-packet-vote-header">
+                  <div>
+                    <p className="cp-packet-vote-eyebrow">
+                      {myAssignedRoles.length === 1 ? 'Your board vote' : 'Your board votes'}
+                    </p>
+                    <p className="cp-packet-vote-summary">
+                      {myPendingVoteCount > 0 ? (
+                        <>
+                          You are assigned to{' '}
+                          <strong>
+                            {myAssignedRoles.length}{' '}
+                            {myAssignedRoles.length === 1 ? 'board role' : 'board roles'}
+                          </strong>{' '}
+                          ({myPendingVoteCount} pending your decision).
+                        </>
+                      ) : (
+                        <>
+                          All <strong>{myAssignedRoles.length}</strong> assigned board{' '}
+                          {myAssignedRoles.length === 1 ? 'vote' : 'votes'} recorded.
+                        </>
+                      )}
+                    </p>
+                  </div>
+                  <div className="cp-packet-vote-header-right">
+                    {packetDoc.packet.approvalDueAt ? (
+                      <span className="cp-packet-muted">
+                        Due {packetDoc.packet.approvalDueAt.slice(0, 10)}
+                      </span>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-ghost"
+                      onClick={() => {
+                        document
+                          .getElementById('packet-board-checklist')
+                          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
+                    >
+                      View board checklist ↓
+                    </button>
+                  </div>
+                </div>
+
+                <ul className="cp-packet-vote-rows">
+                  {myRoleVotes.map(({ entry, vote }) => (
+                    <li key={entry.role} className="cp-packet-vote-row">
+                      <div className="cp-packet-vote-role-info">
+                        <span className="cp-packet-vote-role-name">{formatLabel(entry.role)}</span>
+                        {vote ? (
+                          <span className="cp-packet-vote-role-meta">
+                            Voted {formatLabel(vote.decision)} on {formatDateTime(vote.decidedAt)}
+                            {vote.comment ? ` — "${vote.comment}"` : ''}
+                          </span>
+                        ) : (
+                          <span className="cp-packet-muted">Awaiting your decision</span>
+                        )}
+                      </div>
+                      <div className="cp-packet-vote-buttons">
+                        {approvalMutation.isPending &&
+                        approvalMutation.variables?.role === entry.role ? (
+                          <span className="cp-packet-muted" role="status">
+                            <span className="cp-packet-spinner" aria-hidden="true" /> Recording{' '}
+                            {formatLabel(approvalMutation.variables.decision)}…
+                          </span>
+                        ) : vote ? (
+                          <>
+                            <StatusBadge
+                              status={mapDecisionToBadge(vote.decision)}
+                              icon={mapDecisionIcon(vote.decision)}
+                              label={formatLabel(vote.decision)}
+                            />
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-secondary"
+                              disabled={isBlocked || approvalMutation.isPending}
+                              onClick={() => {
+                                setApprovalError(null);
+                                setApprovalTarget({
+                                  decision: vote.decision,
+                                  role: entry.role as ApprovalRole,
+                                });
+                              }}
+                            >
+                              Change vote
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-primary"
+                              disabled={isBlocked || approvalMutation.isPending}
+                              onClick={() => {
+                                setApprovalError(null);
+                                setApprovalTarget({
+                                  decision: 'approved',
+                                  role: entry.role as ApprovalRole,
+                                });
+                              }}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-destructive"
+                              disabled={isBlocked || approvalMutation.isPending}
+                              onClick={() => {
+                                setApprovalError(null);
+                                setApprovalTarget({
+                                  decision: 'rejected',
+                                  role: entry.role as ApprovalRole,
+                                });
+                              }}
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              className="cp-btn cp-btn-secondary"
+                              disabled={isBlocked || approvalMutation.isPending}
+                              onClick={() => {
+                                setApprovalError(null);
+                                setApprovalTarget({
+                                  decision: 'abstained',
+                                  role: entry.role as ApprovalRole,
+                                });
+                              }}
+                            >
+                              Abstain
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+
+            <section
+              id="packet-coverage"
+              className="cp-packet-hero"
+              aria-label="Coverage statement"
+            >
               <div className="cp-packet-statement">
-                <h2 className="cp-packet-section-title">Coverage statement</h2>
-                <p className="cp-packet-headline">{packetDoc.coverageStatement.headline}</p>
+                <div className="cp-packet-approval-header">
+                  <div className="cp-packet-approval-meta">
+                    <h2 className="cp-packet-section-title">Coverage statement</h2>
+                    <span className="cp-packet-muted">
+                      {packetDoc.coverageSummary.coveredCount} of{' '}
+                      {packetDoc.coverageSummary.artifactCount} artifacts
+                    </span>
+                  </div>
+                  <span className="cp-packet-muted">
+                    Generated {formatDateTime(packetDoc.packet.generatedAt)}
+                  </span>
+                </div>
+                <div className="cp-sr-only">
+                  <p>{packetDoc.coverageStatement.headline}</p>
+                  <p>{packetDoc.coverageStatement.checkedSummary}</p>
+                  <p>{packetDoc.coverageStatement.notCheckedSummary}</p>
+                  <p>{packetDoc.coverageStatement.unreadableSummary}</p>
+                </div>
                 <CoverageBar
                   value={packetDoc.coverageSummary.coveragePercent}
                   threshold={packetDoc.coverageSummary.coverageThreshold}
                 />
-                <div className="cp-packet-statement-grid">
-                  <div className="cp-packet-stat">
-                    <span className="cp-packet-stat-label">Checked</span>
-                    <span className="cp-packet-stat-value">
-                      {packetDoc.coverageStatement.checkedSummary}
-                    </span>
+                <dl className="cp-packet-statement-list">
+                  <div className="cp-packet-statement-row">
+                    <dt>Checked</dt>
+                    <dd>
+                      <ul className="cp-packet-checklist">
+                        <li className="cp-packet-checklist-item">
+                          <span className="cp-packet-check-icon cp-packet-check-icon--success">
+                            <SemanticIcon name="disposition" size="sm" />
+                          </span>
+                          <span>
+                            <strong>{packetDoc.coverageSummary.readableCount}</strong>{' '}
+                            {packetDoc.coverageSummary.readableCount === 1
+                              ? 'artifact'
+                              : 'artifacts'}{' '}
+                            reviewed
+                          </span>
+                        </li>
+                        <li className="cp-packet-checklist-item">
+                          <span
+                            className={`cp-packet-check-icon ${
+                              packetDoc.coverageSummary.affectedCount > 0
+                                ? 'cp-packet-check-icon--warning'
+                                : 'cp-packet-check-icon--success'
+                            }`}
+                          >
+                            <SemanticIcon
+                              name={
+                                packetDoc.coverageSummary.affectedCount > 0
+                                  ? 'impact'
+                                  : 'disposition'
+                              }
+                              size="sm"
+                            />
+                          </span>
+                          <span>
+                            <strong>{packetDoc.coverageSummary.affectedCount}</strong> affected
+                          </span>
+                        </li>
+                        <li className="cp-packet-checklist-item">
+                          <span className="cp-packet-check-icon cp-packet-check-icon--success">
+                            <SemanticIcon name="disposition" size="sm" />
+                          </span>
+                          <span>
+                            <strong>{packetDoc.coverageSummary.notAffectedCount}</strong> not
+                            affected
+                          </span>
+                        </li>
+                        {packetDoc.coverageSummary.undispositionedCount > 0 ? (
+                          <li className="cp-packet-checklist-item">
+                            <span className="cp-packet-check-icon cp-packet-check-icon--warning">
+                              <SemanticIcon name="clock" size="sm" />
+                            </span>
+                            <span>
+                              <strong>{packetDoc.coverageSummary.undispositionedCount}</strong>{' '}
+                              pending disposition
+                            </span>
+                          </li>
+                        ) : null}
+                        <li className="cp-packet-checklist-item">
+                          <span
+                            className={`cp-packet-check-icon ${
+                              packetDoc.coverageSummary.certificateExpiryEvaluation === 'evaluated'
+                                ? 'cp-packet-check-icon--success'
+                                : 'cp-packet-check-icon--warning'
+                            }`}
+                          >
+                            <SemanticIcon
+                              name={
+                                packetDoc.coverageSummary.certificateExpiryEvaluation ===
+                                'evaluated'
+                                  ? 'disposition'
+                                  : 'gap'
+                              }
+                              size="sm"
+                            />
+                          </span>
+                          <span>
+                            Certificate expiry{' '}
+                            <strong>
+                              {packetDoc.coverageSummary.certificateExpiryEvaluation === 'evaluated'
+                                ? 'evaluated'
+                                : 'not evaluated'}
+                            </strong>
+                          </span>
+                        </li>
+                      </ul>
+                    </dd>
                   </div>
-                  <div className="cp-packet-stat">
-                    <span className="cp-packet-stat-label">Not checked</span>
-                    <span className="cp-packet-stat-value">
-                      {packetDoc.coverageStatement.notCheckedSummary}
-                    </span>
+                  <div className="cp-packet-statement-row">
+                    <dt>Scope</dt>
+                    <dd>
+                      <ul className="cp-packet-checklist">
+                        <li className="cp-packet-checklist-item">
+                          <span className="cp-packet-check-icon cp-packet-check-icon--success">
+                            <SemanticIcon name="disposition" size="sm" />
+                          </span>
+                          <span>Direct Jira &amp; Confluence links checked</span>
+                        </li>
+                        <li className="cp-packet-checklist-item">
+                          <span
+                            className={`cp-packet-check-icon ${
+                              packetDoc.coverageSummary.isPartialCoverage
+                                ? 'cp-packet-check-icon--warning'
+                                : 'cp-packet-check-icon--success'
+                            }`}
+                          >
+                            <SemanticIcon
+                              name={
+                                packetDoc.coverageSummary.isPartialCoverage ? 'gap' : 'disposition'
+                              }
+                              size="sm"
+                            />
+                          </span>
+                          <span>
+                            {packetDoc.coverageSummary.isPartialCoverage ? (
+                              <>
+                                Teamwork Graph discovery skipped <strong>(partial scope)</strong>
+                              </>
+                            ) : (
+                              <>
+                                Teamwork Graph discovery included <strong>(full scope)</strong>
+                              </>
+                            )}
+                          </span>
+                        </li>
+                      </ul>
+                    </dd>
                   </div>
-                  <div className="cp-packet-stat">
-                    <span className="cp-packet-stat-label">Could not be read</span>
-                    <span className="cp-packet-stat-value">
-                      {packetDoc.coverageStatement.unreadableSummary}
-                    </span>
+                  <div className="cp-packet-statement-row">
+                    <dt>Readability</dt>
+                    <dd>
+                      <ul className="cp-packet-checklist">
+                        {packetDoc.coverageStatement.unreadableArtifacts.length === 0 ? (
+                          <li className="cp-packet-checklist-item">
+                            <span className="cp-packet-check-icon cp-packet-check-icon--success">
+                              <SemanticIcon name="disposition" size="sm" />
+                            </span>
+                            <span>
+                              All <strong>{packetDoc.coverageSummary.artifactCount}</strong> linked{' '}
+                              {packetDoc.coverageSummary.artifactCount === 1
+                                ? 'artifact'
+                                : 'artifacts'}{' '}
+                              readable at assessment time
+                            </span>
+                          </li>
+                        ) : (
+                          <li className="cp-packet-checklist-item">
+                            <span className="cp-packet-check-icon cp-packet-check-icon--warning">
+                              <SemanticIcon name="gap" size="sm" />
+                            </span>
+                            <span>
+                              <strong>
+                                {packetDoc.coverageStatement.unreadableArtifacts.length}
+                              </strong>{' '}
+                              restricted — title and content redacted due to permissions
+                            </span>
+                          </li>
+                        )}
+                      </ul>
+                    </dd>
                   </div>
-                </div>
+                </dl>
 
                 {packetDoc.coverageStatement.unreadableArtifacts.length > 0 ? (
                   <div>
@@ -569,107 +1087,13 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                   </div>
                 ) : null}
               </div>
-
-              <div className="cp-packet-decision-card">
-                <div>
-                  <h2 className="cp-packet-section-title">Board decision</h2>
-                  <p className="cp-packet-muted">
-                    {isDraft
-                      ? 'Step 1: Issue this draft packet to lock it for review and open board voting.'
-                      : isIssued
-                        ? 'Step 2: Record your board role decision (Approve or Reject) for this issued packet.'
-                        : 'This packet is superseded and read-only. Generate a new version to vote.'}
-                  </p>
-                </div>
-
-                <div className="cp-packet-decision-actions">
-                  {isDraft ? (
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-primary"
-                      disabled={isBlocked || issueMutation.isPending}
-                      onClick={openIssueDialog}
-                    >
-                      {issueMutation.isPending ? 'Issuing…' : 'Issue packet'}
-                    </button>
-                  ) : null}
-
-                  {!isDraft ? (
-                    <>
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-primary"
-                        disabled={isBlocked || !isIssued || isSuperseded}
-                        onClick={() => {
-                          setApprovalError(null);
-                          setApprovalModalDecision('approved');
-                        }}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        type="button"
-                        className="cp-btn cp-btn-destructive"
-                        disabled={isBlocked || !isIssued || isSuperseded}
-                        onClick={() => {
-                          setApprovalError(null);
-                          setApprovalModalDecision('rejected');
-                        }}
-                      >
-                        Reject
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </div>
             </section>
 
-            <section className="cp-packet-panel" aria-label="Packet summary">
-              <div className="cp-packet-approval-header">
-                <h2 className="cp-packet-section-title">Packet summary</h2>
-                <StatusBadge
-                  status={mapPacketStatusToBadge(packetDoc.packet.status)}
-                  label={formatLabel(packetDoc.packet.status)}
-                />
-              </div>
-              <dl className="cp-packet-meta-grid">
-                <div className="cp-packet-meta-item">
-                  <dt>Version</dt>
-                  <dd>v{packetDoc.packet.version}</dd>
-                </div>
-                <div className="cp-packet-meta-item">
-                  <dt>Generated</dt>
-                  <dd>{formatDateTime(packetDoc.packet.generatedAt)}</dd>
-                </div>
-                <div className="cp-packet-meta-item">
-                  <dt>Implementation date</dt>
-                  <dd>{packetDoc.change.implementationDate}</dd>
-                </div>
-                <div className="cp-packet-meta-item">
-                  <dt>Risk level</dt>
-                  <dd>{formatLabel(packetDoc.change.riskLevel)}</dd>
-                </div>
-                <div className="cp-packet-meta-item">
-                  <dt>Part</dt>
-                  <dd>
-                    {packetDoc.part.status === 'not_applicable'
-                      ? 'Not applicable'
-                      : packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
-                        ? `${packetDoc.part.partNumber} (${packetDoc.part.name})`
-                        : packetDoc.part.partNumber}{' '}
-                    {packetDoc.part.status === 'missing' ? (
-                      <StatusBadge status="missing" label="Missing" />
-                    ) : null}
-                  </dd>
-                </div>
-                <div className="cp-packet-meta-item">
-                  <dt>Change owner</dt>
-                  <dd>{resolveUserName(packetDoc.change.ownerId)}</dd>
-                </div>
-              </dl>
-            </section>
-
-            <section className="cp-packet-panel" aria-label="Artifact summary">
+            <section
+              id="packet-artifacts"
+              className="cp-packet-panel"
+              aria-label="Artifact summary"
+            >
               <div className="cp-packet-approval-header">
                 <h2 className="cp-packet-section-title">
                   Artifact register ({packetDoc.totalArtifactCount})
@@ -702,12 +1126,10 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     <thead>
                       <tr>
                         <th scope="col">Artifact</th>
-                        <th scope="col">Type</th>
                         <th scope="col">Relationships</th>
-                        <th scope="col">Access</th>
                         <th scope="col">Disposition</th>
                         <th scope="col">Severity</th>
-                        <th scope="col">Assigned reviewer</th>
+                        <th scope="col">Reviewer</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -721,9 +1143,9 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                         );
                         return (
                           <tr key={artifact.id}>
-                            <th scope="row">
-                              {isAvailable && href ? (
-                                <span className="cp-packet-artifact-cell">
+                            <th scope="row" className="cp-packet-artifact-th">
+                              <div className="cp-packet-artifact-title-row">
+                                {isAvailable && href ? (
                                   <a
                                     href={href}
                                     target="_blank"
@@ -740,36 +1162,49 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                                       }
                                     }}
                                   >
-                                    {artifact.title ?? artifact.artifactRef}
-                                  </a>
-                                  <span className="cp-packet-mono">
-                                    ({artifact.artifactRef})
+                                    <span>{artifact.title ?? artifact.artifactRef}</span>
                                     <SemanticIcon name="external-link" />
-                                  </span>
-                                </span>
-                              ) : isAvailable && artifact.title ? (
-                                <span>
-                                  <span>{artifact.title}</span>{' '}
-                                  <span className="cp-packet-mono">({artifact.artifactRef})</span>
-                                </span>
-                              ) : (
+                                  </a>
+                                ) : isAvailable && artifact.title ? (
+                                  <span>{artifact.title}</span>
+                                ) : (
+                                  <span className="cp-packet-mono">{artifact.artifactRef}</span>
+                                )}
+                              </div>
+                              <div className="cp-packet-artifact-meta">
                                 <span className="cp-packet-mono">{artifact.artifactRef}</span>
-                              )}
+                                <span className="cp-packet-type-tag">
+                                  {formatLabel(artifact.artifactType)}
+                                </span>
+                                {!isAvailable ? (
+                                  <StatusBadge
+                                    status={mapAccessStatusToBadge(artifact.accessStatus)}
+                                  />
+                                ) : null}
+                              </div>
                             </th>
-                            <td>{formatLabel(artifact.artifactType)}</td>
                             <td>{artifact.relationships.map(formatLabel).join(', ')}</td>
-                            <td>
-                              <StatusBadge
-                                status={mapAccessStatusToBadge(artifact.accessStatus)}
-                                label={isAvailable ? 'Readable' : undefined}
-                              />
-                            </td>
                             <td>
                               <StatusBadge status={mapDispositionToBadge(artifact.disposition)} />
                             </td>
-                            <td>{formatLabel(artifact.severity)}</td>
+                            <td className="cp-packet-nowrap">
+                              <span
+                                className={`cp-packet-severity-badge cp-packet-severity-badge--${artifact.severity}`}
+                              >
+                                {formatLabel(artifact.severity)}
+                              </span>
+                            </td>
                             <td>
-                              {artifact.ownerId ? resolveUserName(artifact.ownerId) : 'Unassigned'}
+                              {artifact.ownerId ? (
+                                <span className="cp-packet-owner-badge">
+                                  <span className="cp-packet-owner-avatar" aria-hidden="true">
+                                    {getInitials(resolveUserName(artifact.ownerId))}
+                                  </span>
+                                  <span>{resolveUserName(artifact.ownerId)}</span>
+                                </span>
+                              ) : (
+                                <span className="cp-packet-muted">Unassigned</span>
+                              )}
                             </td>
                           </tr>
                         );
@@ -780,185 +1215,278 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
               )}
             </section>
 
-            <section className="cp-packet-panel" aria-label="Gap summary">
-              <h2 className="cp-packet-section-title">
-                Coverage gaps ({packetDoc.coverageStatement.gaps.length})
-              </h2>
-              {packetDoc.coverageStatement.gaps.length === 0 ? (
-                <p className="cp-packet-muted">No coverage gaps recorded.</p>
-              ) : (
-                <div className="cp-packet-table-wrap">
-                  <table className="cp-packet-table">
-                    <caption className="cp-sr-only">
-                      Coverage gaps recorded for packet v{packetDoc.packet.version}
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Gap type</th>
-                        <th scope="col">Description</th>
-                        <th scope="col">Severity</th>
-                        <th scope="col">Status</th>
-                        <th scope="col">Resolution note</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {packetDoc.coverageStatement.gaps.map((gap) => (
-                        <tr key={gap.id}>
-                          <th scope="row">{formatLabel(gap.gapType)}</th>
-                          <td>{gap.description}</td>
-                          <td>{formatLabel(gap.severity)}</td>
-                          <td>{formatLabel(gap.status)}</td>
-                          <td>{gap.resolutionNote ?? '—'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
+            <section
+              id="packet-gaps"
+              className={
+                packetDoc.coverageStatement.gaps.length === 0
+                  ? 'cp-packet-gaps-empty'
+                  : 'cp-packet-panel'
+              }
+              aria-label="Gap summary"
+            >
+              {(() => {
+                const openGaps = packetDoc.coverageStatement.gaps.filter(
+                  (gap) => gap.status === 'open',
+                );
+                const resolvedGaps = packetDoc.coverageStatement.gaps.filter(
+                  (gap) => gap.status !== 'open',
+                );
+                const visibleGaps = showResolvedGaps ? packetDoc.coverageStatement.gaps : openGaps;
+
+                return (
+                  <>
+                    <div className="cp-packet-approval-header">
+                      <h2 className="cp-packet-section-title">
+                        Open coverage gaps ({openGaps.length})
+                      </h2>
+                      {resolvedGaps.length > 0 ? (
+                        <button
+                          type="button"
+                          className="cp-btn cp-btn-secondary"
+                          aria-expanded={showResolvedGaps}
+                          onClick={() => setShowResolvedGaps((prev) => !prev)}
+                        >
+                          {showResolvedGaps ? 'Hide' : 'Show'} {resolvedGaps.length} resolved{' '}
+                          {resolvedGaps.length === 1 ? 'gap' : 'gaps'}
+                        </button>
+                      ) : null}
+                    </div>
+                    {visibleGaps.length === 0 ? (
+                      <p className="cp-packet-muted">No open coverage gaps.</p>
+                    ) : (
+                      <div className="cp-packet-table-wrap">
+                        <table className="cp-packet-table">
+                          <caption className="cp-sr-only">
+                            Coverage gaps recorded for packet v{packetDoc.packet.version}
+                          </caption>
+                          <thead>
+                            <tr>
+                              <th scope="col">Gap type</th>
+                              <th scope="col">Description</th>
+                              <th scope="col">Severity</th>
+                              <th scope="col">Status</th>
+                              <th scope="col">Resolution note</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {visibleGaps.map((gap) => (
+                              <tr key={gap.id}>
+                                <th scope="row">
+                                  <span className="cp-packet-gap-type">
+                                    {formatLabel(gap.gapType)}
+                                  </span>
+                                </th>
+                                <td className="cp-packet-gap-description">
+                                  {formatGapDescription(gap.description)}
+                                </td>
+                                <td className="cp-packet-nowrap">
+                                  <span
+                                    className={`cp-packet-severity-badge cp-packet-severity-badge--${gap.severity}`}
+                                  >
+                                    {formatLabel(gap.severity)}
+                                  </span>
+                                </td>
+                                <td className="cp-packet-nowrap">
+                                  <StatusBadge
+                                    status={gap.status === 'open' ? 'incomplete' : 'complete'}
+                                    label={formatLabel(gap.status)}
+                                  />
+                                </td>
+                                <td className="cp-packet-gap-note">{gap.resolutionNote ?? '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </section>
 
-            {(packetDoc.packet.requiredRoles && packetDoc.packet.requiredRoles.length > 0) ||
-            isIssued ? (
-              <section className="cp-packet-panel" aria-label="Board approval checklist">
-                {(() => {
-                  const checklistRoles: PacketRequiredRole[] =
-                    packetDoc.packet.requiredRoles && packetDoc.packet.requiredRoles.length > 0
-                      ? packetDoc.packet.requiredRoles
-                      : resolveRequiredRolesFromPolicy(
-                          undefined,
-                          packetDoc.change.changeType,
-                          packetDoc.change.riskLevel,
-                        ).map((role) => ({ role, required: true }));
-                  const mandatory = checklistRoles.filter((r) => r.required);
-                  const versionApprovals = approvals.filter(
-                    (a) => a.packetVersion === packetDoc.packet.version,
-                  );
-                  const approvedCount = mandatory.filter((r) =>
-                    versionApprovals.some(
-                      (a) => a.role === r.role && a.decision === 'approved',
-                    ),
-                  ).length;
-                  const dueIso = packetDoc.packet.approvalDueAt;
-                  const isOverdue = Boolean(
-                    isIssued &&
-                      dueIso &&
-                      approvedCount < mandatory.length &&
-                      mountTimestamp > Date.parse(dueIso),
-                  );
-                  return (
-                    <>
-                      <div className="cp-packet-approval-header">
-                        <h2 className="cp-packet-section-title">
-                          Board approval checklist ({approvedCount} of {mandatory.length} required)
-                        </h2>
-                        {dueIso ? (
-                          <StatusBadge
-                            status={isOverdue ? 'missing' : 'complete'}
-                            label={
-                              isOverdue
-                                ? `Overdue (due ${dueIso.slice(0, 10)})`
-                                : `Due ${dueIso.slice(0, 10)}`
-                            }
-                          />
-                        ) : null}
-                      </div>
+            <section
+              id="packet-board-checklist"
+              className="cp-packet-panel"
+              aria-label="Board approval checklist"
+            >
+              {(() => {
+                const hasChecklist =
+                  (packetDoc.packet.requiredRoles && packetDoc.packet.requiredRoles.length > 0) ||
+                  isIssued;
+                const checklistRoles: PacketRequiredRole[] = hasChecklist
+                  ? packetDoc.packet.requiredRoles && packetDoc.packet.requiredRoles.length > 0
+                    ? packetDoc.packet.requiredRoles
+                    : resolveRequiredRolesFromPolicy(
+                        undefined,
+                        packetDoc.change.changeType,
+                        packetDoc.change.riskLevel,
+                      ).map((role) => ({ role, required: true }))
+                  : [];
+                const mandatory = checklistRoles.filter((r) => r.required);
+                const versionApprovals = approvals.filter(
+                  (a) => a.packetVersion === packetDoc.packet.version,
+                );
+                const extraApprovals = approvals.filter(
+                  (a) =>
+                    a.packetVersion !== packetDoc.packet.version ||
+                    !checklistRoles.some((r) => r.role === a.role),
+                );
+                const latestByRole = new Map<string, (typeof versionApprovals)[number]>();
+                for (const item of versionApprovals) {
+                  latestByRole.set(item.role, item);
+                }
+                const approvedCount = mandatory.filter(
+                  (r) => latestByRole.get(r.role)?.decision === 'approved',
+                ).length;
+                const dueIso = packetDoc.packet.approvalDueAt;
+                const isOverdue = Boolean(
+                  isIssued &&
+                  dueIso &&
+                  approvedCount < mandatory.length &&
+                  mountTimestamp > Date.parse(dueIso),
+                );
+
+                return (
+                  <>
+                    <div className="cp-packet-approval-header">
+                      <h2 className="cp-packet-section-title">
+                        {hasChecklist
+                          ? `Board approval checklist (${approvedCount} of ${mandatory.length} required)`
+                          : `Board approvals (${approvals.length})`}
+                      </h2>
+                      {dueIso ? (
+                        <StatusBadge
+                          status={isOverdue ? 'missing' : 'complete'}
+                          icon={isOverdue ? 'warning' : 'clock'}
+                          label={
+                            isOverdue
+                              ? `Overdue (due ${dueIso.slice(0, 10)})`
+                              : `Due ${dueIso.slice(0, 10)}`
+                          }
+                        />
+                      ) : null}
+                    </div>
+
+                    {hasChecklist ? (
                       <ul className="cp-packet-approval-list">
                         {checklistRoles.map((entry) => {
-                          const latestForRole = versionApprovals.find(
-                            (a) => a.role === entry.role,
-                          );
+                          const latestForRole = latestByRole.get(entry.role);
                           const statusVariant = latestForRole
                             ? mapDecisionToBadge(latestForRole.decision)
                             : 'unknown';
                           const statusLabel = latestForRole
                             ? formatLabel(latestForRole.decision)
                             : 'Pending';
+                          const displayPersonId = latestForRole?.approverId ?? entry.assigneeId;
+                          const votedByDelegate = Boolean(
+                            latestForRole &&
+                            entry.assigneeId &&
+                            latestForRole.approverId !== entry.assigneeId,
+                          );
                           return (
                             <li key={entry.role} className="cp-packet-approval-item">
                               <div className="cp-packet-approval-header">
                                 <div className="cp-packet-approval-meta">
                                   <span>{formatLabel(entry.role)}</span>
-                                  {entry.required ? null : <span>(Optional)</span>}
-                                  {entry.assigneeId ? (
-                                    <span>· Assigned: {resolveUserName(entry.assigneeId)}</span>
-                                  ) : null}
-                                  {latestForRole ? (
-                                    <span>
-                                      · By {resolveUserName(latestForRole.approverId)}
+                                  {entry.required ? null : (
+                                    <span className="cp-packet-type-tag">Optional</span>
+                                  )}
+                                  {displayPersonId ? (
+                                    <span className="cp-packet-owner-badge">
+                                      <span className="cp-packet-owner-avatar" aria-hidden="true">
+                                        {getInitials(resolveUserName(displayPersonId))}
+                                      </span>
+                                      <span>{resolveUserName(displayPersonId)}</span>
+                                    </span>
+                                  ) : (
+                                    <span className="cp-packet-muted">Unassigned</span>
+                                  )}
+                                  {votedByDelegate && entry.assigneeId ? (
+                                    <span className="cp-packet-muted">
+                                      Assigned {resolveUserName(entry.assigneeId)}
                                     </span>
                                   ) : null}
+                                  {latestForRole?.isFormerApprover ? (
+                                    <StatusBadge status="unavailable" label="Former approver" />
+                                  ) : null}
                                 </div>
-                                <StatusBadge status={statusVariant} label={statusLabel} />
+                                <StatusBadge
+                                  status={statusVariant}
+                                  icon={
+                                    latestForRole
+                                      ? mapDecisionIcon(latestForRole.decision)
+                                      : 'clock'
+                                  }
+                                  label={statusLabel}
+                                />
                               </div>
+                              {latestForRole?.comment ? (
+                                <p className="cp-packet-approval-comment">
+                                  {latestForRole.comment}
+                                </p>
+                              ) : null}
+                              {latestForRole ? (
+                                <p className="cp-packet-muted">
+                                  Packet v{latestForRole.packetVersion} ·{' '}
+                                  {formatDateTime(latestForRole.decidedAt)}
+                                </p>
+                              ) : null}
                             </li>
                           );
                         })}
                       </ul>
-                    </>
-                  );
-                })()}
-              </section>
-            ) : null}
+                    ) : approvals.length === 0 ? (
+                      <p className="cp-packet-muted">No board decisions recorded yet.</p>
+                    ) : null}
 
-            <section className="cp-packet-panel" aria-label="Recorded approvals">
-              <h2 className="cp-packet-section-title">Board approvals ({approvals.length})</h2>
-              {approvals.length === 0 ? (
-                <p className="cp-packet-muted">No board decisions recorded yet.</p>
-              ) : (
-                <ul className="cp-packet-approval-list">
-                  {approvals.map((approval) => (
-                    <li key={approval.id} className="cp-packet-approval-item">
-                      <div className="cp-packet-approval-header">
-                        <div className="cp-packet-approval-meta">
-                          <span>{resolveUserName(approval.approverId)}</span>
-                          <span>·</span>
-                          <span>{formatLabel(approval.role)}</span>
-                          {approval.isFormerApprover ? (
-                            <StatusBadge status="unavailable" label="Former approver" />
-                          ) : null}
-                        </div>
-                        <StatusBadge
-                          status={mapDecisionToBadge(approval.decision)}
-                          label={formatLabel(approval.decision)}
-                        />
-                      </div>
-                      {approval.comment ? (
-                        <p className="cp-packet-approval-comment">{approval.comment}</p>
-                      ) : null}
-                      <p className="cp-packet-muted">
-                        Packet v{approval.packetVersion} · {formatDateTime(approval.decidedAt)}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              )}
+                    {extraApprovals.length > 0 ? (
+                      <ul className="cp-packet-approval-list">
+                        {extraApprovals.map((approval) => (
+                          <li key={approval.id} className="cp-packet-approval-item">
+                            <div className="cp-packet-approval-header">
+                              <div className="cp-packet-approval-meta">
+                                <span className="cp-packet-owner-badge">
+                                  <span className="cp-packet-owner-avatar" aria-hidden="true">
+                                    {getInitials(resolveUserName(approval.approverId))}
+                                  </span>
+                                  <span>{resolveUserName(approval.approverId)}</span>
+                                </span>
+                                <span className="cp-packet-type-tag">
+                                  {formatLabel(approval.role)}
+                                </span>
+                                {approval.isFormerApprover ? (
+                                  <StatusBadge status="unavailable" label="Former approver" />
+                                ) : null}
+                              </div>
+                              <StatusBadge
+                                status={mapDecisionToBadge(approval.decision)}
+                                icon={mapDecisionIcon(approval.decision)}
+                                label={formatLabel(approval.decision)}
+                              />
+                            </div>
+                            {approval.comment ? (
+                              <p className="cp-packet-approval-comment">{approval.comment}</p>
+                            ) : null}
+                            <p className="cp-packet-muted">
+                              Packet v{approval.packetVersion} ·{' '}
+                              {formatDateTime(approval.decidedAt)}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                  </>
+                );
+              })()}
             </section>
           </>
         ) : null}
 
-        <ConfirmationDialog
-          open={isGenerateOpen}
-          title={
-            packetDoc
-              ? `Generate packet for ${packetDoc.change.title}`
-              : `Generate packet for ${issueKey}`
-          }
-          body={
-            packetDoc
-              ? `Current coverage is ${packetDoc.coverageSummary.coveragePercent}%. Confirm to generate a new packet version.`
-              : 'Confirm to generate the CCB packet from the current impact register and coverage summary.'
-          }
-          confirmLabel="Generate packet"
-          isSubmitting={generateMutation.isPending}
-          onConfirm={() => generateMutation.mutate()}
-          onCancel={() => setIsGenerateOpen(false)}
-        />
-
         {isIssueOpen ? (
-          <div className="cp-dialog-overlay">
-            <div className="cp-dialog-backdrop" onClick={() => setIsIssueOpen(false)} />
+          <div className="cp-drawer-overlay">
+            <div className="cp-drawer-backdrop" onClick={() => setIsIssueOpen(false)} />
             <div
-              className="cp-dialog-panel"
+              className="cp-drawer-panel"
               role="dialog"
               aria-modal="true"
               aria-labelledby="issue-packet-dialog-title"
@@ -989,17 +1517,99 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 ) : null}
 
                 <div className="cp-approval-field">
-                  <span className="cp-approval-label">Required board roles (from policy)</span>
+                  <span className="cp-approval-label">Board reviewers &amp; leads</span>
                   <ul className="cp-packet-approval-list">
                     {issueRoleDrafts.map((entry) => (
-                      <li key={entry.role} className="cp-packet-approval-item">
+                      <li key={entry.role} className="cp-packet-role-card">
                         <div className="cp-packet-approval-header">
-                          <span>{formatLabel(entry.role)}</span>
-                          <StatusBadge status="complete" label="Required" />
+                          <span className="cp-packet-role-name">{formatLabel(entry.role)}</span>
+                          <div className="cp-packet-role-actions">
+                            <StatusBadge
+                              status={entry.required ? 'complete' : 'deferred'}
+                              label={entry.required ? 'Required' : 'Optional'}
+                            />
+                            {issueRoleDrafts.length > 1 ? (
+                              <button
+                                type="button"
+                                className="cp-btn cp-btn-ghost cp-packet-role-remove"
+                                disabled={issueMutation.isPending}
+                                aria-label={`Remove ${formatLabel(entry.role)}`}
+                                title={`Remove ${formatLabel(entry.role)}`}
+                                onClick={() =>
+                                  setIssueRoleDrafts((prev) =>
+                                    prev.filter((item) => item.role !== entry.role),
+                                  )
+                                }
+                              >
+                                <SemanticIcon name="close" size="sm" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="cp-packet-role-assignee-row">
+                          <label
+                            htmlFor={`issue-role-lead-${entry.role}`}
+                            className="cp-packet-role-lead-label"
+                          >
+                            Lead
+                          </label>
+                          <UserPicker
+                            id={`issue-role-lead-${entry.role}`}
+                            className="cp-user-picker-input cp-packet-lead-input"
+                            value={entry.assigneeId ?? ''}
+                            displayValue={
+                              entry.assigneeId ? resolveUserName(entry.assigneeId) : undefined
+                            }
+                            placeholder="Search person by name…"
+                            disabled={issueMutation.isPending}
+                            searchUsers={client.searchUsers}
+                            onChange={(value) =>
+                              setIssueRoleDrafts((prev) =>
+                                prev.map((item) =>
+                                  item.role === entry.role
+                                    ? {
+                                        role: item.role,
+                                        required: item.required,
+                                        ...(value ? { assigneeId: value } : {}),
+                                      }
+                                    : item,
+                                ),
+                              )
+                            }
+                          />
                         </div>
                       </li>
                     ))}
                   </ul>
+                  {(() => {
+                    const availableRoles = APPROVAL_ROLE_OPTIONS.filter(
+                      (opt) => !issueRoleDrafts.some((draft) => draft.role === opt.value),
+                    );
+                    if (availableRoles.length === 0) return null;
+                    return (
+                      <div className="cp-packet-role-add-row">
+                        <Select
+                          id="issue-add-role"
+                          ariaLabel="Add board role"
+                          value=""
+                          placeholder="+ Add board role…"
+                          options={availableRoles}
+                          disabled={issueMutation.isPending}
+                          onChange={(value) => {
+                            if (!value) return;
+                            setIssueRoleDrafts((prev) => [
+                              ...prev,
+                              {
+                                role: value as ApprovalRole,
+                                required: true,
+                                ...(accountId ? { assigneeId: accountId } : {}),
+                              },
+                            ]);
+                          }}
+                        />
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div className="cp-approval-field">
@@ -1009,7 +1619,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                   <input
                     id="issue-voting-deadline"
                     type="date"
-                    className="cp-approval-select"
+                    className="cp-packet-lead-input"
                     value={issueDueDate}
                     disabled={issueMutation.isPending}
                     onChange={(event) => setIssueDueDate(event.target.value)}
@@ -1038,16 +1648,17 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
           </div>
         ) : null}
 
-        {approvalModalDecision ? (
+        {approvalTarget ? (
           <ApprovalForm
             open
-            decision={approvalModalDecision}
+            decision={approvalTarget.decision}
+            initialRole={approvalTarget.role ?? ''}
             isSubmitting={approvalMutation.isPending}
             serverError={approvalError}
             onSubmit={(values) => approvalMutation.mutate(values)}
             onCancel={() => {
               setApprovalError(null);
-              setApprovalModalDecision(null);
+              setApprovalTarget(null);
             }}
           />
         ) : null}

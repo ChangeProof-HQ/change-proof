@@ -50,8 +50,9 @@
 
 .cp-audit-table-wrap {
   overflow-x: auto;
+  background-color: var(--surface);
   border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
 }
 
 .cp-audit-table {
@@ -69,21 +70,140 @@
   white-space: nowrap;
 }
 
+.cp-audit-table tbody tr {
+  transition: background-color var(--transition-fast);
+}
+
+.cp-audit-table tbody tr:hover {
+  background-color: var(--surface-secondary);
+}
+
 .cp-audit-table tbody tr:last-child td,
 .cp-audit-table tbody tr:last-child th {
   border-bottom: 0;
 }
 
-.cp-audit-table th {
+.cp-audit-table thead th {
   position: sticky;
   top: 0;
   z-index: 1;
-  background-color: var(--surface-secondary);
+  background-color: var(--surface);
   font-size: var(--text-caption-size);
   font-weight: var(--text-body-strong-weight);
   text-transform: uppercase;
   letter-spacing: 0.03em;
   color: var(--text-secondary);
+}
+
+.cp-audit-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cp-audit-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--icon-lg);
+  height: var(--icon-lg);
+  border-radius: var(--radius-full);
+  background-color: var(--primary-100);
+  color: var(--primary-800);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.cp-audit-actor-name {
+  color: var(--text-primary);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.cp-audit-action-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-full);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: 1.3;
+}
+
+.cp-audit-action-pill--success {
+  background-color: var(--success-100);
+  color: var(--success-800);
+}
+
+.cp-audit-action-pill--danger {
+  background-color: var(--error-100);
+  color: var(--error-800);
+}
+
+.cp-audit-action-pill--warning {
+  background-color: var(--warning-100);
+  color: var(--warning-900);
+}
+
+.cp-audit-action-pill--info {
+  background-color: var(--primary-100);
+  color: var(--primary-800);
+}
+
+.cp-audit-action-pill--neutral {
+  background-color: var(--surface-secondary);
+  color: var(--text-secondary);
+}
+
+.cp-audit-summary-cell {
+  white-space: normal;
+  min-width: calc(var(--space-2xl) * 4);
+  color: var(--text-primary);
+}
+
+.cp-audit-target {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cp-audit-target-type {
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-secondary);
+  color: var(--text-secondary);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.cp-audit-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding-top: var(--space-xs);
+}
+
+.cp-audit-pagination-info,
+.cp-audit-pagination-page {
+  font-size: var(--text-caption-size);
+  color: var(--text-secondary);
+}
+
+.cp-audit-pagination-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.cp-audit-change-link {
+  color: var(--primary-600);
+  font-weight: var(--text-body-strong-weight);
+  text-decoration: none;
+}
+
+.cp-audit-change-link:hover {
+  text-decoration: underline;
 }
 
 .cp-audit-mono {
@@ -94,8 +214,8 @@
 /* Body cells carry row headers in the first column (NFR-031); render them like body text. */
 .cp-audit-row-header {
   background-color: transparent;
-  color: var(--text-primary);
-  font-size: var(--text-body-size);
+  color: var(--text-secondary);
+  font-size: var(--text-caption-size);
   font-weight: var(--text-body-weight);
 }
 
@@ -157,8 +277,7 @@
 .cp-audit-drawer-backdrop {
   position: absolute;
   inset: 0;
-  background-color: var(--neutral-900);
-  opacity: var(--disabled-opacity);
+  background-color: transparent;
 }
 
 .cp-audit-drawer-panel {
@@ -218,6 +337,14 @@
   margin: 0;
   font-size: var(--text-body-size);
   word-break: break-word;
+}
+
+.cp-audit-json {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-mono-size);
+  white-space: pre-wrap;
+  overflow-x: auto;
 }
 
 /* Replaces the former inline layout style in the redaction notice (Discipline 1). */

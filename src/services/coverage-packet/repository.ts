@@ -300,6 +300,21 @@ export function createCoveragePacketRepository(db: SqlDatabase) {
       await executor.execute(sql, params);
     },
 
+    async updateChangeCoverageSnapshot(
+      cloudId: string,
+      changeId: string,
+      coveragePercent: number,
+      coverageStatus: string,
+      executor: SqlExecutor = db,
+    ): Promise<void> {
+      await executor.execute(
+        `UPDATE change_record
+         SET coverage_percent = ?, coverage_status = ?
+         WHERE cloud_id = ? AND id = ?`,
+        [coveragePercent, coverageStatus, cloudId, changeId],
+      );
+    },
+
     async insertGap(cloudId: string, gap: CoverageGap, executor: SqlExecutor = db): Promise<void> {
       const sql = `
         INSERT INTO coverage_gap (

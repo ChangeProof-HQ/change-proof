@@ -5,6 +5,7 @@ import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { Select } from '../../components/Select';
 import { StatusBadge } from '../../components/StatusBadge';
+import { Toast } from '../../components/Toast';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { APPROVAL_ROLE_OPTIONS } from '../../components/dialogs/approval-form-model';
 import { createBridgeSettingsClient, type SettingsApiClient } from '../../api/client';
@@ -360,33 +361,27 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
                   </div>
                 ) : null}
 
-                {saveMutation.isError ? (
-                  <div className="cp-settings-banner cp-settings-banner--error" role="alert">
-                    <div className="cp-settings-banner-body">
-                      <p className="cp-settings-banner-title">Failed to save configuration</p>
-                      <p className="cp-settings-banner-text">
-                        Your previous saved configuration remains intact. Review your changes and
-                        try again.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-secondary"
-                      onClick={executeSave}
-                      disabled={isOffline || isSaving}
-                    >
-                      Retry
-                    </button>
-                  </div>
-                ) : null}
+                <Toast
+                  title={saveMutation.isError ? 'Failed to save configuration' : undefined}
+                  message={
+                    saveMutation.isError
+                      ? 'Your previous saved configuration remains intact. Review your changes and try again.'
+                      : null
+                  }
+                  variant="error"
+                  action={{
+                    label: 'Retry',
+                    onClick: executeSave,
+                    disabled: isOffline || isSaving,
+                  }}
+                  onDismiss={() => saveMutation.reset()}
+                />
 
-                {saveSuccessMessage ? (
-                  <div className="cp-settings-banner cp-settings-banner--success" role="status">
-                    <div className="cp-settings-banner-body">
-                      <p className="cp-settings-banner-title">{saveSuccessMessage}</p>
-                    </div>
-                  </div>
-                ) : null}
+                <Toast
+                  message={saveSuccessMessage}
+                  variant="success"
+                  onDismiss={() => setSaveSuccessMessage(null)}
+                />
 
                 {thresholdChanged ? (
                   <div className="cp-settings-banner cp-settings-banner--warning" role="status">

@@ -76,7 +76,9 @@ export interface ImpactWorkspaceApiClient {
   createChange: (input: CreateChangeInput) => Promise<ChangeRecord>;
   deleteChange?: (changeId: string) => Promise<{ deleted: boolean; changeId: string }>;
   lookupJiraIssue: (params: { jiraIssueKey: string }) => Promise<LookupJiraIssueResponse>;
-  searchJiraIssues?: (query: string) => Promise<Array<{ id: string; key: string; summary: string }>>;
+  searchJiraIssues?: (
+    query: string,
+  ) => Promise<Array<{ id: string; key: string; summary: string }>>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
   searchUsers?: (query: string) => Promise<Array<{ accountId: string; displayName: string }>>;
 }
@@ -152,6 +154,7 @@ export interface ChangeWorkspaceApiClient {
   resolveCoverageGap: (input: ResolveCoverageGapInput) => Promise<ResolveCoverageGapResponse>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
   searchUsers?: (query: string) => Promise<Array<{ accountId: string; displayName: string }>>;
+  getPacket?: (changeId: string) => Promise<PacketDocument | null>;
   generatePacket?: (changeId: string) => Promise<{ packet: { id: string; version: number } }>;
   draftAssessment?: (changeId: string) => Promise<AgentResponse>;
   askAgent?: (changeId: string, question: string) => Promise<AgentResponse>;
@@ -248,6 +251,18 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
       }>('searchUsers', { query });
       return raw?.users ?? [];
     },
+    async getPacket(changeId: string): Promise<PacketDocument | null> {
+      try {
+        const raw = await invokeBridge<unknown>('getPacket', { changeId });
+        return PacketDocumentSchema.parse(raw);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : '';
+        if (/not found|no packet|NOT_FOUND/i.test(message)) {
+          return null;
+        }
+        throw err;
+      }
+    },
     async generatePacket(changeId: string): Promise<{ packet: { id: string; version: number } }> {
       return invokeBridge<{ packet: { id: string; version: number } }>('generatePacket', {
         changeId,
@@ -300,6 +315,7 @@ export interface CcbPacketApiClient {
   }) => Promise<ListApprovalsResponse>;
   recordApproval: (input: RecordApprovalInput) => Promise<RecordApprovalResponse>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
+  searchUsers?: (query: string) => Promise<Array<{ accountId: string; displayName: string }>>;
 }
 
 /** Default Forge bridge client for CCB Packet; parses every response with Zod. */
@@ -340,6 +356,12 @@ export function createBridgeCcbPacketClient(): CcbPacketApiClient {
     async exportPacketPdf(params): Promise<ExportPacketPdfResponse> {
       const raw = await invokeBridge<unknown>('exportPacketPdf', params);
       return ExportPacketPdfResponseSchema.parse(raw);
+    },
+    async searchUsers(query: string): Promise<Array<{ accountId: string; displayName: string }>> {
+      const raw = await invokeBridge<{
+        users?: Array<{ accountId: string; displayName: string }>;
+      }>('searchUsers', { query });
+      return raw?.users ?? [];
     },
     async listApprovals(params): Promise<ListApprovalsResponse> {
       const raw = await invokeBridge<unknown>('listApprovals', params);

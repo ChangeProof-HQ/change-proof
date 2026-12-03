@@ -48,3 +48,19 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-body-size);
 }
+
+.cp-approval-spinner {
+  display: inline-block;
+  width: var(--space-md);
+  height: var(--space-md);
+  border: var(--focus-ring-width) solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-full);
+  animation: cp-approval-spin 0.7s linear infinite;
+}
+
+@keyframes cp-approval-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

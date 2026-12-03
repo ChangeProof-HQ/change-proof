@@ -99,6 +99,7 @@ export async function invalidateCoverageWrites(
 ): Promise<void> {
   await queryClient.invalidateQueries({ queryKey: coverageSummaryQueryKey(ids.changeId) });
   await queryClient.invalidateQueries({ queryKey: changeQueryKey(ids.issueKey) });
+  await queryClient.invalidateQueries({ queryKey: ccbPacketQueryKey(ids.issueKey) });
 }
 
 /**
@@ -139,4 +140,5 @@ export async function invalidateArtifactWrites(
   });
   await queryClient.invalidateQueries({ queryKey: coverageSummaryQueryKey(ids.changeId) });
   await queryClient.invalidateQueries({ queryKey: changeQueryKey(ids.issueKey) });
+  await queryClient.invalidateQueries({ queryKey: ccbPacketQueryKey(ids.issueKey) });
 }

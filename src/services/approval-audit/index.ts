@@ -400,10 +400,15 @@ export function createApprovalAuditService(
                 },
                 tx,
               );
-              const approvedRoles = new Set(
-                allForVersion.filter((a) => a.decision === 'approved').map((a) => a.role),
-              );
-              if (mandatoryRoles.every((role) => approvedRoles.has(role as ApprovalRole))) {
+              const latestDecisionByRole = new Map<string, string>();
+              for (const entry of allForVersion) {
+                latestDecisionByRole.set(entry.role, entry.decision);
+              }
+              if (
+                mandatoryRoles.every(
+                  (role) => latestDecisionByRole.get(role as ApprovalRole) === 'approved',
+                )
+              ) {
                 await repo.markChangeApproved(data.cloudId, data.changeId, timestamp, tx);
                 changeStatusUpdatedTo = 'approved';
               }

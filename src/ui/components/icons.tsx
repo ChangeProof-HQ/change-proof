@@ -6,16 +6,25 @@ import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
 import CheckMarkIcon from '@atlaskit/icon/core/check-mark';
 import ClockIcon from '@atlaskit/icon/core/clock';
 import CloseIcon from '@atlaskit/icon/core/close';
+import CrossCircleIcon from '@atlaskit/icon/core/cross-circle';
 import DataFlowIcon from '@atlaskit/icon/core/data-flow';
 import DownloadIcon from '@atlaskit/icon/core/download';
 import FilterIcon from '@atlaskit/icon/core/filter';
 import LinkExternalIcon from '@atlaskit/icon/core/link-external';
 import LinkBrokenIcon from '@atlaskit/icon/core/link-broken';
+import LockLockedIcon from '@atlaskit/icon/core/lock-locked';
 import PersonIcon from '@atlaskit/icon/core/person';
+import PriorityCriticalIcon from '@atlaskit/icon/core/priority-critical';
+import PriorityHighIcon from '@atlaskit/icon/core/priority-high';
+import PriorityLowIcon from '@atlaskit/icon/core/priority-low';
+import PriorityMediumIcon from '@atlaskit/icon/core/priority-medium';
+import QuestionCircleIcon from '@atlaskit/icon/core/question-circle';
 import SearchIcon from '@atlaskit/icon/core/search';
 import SettingsIcon from '@atlaskit/icon/core/settings';
 import ShieldIcon from '@atlaskit/icon/core/shield';
+import StatusInformationIcon from '@atlaskit/icon/core/status-information';
 import TableIcon from '@atlaskit/icon/core/table';
+import WarningIcon from '@atlaskit/icon/core/warning';
 import './icons.css';
 
 export type SemanticIconName =
@@ -34,7 +43,16 @@ export type SemanticIconName =
   | 'table'
   | 'person'
   | 'shield'
-  | 'check-mark';
+  | 'check-mark'
+  | 'cross-circle'
+  | 'lock'
+  | 'question'
+  | 'info'
+  | 'warning'
+  | 'risk-low'
+  | 'risk-medium'
+  | 'risk-high'
+  | 'risk-critical';
 
 /**
  * Semantic product names mapped onto Atlassian core glyphs (Discipline 1: icons come from the
@@ -64,6 +82,15 @@ const ICON_GLYPHS: Record<SemanticIconName, ComponentType<NewCoreIconProps>> = {
   person: PersonIcon,
   shield: ShieldIcon,
   'check-mark': CheckMarkIcon,
+  'cross-circle': CrossCircleIcon,
+  lock: LockLockedIcon,
+  question: QuestionCircleIcon,
+  info: StatusInformationIcon,
+  warning: WarningIcon,
+  'risk-low': PriorityLowIcon,
+  'risk-medium': PriorityMediumIcon,
+  'risk-high': PriorityHighIcon,
+  'risk-critical': PriorityCriticalIcon,
 };
 
 export interface SemanticIconProps {

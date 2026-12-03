@@ -120,7 +120,7 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
 
     render(<App initialEntries={['/changes/ENG-101']} />);
-    expect(screen.getByRole('link', { name: 'Back to Impact Workspace' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Back to Workspace' })).toBeInTheDocument();
   });
 
   it('renders loading skeleton while fetching changes', () => {
@@ -403,15 +403,21 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     });
 
     const table = await screen.findByRole('grid', { name: 'Engineering changes' });
-    for (const text of ['High', 'Assessing']) {
-      const badges = within(table)
-        .getAllByText(text)
-        .map((element) => element.closest('.cp-status-badge'));
-      expect(badges.length).toBeGreaterThan(0);
-      for (const badge of badges) {
-        expect(badge).not.toBeNull();
-        expect(badge?.querySelector('.cp-icon')).not.toBeNull();
-      }
+    const riskBadges = within(table)
+      .getAllByText('High')
+      .map((element) => element.closest('.cp-status-badge'));
+    expect(riskBadges.length).toBeGreaterThan(0);
+    for (const badge of riskBadges) {
+      expect(badge).not.toBeNull();
+    }
+
+    const statusBadges = within(table)
+      .getAllByText('Assessing')
+      .map((element) => element.closest('.cp-status-badge'));
+    expect(statusBadges.length).toBeGreaterThan(0);
+    for (const badge of statusBadges) {
+      expect(badge).not.toBeNull();
+      expect(badge?.querySelector('.cp-icon')).not.toBeNull();
     }
   });
 

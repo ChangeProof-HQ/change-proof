@@ -237,7 +237,11 @@ export function detectPacketSupersession(params: {
   if (params.latestRunId && params.packet.coverageRunId !== params.latestRunId) {
     reasons.push('A newer impact scan run completed after this packet was generated.');
   }
-  if (params.change.updatedAt > params.packet.generatedAt) {
+  if (
+    params.change.updatedAt > params.packet.generatedAt &&
+    params.change.status !== 'approved' &&
+    !(params.change.status === 'in_review' && params.change.disposition === 'rejected')
+  ) {
     reasons.push('Change record or implementation date changed after this packet was generated.');
   }
   if (params.artifacts.some((a) => a.updatedAt > params.packet.generatedAt)) {
