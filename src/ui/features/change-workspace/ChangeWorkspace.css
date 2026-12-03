@@ -730,25 +730,30 @@
   font-size: var(--text-caption-size);
 }
 
+.cp-change-packet-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
 .cp-change-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  z-index: 200;
   display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-lg);
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
 }
 
 .cp-change-modal-backdrop {
   position: fixed;
   inset: 0;
-  background-color: var(--neutral-900);
-  opacity: var(--disabled-opacity);
+  background-color: transparent;
 }
 
-/* The panel fills the padded fixed overlay, so the viewport-size limit comes from the
-   overlay's token padding instead of a raw viewport unit. */
+/* Right-hand slide-over drawer with a hairline border and shadow, avoiding iframe backdrop seams. */
 .cp-change-modal-panel {
   position: relative;
   z-index: 1;
@@ -757,11 +762,11 @@
   gap: var(--space-md);
   width: 100%;
   max-width: calc(var(--sidebar-width) * 2.5);
-  max-height: 100%;
+  height: 100%;
   overflow-y: auto;
   padding: var(--space-lg);
-  border-radius: var(--radius-lg);
-  border: var(--border-width) solid var(--border);
+  border-radius: 0;
+  border-left: var(--border-width) solid var(--border);
   background-color: var(--surface);
   box-shadow: var(--shadow-lg);
 }

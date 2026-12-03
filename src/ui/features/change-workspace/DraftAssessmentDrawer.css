@@ -9,8 +9,7 @@
 .cp-agent-drawer-backdrop {
   position: absolute;
   inset: 0;
-  background-color: var(--neutral-900);
-  opacity: var(--disabled-opacity);
+  background-color: transparent;
 }
 
 .cp-agent-drawer-panel {

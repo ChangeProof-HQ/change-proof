@@ -19,6 +19,15 @@ const ALL_NAMES: SemanticIconName[] = [
   'person',
   'shield',
   'check-mark',
+  'cross-circle',
+  'lock',
+  'question',
+  'info',
+  'warning',
+  'risk-low',
+  'risk-medium',
+  'risk-high',
+  'risk-critical',
 ];
 
 describe('SemanticIcon (Discipline 1: icons come from the Atlassian set)', () => {

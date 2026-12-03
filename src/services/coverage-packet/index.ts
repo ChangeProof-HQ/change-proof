@@ -427,6 +427,14 @@ export function createCoveragePacketService(
             tx,
           );
 
+          await repo.updateChangeCoverageSnapshot(
+            data.cloudId,
+            data.changeId,
+            computed.coveragePercent,
+            computed.coverageStatus,
+            tx,
+          );
+
           return { runId: targetRunId, summary: computed };
         });
 
@@ -673,6 +681,14 @@ export function createCoveragePacketService(
               tx,
             );
           }
+
+          await repo.updateChangeCoverageSnapshot(
+            data.cloudId,
+            updatedGap.changeId,
+            summary.coveragePercent,
+            summary.coverageStatus,
+            tx,
+          );
 
           return { found: true as const, gap: updatedGap, summary };
         });

@@ -11,9 +11,10 @@ import { App } from './App';
 import './theme/global.css';
 
 async function mount() {
-  const { context } = await bootstrapForge();
+  const { context, history } = await bootstrapForge();
   const initialTheme = context?.theme?.colorMode === 'dark' ? 'dark' : 'light';
   const siteUrl = context?.siteUrl ?? null;
+  const accountId = context?.accountId ?? null;
   const issueKey =
     typeof context?.extension?.issue?.key === 'string' && context.extension.issue.key.trim()
       ? context.extension.issue.key.trim()
@@ -29,6 +30,8 @@ async function mount() {
       <App
         initialTheme={initialTheme}
         siteUrl={siteUrl}
+        accountId={accountId}
+        forgeHistory={issueKey ? null : history}
         initialEntries={issueKey ? [`/changes/${encodeURIComponent(issueKey)}`] : undefined}
       />
     </StrictMode>,

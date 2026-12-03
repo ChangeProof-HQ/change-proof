@@ -11,8 +11,8 @@
 .cp-dialog-backdrop {
   position: absolute;
   inset: 0;
-  background-color: var(--neutral-900);
-  opacity: var(--disabled-opacity);
+  background-color: color-mix(in srgb, var(--surface) 76%, transparent);
+  backdrop-filter: blur(var(--space-xs));
 }
 
 .cp-dialog-panel {
@@ -25,6 +25,70 @@
   color: var(--text-primary);
   border: var(--border-width) solid var(--border);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.cp-popover-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 199;
+  background-color: transparent;
+}
+
+.cp-popover-panel {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: 200;
+  width: calc(var(--sidebar-width) * 1.5);
+  max-width: calc(var(--sidebar-width) * 1.75);
+  padding: var(--space-md);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  text-align: left;
+}
+
+.cp-popover-panel .cp-dialog-title {
+  font-size: var(--text-h3-size);
+  line-height: var(--text-h3-line-height);
+}
+
+.cp-drawer-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+
+.cp-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  background-color: transparent;
+}
+
+.cp-drawer-panel {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: calc(var(--sidebar-width) * 2.25);
+  height: 100%;
+  overflow-y: auto;
+  padding: var(--space-lg);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border-left: var(--border-width) solid var(--border);
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;

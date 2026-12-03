@@ -290,21 +290,26 @@ export function createApprovalAuditRepository(db: SqlDatabase): ApprovalAuditRep
       );
     },
 
-    async returnChangeToInReview(cloudId, changeId, updatedAt, executor) {
+    async returnChangeToInReview(cloudId, changeId, _updatedAt, executor) {
       await executor.execute(
         `UPDATE change_record
-         SET status = ?, disposition = ?, updated_at = ?
+         SET status = ?, disposition = ?
          WHERE cloud_id = ? AND id = ?`,
-        ['in_review', 'rejected', updatedAt, cloudId, changeId],
+        ['in_review', 'rejected', cloudId, changeId],
       );
     },
 
-    async markChangeApproved(cloudId: string, changeId: string, updatedAt: string, executor: SqlExecutor) {
+    async markChangeApproved(
+      cloudId: string,
+      changeId: string,
+      _updatedAt: string,
+      executor: SqlExecutor,
+    ) {
       await executor.execute(
         `UPDATE change_record
-         SET status = ?, disposition = ?, updated_at = ?
+         SET status = ?, disposition = ?
          WHERE cloud_id = ? AND id = ?`,
-        ['approved', 'approved', updatedAt, cloudId, changeId],
+        ['approved', 'approved', cloudId, changeId],
       );
     },
 

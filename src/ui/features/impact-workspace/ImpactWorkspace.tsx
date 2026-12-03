@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -16,8 +17,9 @@ import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
 import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
-import { SemanticIcon } from '../../components/icons';
+import { SemanticIcon, type SemanticIconName } from '../../components/icons';
 import { Select } from '../../components/Select';
+import { Toast } from '../../components/Toast';
 import { UserPicker } from '../../components/UserPicker';
 import { JiraIssuePicker } from './JiraIssuePicker';
 import { createBridgeImpactWorkspaceClient, type ImpactWorkspaceApiClient } from '../../api/client';
@@ -96,6 +98,17 @@ const STATUS_BADGE_VARIANT: Record<ChangeStatus, StatusBadgeVariant> = {
   orphaned: 'missing',
 };
 
+const STATUS_BADGE_ICON: Record<ChangeStatus, SemanticIconName> = {
+  draft: 'info',
+  scanning: 'clock',
+  assessing: 'impact',
+  in_review: 'clock',
+  approved: 'disposition',
+  implementing: 'info',
+  closed: 'disposition',
+  orphaned: 'cross-circle',
+};
+
 /**
  * Impact Workspace screen (/, FEAT-001, FEAT-003, 01-impact-workspace.md, NFR-001, NFR-031).
  */
@@ -126,7 +139,21 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     setPrevSearchTerm(searchTerm);
     setSearchInput(searchTerm);
   }
-  const [isIntakeOpen, setIsIntakeOpen] = useState(false);
+  const isIntakeOpen = searchParams.get('create') === '1';
+  const setIsIntakeOpen = useCallback(
+    (open: boolean) => {
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        if (open) {
+          next.set('create', '1');
+        } else {
+          next.delete('create');
+        }
+        return next;
+      });
+    },
+    [setSearchParams],
+  );
   const [draft, setDraft] = useState<ChangeIntakeDraft>(DEFAULT_CHANGE_INTAKE_DRAFT);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -286,7 +313,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     }
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
-  }, [isIntakeOpen, createMutation.isPending]);
+  }, [isIntakeOpen, createMutation.isPending, setIsIntakeOpen]);
 
   useEffect(() => {
     if (!successMessage) return;
@@ -481,22 +508,11 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
           </div>
         ) : null}
 
-        {successMessage ? (
-          <div className="cp-impact-toast" role="status">
-            <span className="cp-impact-toast-icon" aria-hidden="true">
-              <SemanticIcon name="check-mark" size="sm" />
-            </span>
-            <p className="cp-impact-toast-text">{successMessage}</p>
-            <button
-              type="button"
-              className="cp-impact-toast-close"
-              aria-label="Dismiss notification"
-              onClick={() => setSuccessMessage(null)}
-            >
-              <SemanticIcon name="close" size="sm" />
-            </button>
-          </div>
-        ) : null}
+        <Toast
+          message={successMessage}
+          variant="success"
+          onDismiss={() => setSuccessMessage(null)}
+        />
 
         {isIntakeOpen ? (
           <section className="cp-impact-intake-card" aria-label="New engineering change">
@@ -1027,13 +1043,20 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                             <td>
                               <StatusBadge
                                 status={RISK_BADGE_VARIANT[change.riskLevel]}
+                                showIcon={false}
                                 label={formatLabel(change.riskLevel)}
                               />
                             </td>
                             <td>
                               <div className="cp-impact-coverage-cell">
                                 <StatusBadge
-                                  status={mapCoverageStatusToBadge(change.coverageStatus)}
+                                  status={mapCoverageStatusToBadge(
+                                    change.status === 'approved' &&
+                                      change.coveragePercent === 100 &&
+                                      change.coverageStatus === 'incomplete'
+                                      ? 'complete'
+                                      : change.coverageStatus,
+                                  )}
                                   label={
                                     typeof change.coveragePercent === 'number'
                                       ? `${change.coveragePercent}%`
@@ -1045,6 +1068,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                             <td>
                               <StatusBadge
                                 status={STATUS_BADGE_VARIANT[change.status]}
+                                icon={STATUS_BADGE_ICON[change.status]}
                                 label={formatLabel(change.status)}
                               />
                             </td>

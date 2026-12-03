@@ -1,8 +1,22 @@
 import type { FullContext } from '@forge/bridge';
 
+export interface ForgeHistoryLocation {
+  pathname: string;
+  search: string;
+  hash: string;
+}
+
+export interface ForgeHistory {
+  location: ForgeHistoryLocation;
+  push: (to: string) => void;
+  replace: (to: string) => void;
+  listen: (listener: (update: { location: ForgeHistoryLocation }) => void) => () => void;
+}
+
 export interface ForgeBootstrapResult {
   context: FullContext | null;
   isStandalone: boolean;
+  history: ForgeHistory | null;
 }
 
 // The view context is fetched once during bootstrap, before React mounts. Hooks that need
@@ -52,17 +66,20 @@ export async function openExternalUrl(url: string): Promise<void> {
  */
 export async function bootstrapForge(): Promise<ForgeBootstrapResult> {
   if (!isForgeHost()) {
-    return { context: null, isStandalone: true };
+    return { context: null, isStandalone: true, history: null };
   }
 
   try {
     const { view } = await import('@forge/bridge');
     await view.theme.enable().catch(() => undefined);
-    const context = await view.getContext();
+    const [context, history] = await Promise.all([
+      view.getContext(),
+      view.createHistory().catch(() => null),
+    ]);
     await view.emitReadyEvent().catch(() => undefined);
     bootstrapContext = context;
-    return { context, isStandalone: false };
+    return { context, isStandalone: false, history: (history as ForgeHistory | null) ?? null };
   } catch {
-    return { context: null, isStandalone: true };
+    return { context: null, isStandalone: true, history: null };
   }
 }

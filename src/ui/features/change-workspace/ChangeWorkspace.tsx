@@ -19,9 +19,10 @@ import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
-import { SemanticIcon } from '../../components/icons';
+import { SemanticIcon, type SemanticIconName } from '../../components/icons';
 import { Select } from '../../components/Select';
 import { StatusBadge, type StatusBadgeVariant } from '../../components/StatusBadge';
+import { Toast } from '../../components/Toast';
 import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { resolveArtifactHref } from '../../lib/artifact-href';
@@ -92,6 +93,17 @@ const STATUS_BADGE_VARIANT: Record<ChangeStatus, StatusBadgeVariant> = {
   implementing: 'stale',
   closed: 'complete',
   orphaned: 'missing',
+};
+
+const STATUS_BADGE_ICON: Record<ChangeStatus, SemanticIconName> = {
+  draft: 'info',
+  scanning: 'clock',
+  assessing: 'impact',
+  in_review: 'clock',
+  approved: 'disposition',
+  implementing: 'info',
+  closed: 'disposition',
+  orphaned: 'cross-circle',
 };
 
 function getInitials(name: string): string {
@@ -245,6 +257,14 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
 
   const change = changeQuery.data;
   const changeId = change?.id ?? issueKey;
+
+  const packetQuery = useQuery({
+    queryKey: ccbPacketQueryKey(issueKey),
+    queryFn: () => client.getPacket!(issueKey),
+    enabled: Boolean(issueKey && change && client.getPacket),
+    retry: false,
+    staleTime: 30_000,
+  });
 
   const deleteChangeMutation = useMutation({
     mutationFn: () => {
@@ -796,9 +816,15 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     isBusy: dispositionMutation.isPending,
   });
 
+  const packetDoc = packetQuery.data ?? null;
   const hasPacket =
+    Boolean(packetDoc) ||
     Boolean(change && !['draft', 'assessing', 'scanning'].includes(change.status)) ||
     generatePacketMutation.isSuccess;
+  const isPacketSuperseded = Boolean(
+    packetDoc &&
+    (packetDoc.packet.status === 'superseded' || (packetDoc.supersededReasons?.length ?? 0) > 0),
+  );
 
   const scanDisabledReason = isOffline
     ? 'You are offline'
@@ -920,20 +946,73 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         )}
       </DisabledTooltip>
 
-      <DisabledTooltip reason={packetDisabledReason}>
-        <button
-          type="button"
-          className={
-            change.lastScanAt && change.coverageStatus === 'complete' && !isPacketDisabled
-              ? 'cp-btn cp-btn-primary'
-              : 'cp-btn cp-btn-secondary'
+      <div className="cp-change-packet-anchor">
+        {hasPacket && !isPacketSuperseded ? (
+          <Link
+            to={`/changes/${encodeURIComponent(issueKey)}/packet`}
+            className="cp-btn cp-btn-primary"
+          >
+            View packet
+          </Link>
+        ) : hasPacket && isPacketSuperseded ? (
+          <>
+            <Link
+              to={`/changes/${encodeURIComponent(issueKey)}/packet`}
+              className="cp-btn cp-btn-secondary"
+            >
+              View packet
+            </Link>
+            <DisabledTooltip reason={packetDisabledReason}>
+              <button
+                type="button"
+                className="cp-btn cp-btn-primary"
+                disabled={isPacketDisabled}
+                onClick={() => setIsPacketDialogOpen(true)}
+              >
+                Regenerate packet
+              </button>
+            </DisabledTooltip>
+          </>
+        ) : (
+          <DisabledTooltip reason={packetDisabledReason}>
+            <button
+              type="button"
+              className={
+                change.lastScanAt && change.coverageStatus === 'complete' && !isPacketDisabled
+                  ? 'cp-btn cp-btn-primary'
+                  : 'cp-btn cp-btn-secondary'
+              }
+              disabled={isPacketDisabled}
+              onClick={() => setIsPacketDialogOpen(true)}
+            >
+              Generate packet
+            </button>
+          </DisabledTooltip>
+        )}
+
+        <ConfirmationDialog
+          open={isPacketDialogOpen}
+          placement="popover"
+          title={
+            change
+              ? `${hasPacket ? 'Regenerate' : 'Generate'} packet for ${change.jiraIssueKey}`
+              : 'Generate packet'
           }
-          disabled={isPacketDisabled}
-          onClick={() => setIsPacketDialogOpen(true)}
-        >
-          Generate packet
-        </button>
-      </DisabledTooltip>
+          body={
+            coverageSummary
+              ? `Current coverage is ${coverageSummary.coveragePercent}%. Confirm to prepare the CCB packet.`
+              : 'Confirm to prepare the CCB packet.'
+          }
+          confirmLabel={hasPacket ? 'Regenerate packet' : 'Generate packet'}
+          cancelLabel="Cancel"
+          isSubmitting={isSubmittingPacket || generatePacketMutation.isPending}
+          onConfirm={() => {
+            setIsSubmittingPacket(true);
+            generatePacketMutation.mutate();
+          }}
+          onCancel={() => setIsPacketDialogOpen(false)}
+        />
+      </div>
     </>
   ) : null;
 
@@ -945,6 +1024,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         change ? (
           <StatusBadge
             status={STATUS_BADGE_VARIANT[change.status]}
+            icon={STATUS_BADGE_ICON[change.status]}
             label={formatLabel(change.status)}
           />
         ) : undefined
@@ -957,6 +1037,46 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
         <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
           {announcement || scanAnnouncement}
         </div>
+
+        <Toast message={packetMessage} variant="success" onDismiss={() => setPacketMessage(null)} />
+
+        <Toast message={packetError} variant="error" onDismiss={() => setPacketError(null)} />
+
+        <Toast
+          message={changeUpdateError && !isEditChangeOpen ? changeUpdateError : null}
+          variant="error"
+          onDismiss={() => setChangeUpdateError(null)}
+        />
+
+        <Toast
+          title={scanError ? 'Scan failed' : undefined}
+          message={scanError}
+          variant="error"
+          action={{
+            label: 'Retry scan',
+            onClick: () => {
+              setScanError(null);
+              startScanMutation.mutate();
+            },
+          }}
+          onDismiss={() => setScanError(null)}
+        />
+
+        <Toast
+          title={dispositionError ? 'Disposition save failed' : undefined}
+          message={dispositionError?.message ?? null}
+          variant="error"
+          action={
+            dispositionError
+              ? {
+                  label: 'Retry',
+                  disabled: isOffline || dispositionMutation.isPending,
+                  onClick: () => dispositionMutation.mutate(dispositionError.input),
+                }
+              : undefined
+          }
+          onDismiss={() => setDispositionError(null)}
+        />
 
         {isOffline ? (
           <div className="cp-change-banner cp-change-banner--warning" role="alert">
@@ -1039,25 +1159,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               </div>
             ) : null}
 
-            {scanError ? (
-              <div className="cp-change-banner cp-change-banner--error" role="alert">
-                <div className="cp-change-banner-body">
-                  <p className="cp-change-banner-title">Scan failed</p>
-                  <p className="cp-change-banner-text">{scanError}</p>
-                </div>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-secondary"
-                  onClick={() => {
-                    setScanError(null);
-                    startScanMutation.mutate();
-                  }}
-                >
-                  Retry scan
-                </button>
-              </div>
-            ) : null}
-
             {isScanRunning && scanRun ? (
               <div
                 className="cp-change-banner cp-change-banner--info"
@@ -1112,14 +1213,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               </div>
             ) : null}
 
-            {packetMessage ? (
-              <div className="cp-change-banner cp-change-banner--success" role="status">
-                <div className="cp-change-banner-body">
-                  <p className="cp-change-banner-title">{packetMessage}</p>
-                </div>
-              </div>
-            ) : null}
-
             <section className="cp-change-summary-card" aria-label="Change summary">
               {change.description?.trim() || !isAgentEnabled ? (
                 <div className="cp-change-summary-top">
@@ -1133,18 +1226,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                     </span>
                   ) : null}
                 </div>
-              ) : null}
-
-              {packetError ? (
-                <p className="cp-change-error-text" role="alert">
-                  {packetError}
-                </p>
-              ) : null}
-
-              {changeUpdateError && !isEditChangeOpen ? (
-                <p className="cp-change-error-text" role="alert">
-                  {changeUpdateError}
-                </p>
               ) : null}
 
               <dl className="cp-change-meta-grid">
@@ -1176,6 +1257,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                   <dd>
                     <StatusBadge
                       status={RISK_BADGE_VARIANT[change.riskLevel]}
+                      showIcon={false}
                       label={formatLabel(change.riskLevel)}
                     />
                   </dd>
@@ -1292,12 +1374,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               {hasPacket ? (
                 <nav className="cp-change-context-links" aria-label="Workspace navigation">
                   <Link
-                    to={`/changes/${encodeURIComponent(issueKey)}/packet`}
-                    className="cp-change-context-link"
-                  >
-                    View packet
-                  </Link>
-                  <Link
                     to={`/audit?changeId=${encodeURIComponent(issueKey)}`}
                     className="cp-change-context-link"
                   >
@@ -1384,23 +1460,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                       </button>
                     }
                   />
-                ) : null}
-
-                {dispositionError ? (
-                  <div className="cp-change-banner cp-change-banner--error" role="alert">
-                    <div className="cp-change-banner-body">
-                      <p className="cp-change-banner-title">Disposition save failed</p>
-                      <p className="cp-change-banner-text">{dispositionError.message}</p>
-                    </div>
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn-secondary"
-                      disabled={isOffline || dispositionMutation.isPending}
-                      onClick={() => dispositionMutation.mutate(dispositionError.input)}
-                    >
-                      Retry
-                    </button>
-                  </div>
                 ) : null}
 
                 {artifactsQuery.isPending ? (
@@ -2635,24 +2694,6 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
             </div>
           </div>
         ) : null}
-
-        <ConfirmationDialog
-          open={isPacketDialogOpen}
-          title={change ? `Generate packet for ${change.title}` : 'Generate packet'}
-          body={
-            coverageSummary
-              ? `Current coverage is ${coverageSummary.coveragePercent}%. Confirm to prepare the CCB packet.`
-              : 'Confirm to prepare the CCB packet.'
-          }
-          confirmLabel="Generate packet"
-          cancelLabel="Cancel"
-          isSubmitting={isSubmittingPacket || generatePacketMutation.isPending}
-          onConfirm={() => {
-            setIsSubmittingPacket(true);
-            generatePacketMutation.mutate();
-          }}
-          onCancel={() => setIsPacketDialogOpen(false)}
-        />
 
         {change && isAgentEnabled ? (
           <DisabledTooltip reason={agentDisabledReason}>

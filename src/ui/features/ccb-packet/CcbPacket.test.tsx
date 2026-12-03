@@ -243,12 +243,12 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
     expect(
       screen.getByText('Coverage gaps recorded for packet v1', { selector: 'caption' }),
     ).toBeInTheDocument();
-    // 7 artifact-table headers + 5 gap-table headers.
-    expect(screen.getAllByRole('columnheader')).toHaveLength(12);
+    // 5 artifact-table headers + 5 gap-table headers.
+    expect(screen.getAllByRole('columnheader')).toHaveLength(10);
     // One row header per row's first column: 2 artifact rows + 1 gap row.
     expect(screen.getAllByRole('rowheader')).toHaveLength(3);
     // The external reference glyph is a semantic Atlassian icon, not a text arrow.
-    expect(container.querySelector('.cp-packet-artifact-cell .cp-icon svg')).toBeInTheDocument();
+    expect(container.querySelector('.cp-packet-artifact-title-row .cp-icon svg')).toBeInTheDocument();
   });
 
   it('announces the loading skeleton as busy', async () => {
