@@ -83,6 +83,6 @@ describe('invalidation map', () => {
     await expect(
       invalidateArtifactWrites(queryClient, { issueKey: 'X-1', changeId: 'x' }),
     ).resolves.toBeUndefined();
-    expect(spy).toHaveBeenCalledTimes(3);
+    expect(spy).toHaveBeenCalledTimes(4);
   });
 });

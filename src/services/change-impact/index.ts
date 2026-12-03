@@ -913,9 +913,7 @@ export function createChangeImpactService(
       }
     },
 
-    async deleteChange(
-      input: unknown,
-    ): Promise<Result<{ deleted: boolean; changeId: string }>> {
+    async deleteChange(input: unknown): Promise<Result<{ deleted: boolean; changeId: string }>> {
       const parsed = DeleteChangeInputSchema.safeParse(input);
       if (!parsed.success) {
         return validationFailure(parsed.error);

@@ -132,9 +132,7 @@ export function JiraIssuePicker({
           {isLoading ? (
             <div className="cp-issue-picker-empty">Searching Jira issues…</div>
           ) : results.length === 0 ? (
-            <div className="cp-issue-picker-empty">
-              No matching untracked Jira issues found.
-            </div>
+            <div className="cp-issue-picker-empty">No matching untracked Jira issues found.</div>
           ) : (
             results.map((issue) => (
               <button

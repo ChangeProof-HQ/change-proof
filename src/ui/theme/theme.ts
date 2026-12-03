@@ -41,11 +41,11 @@ export const tokenVars = {
   'error-500': 'var(--error-500)',
   'error-300': 'var(--error-300)',
   'error-100': 'var(--error-100)',
-  'surface': 'var(--surface)',
+  surface: 'var(--surface)',
   'surface-secondary': 'var(--surface-secondary)',
   'text-primary': 'var(--text-primary)',
   'text-secondary': 'var(--text-secondary)',
-  'border': 'var(--border)',
+  border: 'var(--border)',
   'theme-color': 'var(--theme-color)',
   'text-muted': 'var(--text-muted)',
   'space-xs': 'var(--space-xs)',
@@ -112,12 +112,44 @@ export const paletteTokens = {
 } as const;
 
 export const typeScaleTokens = {
-  'display': { size: 'var(--text-display-size)', weight: 'var(--text-display-weight)', lineHeight: 'var(--text-display-line-height)' },
-  'h1': { size: 'var(--text-h1-size)', weight: 'var(--text-h1-weight)', lineHeight: 'var(--text-h1-line-height)' },
-  'h2': { size: 'var(--text-h2-size)', weight: 'var(--text-h2-weight)', lineHeight: 'var(--text-h2-line-height)' },
-  'h3': { size: 'var(--text-h3-size)', weight: 'var(--text-h3-weight)', lineHeight: 'var(--text-h3-line-height)' },
-  'body': { size: 'var(--text-body-size)', weight: 'var(--text-body-weight)', lineHeight: 'var(--text-body-line-height)' },
-  'body-strong': { size: 'var(--text-body-strong-size)', weight: 'var(--text-body-strong-weight)', lineHeight: 'var(--text-body-strong-line-height)' },
-  'caption': { size: 'var(--text-caption-size)', weight: 'var(--text-caption-weight)', lineHeight: 'var(--text-caption-line-height)' },
-  'mono': { size: 'var(--text-mono-size)', weight: 'var(--text-mono-weight)', lineHeight: 'var(--text-mono-line-height)' },
+  display: {
+    size: 'var(--text-display-size)',
+    weight: 'var(--text-display-weight)',
+    lineHeight: 'var(--text-display-line-height)',
+  },
+  h1: {
+    size: 'var(--text-h1-size)',
+    weight: 'var(--text-h1-weight)',
+    lineHeight: 'var(--text-h1-line-height)',
+  },
+  h2: {
+    size: 'var(--text-h2-size)',
+    weight: 'var(--text-h2-weight)',
+    lineHeight: 'var(--text-h2-line-height)',
+  },
+  h3: {
+    size: 'var(--text-h3-size)',
+    weight: 'var(--text-h3-weight)',
+    lineHeight: 'var(--text-h3-line-height)',
+  },
+  body: {
+    size: 'var(--text-body-size)',
+    weight: 'var(--text-body-weight)',
+    lineHeight: 'var(--text-body-line-height)',
+  },
+  'body-strong': {
+    size: 'var(--text-body-strong-size)',
+    weight: 'var(--text-body-strong-weight)',
+    lineHeight: 'var(--text-body-strong-line-height)',
+  },
+  caption: {
+    size: 'var(--text-caption-size)',
+    weight: 'var(--text-caption-weight)',
+    lineHeight: 'var(--text-caption-line-height)',
+  },
+  mono: {
+    size: 'var(--text-mono-size)',
+    weight: 'var(--text-mono-weight)',
+    lineHeight: 'var(--text-mono-line-height)',
+  },
 } as const;

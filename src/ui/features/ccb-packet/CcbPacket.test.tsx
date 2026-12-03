@@ -248,7 +248,9 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
     // One row header per row's first column: 2 artifact rows + 1 gap row.
     expect(screen.getAllByRole('rowheader')).toHaveLength(3);
     // The external reference glyph is a semantic Atlassian icon, not a text arrow.
-    expect(container.querySelector('.cp-packet-artifact-title-row .cp-icon svg')).toBeInTheDocument();
+    expect(
+      container.querySelector('.cp-packet-artifact-title-row .cp-icon svg'),
+    ).toBeInTheDocument();
   });
 
   it('announces the loading skeleton as busy', async () => {
@@ -498,7 +500,9 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
       },
     });
     renderPacket(makeApiClient({}, overdueIssuedDoc));
-    expect(await screen.findByText(/Board approval checklist \(0 of 2 required\)/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Board approval checklist \(0 of 2 required\)/),
+    ).toBeInTheDocument();
     expect(screen.getByText(/Overdue \(due 2020-01-01\)/)).toBeInTheDocument();
   });
 });

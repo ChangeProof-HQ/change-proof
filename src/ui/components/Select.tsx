@@ -190,9 +190,7 @@ export const Select = forwardRef<HTMLButtonElement, SelectProps>(function Select
                 disabled={option.disabled}
                 tabIndex={index === activeIndex ? 0 : -1}
                 className={
-                  isSelected
-                    ? 'cp-select-option cp-select-option--selected'
-                    : 'cp-select-option'
+                  isSelected ? 'cp-select-option cp-select-option--selected' : 'cp-select-option'
                 }
                 onClick={() => {
                   if (!option.disabled) {
