@@ -7,6 +7,7 @@ import { ThemeProvider } from '../../theme/ThemeProvider';
 import { CcbPacket } from './CcbPacket';
 import type { CcbPacketApiClient } from '../../api/client';
 import type { PacketDocument } from '../../api/schemas';
+import type { IssuePacketWithOverrideOptions } from './packet-override-client';
 
 function makePacketDoc(overrides: Partial<PacketDocument> = {}): PacketDocument {
   return {
@@ -128,7 +129,15 @@ function makePacketDoc(overrides: Partial<PacketDocument> = {}): PacketDocument 
   };
 }
 
-function renderPacket(apiClient: CcbPacketApiClient, issueKey = 'ECO-104') {
+function renderPacket(
+  apiClient: CcbPacketApiClient,
+  issueKey = 'ECO-104',
+  issuePacketWithOverride?: (
+    changeId: string,
+    packetId: string | undefined,
+    options: IssuePacketWithOverrideOptions,
+  ) => Promise<PacketDocument>,
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -137,7 +146,15 @@ function renderPacket(apiClient: CcbPacketApiClient, issueKey = 'ECO-104') {
       <ThemeProvider initialTheme="light">
         <MemoryRouter initialEntries={[`/changes/${issueKey}/packet`]}>
           <Routes>
-            <Route path="/changes/:issueKey/packet" element={<CcbPacket apiClient={apiClient} />} />
+            <Route
+              path="/changes/:issueKey/packet"
+              element={
+                <CcbPacket
+                  apiClient={apiClient}
+                  {...(issuePacketWithOverride ? { issuePacketWithOverride } : {})}
+                />
+              }
+            />
           </Routes>
         </MemoryRouter>
       </ThemeProvider>
@@ -504,5 +521,68 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
       await screen.findByText(/Board approval checklist \(0 of 2 required\)/),
     ).toBeInTheDocument();
     expect(screen.getByText(/Overdue \(due 2020-01-01\)/)).toBeInTheDocument();
+  });
+
+  it('blocks issuing a stale draft until a reason is recorded, then issues with the override (FEAT-011)', async () => {
+    const user = userEvent.setup();
+    const base = makePacketDoc();
+    const staleDraft = makePacketDoc({
+      packet: { ...base.packet, status: 'draft' },
+      coverageSummary: { ...base.coverageSummary, coverageStatus: 'stale', packetBlocked: true },
+    });
+    const issuePacketWithOverride = vi.fn().mockResolvedValue({
+      ...staleDraft,
+      packet: { ...staleDraft.packet, status: 'issued' },
+    });
+    const apiClient = makeApiClient({}, staleDraft);
+
+    renderPacket(apiClient, 'ECO-104', issuePacketWithOverride);
+
+    expect(await screen.findByText('Stale assessment')).toBeInTheDocument();
+    expect(screen.queryByText('Packet blocked')).not.toBeInTheDocument();
+
+    const overrideButtons = screen.getAllByRole('button', { name: 'Override & issue' });
+    await user.click(overrideButtons[0]!);
+
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'Override the stale assessment and issue this packet',
+      }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Record override & issue' }));
+    expect(
+      screen.getByText('Record why the board accepts the stale register (at least 10 characters).'),
+    ).toBeInTheDocument();
+    expect(issuePacketWithOverride).not.toHaveBeenCalled();
+
+    const reason =
+      'Board accepted the stale register at the 4 December meeting after reviewing the delta.';
+    await user.type(screen.getByLabelText('Override reason'), reason);
+    await user.click(screen.getByRole('button', { name: 'Record override & issue' }));
+
+    await waitFor(() => {
+      expect(issuePacketWithOverride).toHaveBeenCalledWith(
+        'ECO-104',
+        'pkt-1',
+        expect.objectContaining({ staleOverrideReason: reason }),
+      );
+    });
+    expect(apiClient.issuePacket).not.toHaveBeenCalled();
+  });
+
+  it('keeps voting open on a stale packet that was already issued with an override', async () => {
+    const base = makePacketDoc();
+    const staleIssued = makePacketDoc({
+      packet: { ...base.packet, status: 'issued' },
+      coverageSummary: { ...base.coverageSummary, coverageStatus: 'stale', packetBlocked: true },
+    });
+
+    renderPacket(makeApiClient({}, staleIssued));
+
+    expect(await screen.findByText('Stale assessment')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reject' })).toBeEnabled();
   });
 });

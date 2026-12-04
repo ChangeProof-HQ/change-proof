@@ -28,6 +28,7 @@ import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog'
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import { formatLabel } from '../../lib/format';
 import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
+import { startChangedScan as defaultChangedScan } from './drift-scan-client';
 import { useDialogFocus } from './useDialogFocus';
 import { createBridgeChangeWorkspaceClient, type ChangeWorkspaceApiClient } from '../../api/client';
 import {
@@ -70,6 +71,7 @@ import {
   type ImpactArtifact,
   type ManualArtifactDraft,
   type ResolveCoverageGapInput,
+  type StartScanResponse,
   type UpdateArtifactDispositionInput,
   type UpdateChangeInput,
 } from '../../api/schemas';
@@ -140,6 +142,8 @@ function handleArtifactLinkClick(event: MouseEvent<HTMLAnchorElement>, href: str
 export interface ChangeWorkspaceProps {
   apiClient?: ChangeWorkspaceApiClient;
   issueKeyOverride?: string;
+  /** Injectable selective re-scan for tests; defaults to the bridge implementation. */
+  changedScan?: (changeId: string) => Promise<StartScanResponse>;
 }
 
 const REGISTER_FILTER_OPTIONS = [
@@ -154,7 +158,11 @@ const REGISTER_FILTER_OPTIONS = [
  * Change Workspace screen (/changes/:issueKey, FEAT-001, FEAT-002, FEAT-003,
  * 02-change-workspace.md, NFR-001, NFR-004, NFR-031, NFR-034).
  */
-export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspaceProps) {
+export function ChangeWorkspace({
+  apiClient,
+  issueKeyOverride,
+  changedScan = defaultChangedScan,
+}: ChangeWorkspaceProps) {
   const { siteUrl } = useForgeRuntimeContext();
   const navigate = useNavigate();
   const params = useParams<{ issueKey: string }>();
@@ -376,6 +384,22 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
       const msg = err instanceof Error ? err.message : 'Failed to start impact scan.';
       setScanError(msg);
       setAnnouncement(`Failed to start impact scan: ${msg}`);
+    },
+  });
+
+  // FEAT-011: re-scan only rows drift flagged so unchanged dispositions survive.
+  const changedScanMutation = useMutation({
+    mutationFn: () => changedScan(changeId),
+    onSuccess: (result) => {
+      setScanError(null);
+      setActiveRunId(result.run.id);
+      setAnnouncement('Re-scan of changed artifacts started.');
+      void invalidateScanState(queryClient, { issueKey, changeId });
+    },
+    onError: (err) => {
+      const msg = err instanceof Error ? err.message : 'Failed to re-scan changed artifacts.';
+      setScanError(msg);
+      setAnnouncement(`Failed to re-scan changed artifacts: ${msg}`);
     },
   });
 
@@ -704,6 +728,13 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
   }
 
   const coverageSummary = coverageQuery.data;
+  // FEAT-011: drift marks the change stale and tags each affected row with the drift_check
+  // access source, so the banner and row indicators share one source of truth.
+  const isDriftStale =
+    change?.coverageStatus === 'stale' || coverageSummary?.coverageStatus === 'stale';
+  const changedArtifactCount = allArtifacts.filter(
+    (artifact) => artifact.accessStatusSource === 'drift_check',
+  ).length;
   const isOrphaned = change?.status === 'orphaned';
   const missingImplDate = Boolean(change && !change.implementationDate);
   const agentEnabledQuery = useQuery({
@@ -830,7 +861,7 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
     ? 'You are offline'
     : isOrphaned
       ? 'Change is orphaned'
-      : isScanRunning || startScanMutation.isPending
+      : isScanRunning || startScanMutation.isPending || changedScanMutation.isPending
         ? 'Impact scan is already running'
         : undefined;
 
@@ -1135,15 +1166,30 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
               </div>
             ) : null}
 
-            {change.coverageStatus === 'stale' ? (
+            {isDriftStale ? (
               <div className="cp-change-banner cp-change-banner--warning" role="status">
                 <div className="cp-change-banner-body">
                   <p className="cp-change-banner-title">Stale assessment</p>
                   <p className="cp-change-banner-text">
-                    Linked artifacts changed after the last assessment. Re-run the impact scan to
-                    refresh coverage.
+                    {changedArtifactCount > 0 && artifactsTotal <= ARTIFACTS_PAGE_SIZE
+                      ? `${changedArtifactCount} linked ${
+                          changedArtifactCount === 1 ? 'artifact has' : 'artifacts have'
+                        } changed since the assessment. Review the flagged rows, then re-scan to refresh coverage.`
+                      : 'Linked artifacts changed after the last assessment. Re-scan the changed rows to refresh coverage.'}
                   </p>
                 </div>
+                <DisabledTooltip reason={scanDisabledReason}>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-primary"
+                    disabled={Boolean(scanDisabledReason)}
+                    onClick={() => changedScanMutation.mutate()}
+                  >
+                    {isScanRunning || changedScanMutation.isPending
+                      ? 'Re-scanning…'
+                      : 'Re-scan changed artifacts'}
+                  </button>
+                </DisabledTooltip>
               </div>
             ) : null}
 
@@ -1608,6 +1654,13 @@ export function ChangeWorkspace({ apiClient, issueKeyOverride }: ChangeWorkspace
                                     <span className="cp-change-type-tag">
                                       {formatLabel(artifact.artifactType)}
                                     </span>
+                                    {artifact.accessStatusSource === 'drift_check' ? (
+                                      <StatusBadge
+                                        status="stale"
+                                        icon="clock"
+                                        label="Changed since assessment"
+                                      />
+                                    ) : null}
                                     {!isAvailable ? (
                                       <StatusBadge
                                         status={mapAccessStatusToBadge(artifact.accessStatus)}
