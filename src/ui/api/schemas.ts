@@ -280,6 +280,7 @@ export const CoverageGapTypeSchema = z.enum([
   'missing_owner',
   'missing_evidence',
   'expiring_certification',
+  'incorrect_certificate',
   'stale_document',
   'orphan_page',
   'ambiguous_link',
@@ -1281,6 +1282,20 @@ export const CertificationRecordSchema = z.object({
   issuedAt: z.string(),
   expiresAt: z.string(),
   status: CertificationStatusSchema,
+  documentStatus: z.enum(['accepted', 'incorrect']),
+  documentIssue: z
+    .enum([
+      'wrong_supplier',
+      'wrong_part',
+      'wrong_facility',
+      'wrong_certification_type',
+      'unreadable_evidence',
+      'other',
+    ])
+    .optional(),
+  documentIssueNote: z.string().optional(),
+  documentFlaggedBy: z.string().optional(),
+  documentFlaggedAt: z.string().optional(),
   evidenceUrl: z.string().optional(),
   verifiedBy: z.string().optional(),
   verifiedAt: z.string().optional(),
@@ -1288,7 +1303,6 @@ export const CertificationRecordSchema = z.object({
   updatedAt: z.string(),
   effectiveStatus: CertificationStatusSchema,
   canClearGap: z.boolean(),
-  documentStatus: z.enum(['ok', 'incorrect']),
   supplierName: z.string().optional(),
   partNumber: z.string().optional(),
 });
@@ -1320,7 +1334,7 @@ export const CertificationDetailSchema = z.object({
 export const WatchlistItemSchema = z.object({
   status: CertificationStatusSchema.or(z.literal('missing')),
   effectiveStatus: CertificationStatusSchema.nullable(),
-  documentStatus: z.enum(['ok', 'incorrect']),
+  documentStatus: z.enum(['accepted', 'incorrect']),
   certification: CertificationRecordSchema.optional(),
   supplierId: z.string(),
   supplierCode: z.string().optional(),
@@ -1383,8 +1397,18 @@ export const ListSuppliersResponseSchema = z.object({
 
 export const GetWatchlistParamsSchema = z.object({
   status: CertificationStatusSchema.or(z.literal('missing')).optional(),
+  documentStatus: z.enum(['accepted', 'incorrect']).optional(),
   limit: z.number().int().min(1).max(500).default(200),
 });
+
+export const DocumentIssueSchema = z.enum([
+  'wrong_supplier',
+  'wrong_part',
+  'wrong_facility',
+  'wrong_certification_type',
+  'unreadable_evidence',
+  'other',
+]);
 
 export const CreatePartInputSchema = z
   .object({
@@ -1513,6 +1537,23 @@ export const RenewCertificationInputSchema = z
     }
   });
 
+export const FlagCertificationDocumentInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    certificationId: z.string().min(1),
+    documentIssue: DocumentIssueSchema,
+    documentIssueNote: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+
+export const ClearCertificationDocumentInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    certificationId: z.string().min(1),
+    evidenceUrl: z.string().trim().url('Enter a valid replacement evidence URL.').max(2048),
+  })
+  .strict();
+
 export const StartCsvImportInputSchema = z
   .object({
     idempotencyKey: z.string().min(1).optional(),
@@ -1558,6 +1599,9 @@ export type AttachSupplierBackingInput = z.infer<typeof AttachSupplierBackingInp
 export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
 export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
 export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSchema>;
+export type DocumentIssue = z.infer<typeof DocumentIssueSchema>;
+export type FlagCertificationDocumentInput = z.infer<typeof FlagCertificationDocumentInputSchema>;
+export type ClearCertificationDocumentInput = z.infer<typeof ClearCertificationDocumentInputSchema>;
 export type StartCsvImportInput = z.infer<typeof StartCsvImportInputSchema>;
 
 /**

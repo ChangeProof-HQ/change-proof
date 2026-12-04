@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import {
+  ClearCertificationDocumentInputSchema,
   CreateCertificationBaseSchema,
   CreatePartInputSchema,
   CreateSupplierInputSchema,
   DeleteCertificationInputSchema,
   DeletePartInputSchema,
   DeleteSupplierInputSchema,
+  FlagCertificationDocumentInputSchema,
   GetCertificationInputSchema,
   GetCsvImportStatusInputSchema,
   GetPartInputSchema,
@@ -113,6 +115,16 @@ export const RevokeCertificationRequestSchema = RevokeCertificationInputSchema.o
 export const VerifyCertificationRequestSchema = VerifyCertificationInputSchema.omit(ContextFields)
   .extend(Idempotency)
   .strict();
+export const FlagCertificationDocumentRequestSchema = FlagCertificationDocumentInputSchema.omit(
+  ContextFields,
+)
+  .extend(Idempotency)
+  .strict();
+export const ClearCertificationDocumentRequestSchema = ClearCertificationDocumentInputSchema.omit(
+  ContextFields,
+)
+  .extend(Idempotency)
+  .strict();
 
 export const GetWatchlistRequestSchema = GetWatchlistInputSchema.omit(ReadContextFields).strict();
 
@@ -213,6 +225,20 @@ export const CertificationOutputSchema = z.object({
   issuedAt: z.string(),
   expiresAt: z.string(),
   status: z.enum(['valid', 'expiring', 'expired', 'revoked', 'unverified', 'superseded']),
+  documentStatus: z.enum(['accepted', 'incorrect']),
+  documentIssue: z
+    .enum([
+      'wrong_supplier',
+      'wrong_part',
+      'wrong_facility',
+      'wrong_certification_type',
+      'unreadable_evidence',
+      'other',
+    ])
+    .optional(),
+  documentIssueNote: z.string().optional(),
+  documentFlaggedBy: z.string().optional(),
+  documentFlaggedAt: z.string().optional(),
   evidenceUrl: z.string().optional(),
   verifiedBy: z.string().optional(),
   verifiedAt: z.string().optional(),
@@ -220,7 +246,6 @@ export const CertificationOutputSchema = z.object({
   updatedAt: z.string(),
   effectiveStatus: z.enum(['valid', 'expiring', 'expired', 'revoked', 'unverified', 'superseded']),
   canClearGap: z.boolean(),
-  documentStatus: z.enum(['ok', 'incorrect']),
   supplierName: z.string().optional(),
   partNumber: z.string().optional(),
 });
@@ -262,7 +287,7 @@ export const WatchlistItemOutputSchema = z.object({
   effectiveStatus: z
     .enum(['valid', 'expiring', 'expired', 'revoked', 'unverified', 'superseded'])
     .nullable(),
-  documentStatus: z.enum(['ok', 'incorrect']),
+  documentStatus: z.enum(['accepted', 'incorrect']),
   certification: CertificationOutputSchema.optional(),
   supplierId: z.string(),
   supplierCode: z.string().optional(),

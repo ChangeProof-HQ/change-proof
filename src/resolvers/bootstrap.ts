@@ -6,6 +6,7 @@ import {
   createAtlassianNotificationClient,
   createIntegrationAdapter,
   extractConfluencePageId,
+  type AccessStatus,
   type ForgeApiProvider,
   type IntegrationAdapter,
   type JiraClient,
@@ -46,7 +47,12 @@ import {
   createNotificationService,
   type NotificationService,
 } from '../services/notification';
-import { createRegistryService, type RegistryService } from '../services/registry';
+import {
+  createRegistryService,
+  type BackingLinkPort,
+  type BackingReachability,
+  type RegistryService,
+} from '../services/registry';
 import {
   createConfigServiceAgentPort,
   createImpactAgentService,
@@ -123,6 +129,8 @@ const DDL_STATEMENTS = [
     status VARCHAR(32) NOT NULL,
     risk_tier VARCHAR(32) NOT NULL,
     owner_id VARCHAR(128) NOT NULL,
+    jira_issue_key VARCHAR(32),
+    confluence_page_id VARCHAR(64),
     contact_name VARCHAR(255),
     contact_email VARCHAR(255),
     created_at VARCHAR(32) NOT NULL,
@@ -146,22 +154,26 @@ const DDL_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS certification_record (
     cloud_id VARCHAR(64) NOT NULL,
     id VARCHAR(64) NOT NULL,
-    name VARCHAR(255) NOT NULL,
     certification_type VARCHAR(64) NOT NULL,
+    certificate_number VARCHAR(255) NOT NULL,
     scope VARCHAR(64) NOT NULL,
     part_id VARCHAR(64),
     supplier_id VARCHAR(64),
-    issuing_body VARCHAR(255) NOT NULL,
-    certificate_number VARCHAR(255),
-    status VARCHAR(32) NOT NULL,
-    effective_date VARCHAR(32) NOT NULL,
+    issued_at VARCHAR(32) NOT NULL,
     expires_at VARCHAR(32) NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    document_status VARCHAR(32) NOT NULL DEFAULT 'accepted',
+    document_issue VARCHAR(64),
+    document_issue_note TEXT,
+    document_flagged_by VARCHAR(128),
+    document_flagged_at VARCHAR(32),
     evidence_url VARCHAR(1024),
     verified_by VARCHAR(128),
     verified_at VARCHAR(32),
     created_at VARCHAR(32) NOT NULL,
     updated_at VARCHAR(32) NOT NULL,
-    PRIMARY KEY (cloud_id, id)
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_certification_record_cloud_document (cloud_id, document_status)
   )`,
   `CREATE TABLE IF NOT EXISTS change_record (
     cloud_id VARCHAR(64) NOT NULL,
@@ -319,6 +331,20 @@ const MIGRATION_STATEMENTS: string[] = [
   'ALTER TABLE app_config ADD COLUMN approval_policy TEXT NULL',
   'ALTER TABLE packet ADD COLUMN required_roles TEXT NULL',
   'ALTER TABLE packet ADD COLUMN approval_due_at VARCHAR(32) NULL',
+  'ALTER TABLE supplier_record ADD COLUMN jira_issue_key VARCHAR(32) NULL',
+  'ALTER TABLE supplier_record ADD COLUMN confluence_page_id VARCHAR(64) NULL',
+  // Registry schema alignment for installations created before the certification record
+  // carried scope targets, issue dates, and the persisted document review (FEAT-010).
+  'ALTER TABLE certification_record MODIFY COLUMN name VARCHAR(255) NULL',
+  'ALTER TABLE certification_record MODIFY COLUMN issuing_body VARCHAR(255) NULL',
+  'ALTER TABLE certification_record MODIFY COLUMN effective_date VARCHAR(32) NULL',
+  'ALTER TABLE certification_record ADD COLUMN issued_at VARCHAR(32) NULL',
+  "ALTER TABLE certification_record ADD COLUMN document_status VARCHAR(32) NOT NULL DEFAULT 'accepted'",
+  'ALTER TABLE certification_record ADD COLUMN document_issue VARCHAR(64) NULL',
+  'ALTER TABLE certification_record ADD COLUMN document_issue_note TEXT NULL',
+  'ALTER TABLE certification_record ADD COLUMN document_flagged_by VARCHAR(128) NULL',
+  'ALTER TABLE certification_record ADD COLUMN document_flagged_at VARCHAR(32) NULL',
+  'CREATE INDEX idx_certification_record_cloud_document ON certification_record (cloud_id, document_status)',
 ];
 
 export function createProductionForgeApiProvider(): ForgeApiProvider {
@@ -353,7 +379,7 @@ export function createProductionSqlDatabase(): SqlDatabase {
   let initPromise: Promise<void> | null = null;
   const logger = createLogger({ correlationId: 'bootstrap-sql', resolver: 'ForgeSqlDatabase' });
 
-  const SCHEMA_KVS_KEY = 'schema_initialized_v4_2';
+  const SCHEMA_KVS_KEY = 'schema_initialized_v4_3';
 
   async function executeDdlWithRetry(
     statement: string,
@@ -709,6 +735,46 @@ export function createProductionDiscoveryPort(
   };
 }
 
+/** Maps the integration access status onto the registry backing reachability (FEAT-009). */
+export function backingReachabilityFromAccessStatus(status: AccessStatus): BackingReachability {
+  switch (status) {
+    case 'available':
+      return 'available';
+    case 'missing':
+      return 'missing';
+    case 'restricted':
+      return 'restricted';
+    case 'unavailable':
+    case 'unverified':
+    case 'unknown':
+    default:
+      return 'unknown';
+  }
+}
+
+/**
+ * Production backing-link port. Resolution runs through the two-probe readability adapter so a
+ * deleted item is Missing, an unreadable one is Restricted, and a probe failure is Unknown.
+ * Creating a new Jira issue or Confluence page is not a capability this product ships.
+ */
+export function createProductionBackingLinkPort(integration: IntegrationAdapter): BackingLinkPort {
+  return {
+    async createBackingLink() {
+      throw new Error('Creating Jira issues and Confluence pages is not available.');
+    },
+    async resolveBackingReference({ correlationId, target, reference }) {
+      const result = await integration.readability.probe({
+        artifactType: target === 'jira' ? 'jira_work_item' : 'confluence_page',
+        artifactRef: reference,
+        relationships: ['references'],
+        source: 'manual',
+        correlationId,
+      });
+      return { reachability: backingReachabilityFromAccessStatus(result.accessStatus) };
+    },
+  };
+}
+
 export interface ProductionServices {
   configService: ConfigService;
   changeImpactService: ReturnType<typeof createChangeImpactService>;
@@ -811,6 +877,12 @@ export function getProductionServices(): ProductionServices {
 
   const registryService = createRegistryService({
     db,
+    backingLinks: createProductionBackingLinkPort(integration),
+    certificationAccess: {
+      async canEditCertification() {
+        return true;
+      },
+    },
     importJobs: createProductionCsvImportJobStore(),
     asyncDispatcher: createProductionCsvImportDispatcher(),
     notifications: {
@@ -1105,6 +1177,9 @@ export function initializeProductionResolvers(): void {
     registryService: services.registryService,
     auth: {
       async canAccessRegistry() {
+        return true;
+      },
+      async canEditCertification() {
         return true;
       },
     },

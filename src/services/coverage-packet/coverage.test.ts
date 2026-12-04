@@ -494,6 +494,52 @@ describe('Pure coverage calculation and gap detection (FEAT-003, NFR-006, NFR-03
     expect(summaryNoImpl.certificateExpiryEvaluation).toBe('not_evaluated');
     expect(summaryNoImpl.isPartialCoverage).toBe(true);
   });
+
+  it('raises an incorrect_certificate gap for a flagged linked certificate and none for a superseded one (FEAT-010)', () => {
+    const change = makeChange({ implementationDate: '2026-06-01T00:00:00.000Z' });
+    const artifacts: ImpactArtifact[] = [
+      makeArtifact({
+        id: 'art-flagged',
+        artifactType: 'certification_record',
+        artifactRef: 'CERT-FLAGGED',
+        relationships: ['certifies'],
+        disposition: 'affected',
+      }),
+      makeArtifact({
+        id: 'art-superseded',
+        artifactType: 'certification_record',
+        artifactRef: 'CERT-SUPERSEDED',
+        relationships: ['certifies'],
+        disposition: 'affected',
+      }),
+    ];
+
+    const detected = detectGaps({
+      change,
+      artifacts,
+      config: { coverageThreshold: 90, staleDocumentDays: 30 },
+      referenceTime: '2026-01-15T00:00:00.000Z',
+      certificationExpiries: [
+        {
+          artifactRef: 'CERT-FLAGGED',
+          expiresAt: '2027-01-01',
+          effectiveStatus: 'valid',
+          documentStatus: 'incorrect',
+        },
+        {
+          artifactRef: 'CERT-SUPERSEDED',
+          expiresAt: '2025-01-01',
+          effectiveStatus: 'superseded',
+          documentStatus: 'incorrect',
+        },
+      ],
+    });
+
+    const incorrectGaps = detected.filter((gap) => gap.gapType === 'incorrect_certificate');
+    expect(incorrectGaps).toHaveLength(1);
+    expect(incorrectGaps[0]?.artifactRef).toBe('CERT-FLAGGED');
+    expect(incorrectGaps[0]?.severity).toBe('high');
+  });
 });
 
 describe('CoveragePacketService persistence, resolution, and tenant isolation', () => {
@@ -506,7 +552,12 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
     registryCoverage?: {
       missingSupplier: boolean;
       missingCertification: boolean;
-      certifications: Array<{ artifactRef: string; expiresAt: string; effectiveStatus?: string }>;
+      certifications: Array<{
+        artifactRef: string;
+        expiresAt: string;
+        effectiveStatus?: string;
+        documentStatus?: 'accepted' | 'incorrect';
+      }>;
     } | null;
   }) {
     const { db, raw } = createMigrationTestDb();

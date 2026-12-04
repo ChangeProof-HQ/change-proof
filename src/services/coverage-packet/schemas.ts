@@ -9,6 +9,7 @@ export const CoverageGapTypeSchema = z.enum([
   'missing_owner',
   'missing_evidence',
   'expiring_certification',
+  'incorrect_certificate',
   'stale_document',
   'orphan_page',
   'ambiguous_link',

@@ -8,6 +8,7 @@ import {
   CalculateCoverageResponseSchema,
   CertificationDetailSchema,
   CertificationRecordSchema,
+  ClearCertificationDocumentInputSchema,
   ChangeRecordSchema,
   CoverageSummarySchema,
   CreateCertificationInputSchema,
@@ -18,6 +19,7 @@ import {
   GetWatchlistParamsSchema,
   ExportAuditCsvResponseSchema,
   ExportPacketPdfResponseSchema,
+  FlagCertificationDocumentInputSchema,
   GetScanStatusResponseSchema,
   ImpactArtifactSchema,
   ListApprovalsResponseSchema,
@@ -60,6 +62,7 @@ import {
   type CalculateCoverageResponse,
   type CertificationDetail,
   type CertificationRecord,
+  type ClearCertificationDocumentInput,
   type ChangeRecord,
   type CoverageSummary,
   type CreateCertificationInput,
@@ -69,6 +72,7 @@ import {
   type CsvImportSummary,
   type ExportAuditCsvResponse,
   type ExportPacketPdfResponse,
+  type FlagCertificationDocumentInput,
   type GetScanStatusResponse,
   type ImpactArtifact,
   type LinkSupplierInput,
@@ -476,7 +480,17 @@ export interface RegistryApiClient {
   getCertification: (certificationId: string) => Promise<CertificationDetail>;
   createCertification: (input: CreateCertificationInput) => Promise<CertificationRecord>;
   renewCertification: (input: RenewCertificationInput) => Promise<CertificationRecord>;
-  getCertificationWatchlist: (params?: { status?: string; limit?: number }) => Promise<Watchlist>;
+  flagCertificationDocument: (
+    input: FlagCertificationDocumentInput,
+  ) => Promise<CertificationRecord>;
+  clearCertificationDocument: (
+    input: ClearCertificationDocumentInput,
+  ) => Promise<CertificationRecord>;
+  getCertificationWatchlist: (params?: {
+    status?: string;
+    documentStatus?: string;
+    limit?: number;
+  }) => Promise<Watchlist>;
   startCsvImport: (input: StartCsvImportInput) => Promise<CsvImportSummary>;
   getCsvImportStatus: (jobId: string) => Promise<CsvImportSummary>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
@@ -537,9 +551,24 @@ export function createBridgeRegistryClient(): RegistryApiClient {
       const raw = await invokeBridge<unknown>('renewCertification', validated);
       return CertificationRecordSchema.parse(raw);
     },
+    async flagCertificationDocument(
+      input: FlagCertificationDocumentInput,
+    ): Promise<CertificationRecord> {
+      const validated = FlagCertificationDocumentInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('flagCertificationDocument', validated);
+      return CertificationRecordSchema.parse(raw);
+    },
+    async clearCertificationDocument(
+      input: ClearCertificationDocumentInput,
+    ): Promise<CertificationRecord> {
+      const validated = ClearCertificationDocumentInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('clearCertificationDocument', validated);
+      return CertificationRecordSchema.parse(raw);
+    },
     async getCertificationWatchlist(
       params: {
         status?: string;
+        documentStatus?: string;
         limit?: number;
       } = {},
     ): Promise<Watchlist> {

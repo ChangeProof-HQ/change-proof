@@ -70,6 +70,40 @@
       ],
       "description": "Current certificate state."
     },
+    "documentStatus": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "incorrect"
+      ],
+      "description": "Whether the evidence attached to the certificate has been rejected as not covering its recorded scope target. Every certificate starts accepted; a reviewer sets incorrect when the evidence names a different supplier, part, or facility. Independent of status: an incorrect certificate may also be Valid or Expired."
+    },
+    "documentIssue": {
+      "type": "string",
+      "enum": [
+        "wrong_supplier",
+        "wrong_part",
+        "wrong_facility",
+        "wrong_certification_type",
+        "unreadable_evidence",
+        "other"
+      ],
+      "description": "Why the evidence was rejected. Present only when documentStatus is incorrect."
+    },
+    "documentIssueNote": {
+      "type": "string",
+      "description": "Reviewer note explaining the rejection. Present only when documentStatus is incorrect.",
+      "maxLength": 1000
+    },
+    "documentFlaggedBy": {
+      "type": "string",
+      "description": "Atlassian account ID of the reviewer who flagged the evidence. Present only when documentStatus is incorrect. Personal data."
+    },
+    "documentFlaggedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the evidence was flagged in UTC. Present only when documentStatus is incorrect."
+    },
     "evidenceUrl": {
       "type": "string",
       "format": "uri",
@@ -104,6 +138,7 @@
     "issuedAt",
     "expiresAt",
     "status",
+    "documentStatus",
     "createdAt",
     "updatedAt"
   ]

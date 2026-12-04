@@ -10,6 +10,25 @@ const standaloneSupplierBacking = new Map<
 >();
 
 /**
+ * Document review saved while the UI runs standalone, so the drawer refetch after flagging or
+ * clearing shows the stored review instead of the seed fixture (FEAT-010).
+ */
+const standaloneDocumentReview = new Map<
+  string,
+  {
+    documentStatus: 'accepted' | 'incorrect';
+    documentIssue?: string;
+    documentIssueNote?: string;
+    documentFlaggedBy?: string;
+    documentFlaggedAt?: string;
+    evidenceUrl?: string;
+    verifiedBy?: string;
+    verifiedAt?: string;
+    canClearGap?: boolean;
+  }
+>();
+
+/**
  * Invokes a Forge bridge resolver function, or returns safe mock data in standalone mode.
  *
  * This is the only module in the Custom UI allowed to call `@forge/bridge` `invoke`
@@ -110,7 +129,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       updatedAt: day(-299),
       effectiveStatus: 'expiring',
       canClearGap: true,
-      documentStatus: 'ok',
+      documentStatus: 'accepted',
       supplierName: 'Acme Precision',
     },
     {
@@ -129,7 +148,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       updatedAt: day(-419),
       effectiveStatus: 'expired',
       canClearGap: false,
-      documentStatus: 'ok',
+      documentStatus: 'accepted',
       supplierName: 'Orbit Castings',
     },
     {
@@ -147,11 +166,22 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       createdAt: day(-39),
       updatedAt: day(-39),
       effectiveStatus: 'valid',
-      canClearGap: true,
-      documentStatus: 'ok',
+      canClearGap: false,
+      documentStatus: 'incorrect',
+      documentIssue: 'wrong_facility',
+      documentIssueNote: 'The evidence names the Suzhou plant, not the recorded facility.',
+      documentFlaggedBy: 'acc-sam',
+      documentFlaggedAt: day(-2),
       partNumber: 'PN-100',
     },
   ];
+
+  for (const cert of mockCertifications) {
+    const review = standaloneDocumentReview.get(cert.id);
+    if (review) {
+      Object.assign(cert, review);
+    }
+  }
 
   const mockParts = [
     {
@@ -207,7 +237,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     {
       status: 'expiring',
       effectiveStatus: 'expiring',
-      documentStatus: 'ok',
+      documentStatus: 'accepted',
       certification: mockCertifications[0],
       supplierId: 'sup-1',
       supplierCode: 'ACM-01',
@@ -218,7 +248,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     {
       status: 'expired',
       effectiveStatus: 'expired',
-      documentStatus: 'ok',
+      documentStatus: 'accepted',
       certification: mockCertifications[1],
       supplierId: 'sup-2',
       supplierCode: 'ORB-07',
@@ -229,7 +259,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     {
       status: 'missing',
       effectiveStatus: null,
-      documentStatus: 'ok',
+      documentStatus: 'accepted',
       supplierId: 'sup-3',
       supplierCode: 'NOV-03',
       supplierName: 'Nova Fasteners',
@@ -237,7 +267,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     {
       status: 'valid',
       effectiveStatus: 'valid',
-      documentStatus: 'ok',
+      documentStatus: 'incorrect',
       certification: mockCertifications[2],
       supplierId: 'sup-1',
       supplierCode: 'ACM-01',
@@ -452,6 +482,46 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         createdAt: now,
         updatedAt: now,
       } as unknown as T;
+
+    case 'flagCertificationDocument': {
+      const cert =
+        mockCertifications.find((item) => item.id === p.certificationId) ?? mockCertifications[0];
+      if (cert) {
+        const review = {
+          documentStatus: 'incorrect' as const,
+          documentIssue: (p.documentIssue as string) ?? 'other',
+          documentIssueNote:
+            typeof p.documentIssueNote === 'string' ? p.documentIssueNote : undefined,
+          documentFlaggedBy: 'acc-maya',
+          documentFlaggedAt: now,
+          canClearGap: false,
+        };
+        standaloneDocumentReview.set(cert.id, review);
+        Object.assign(cert, review);
+      }
+      return { ...cert } as unknown as T;
+    }
+
+    case 'clearCertificationDocument': {
+      const cert =
+        mockCertifications.find((item) => item.id === p.certificationId) ?? mockCertifications[0];
+      if (cert) {
+        const review = {
+          documentStatus: 'accepted' as const,
+          documentIssue: undefined,
+          documentIssueNote: undefined,
+          documentFlaggedBy: undefined,
+          documentFlaggedAt: undefined,
+          evidenceUrl: (p.evidenceUrl as string) ?? cert.evidenceUrl,
+          verifiedBy: 'acc-maya',
+          verifiedAt: now,
+          canClearGap: cert.effectiveStatus === 'valid' || cert.effectiveStatus === 'expiring',
+        };
+        standaloneDocumentReview.set(cert.id, review);
+        Object.assign(cert, review);
+      }
+      return { ...cert } as unknown as T;
+    }
 
     case 'getCertificationWatchlist':
       return { items: mockWatchlist, total: mockWatchlist.length } as unknown as T;

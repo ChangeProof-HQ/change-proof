@@ -220,6 +220,21 @@ export function detectGaps(input: GapDetectionInput): DetectedGapSpec[] {
         }
       }
     }
+    if (artifact.artifactType === 'certification_record') {
+      const expiry = input.certificationExpiries?.find(
+        (entry) => entry.artifactRef === artifact.artifactRef,
+      );
+      // FEAT-010: a flagged certificate linked to the change keeps an open gap until its
+      // evidence is cleared or the gap is accepted; a superseded record raises no gap.
+      if (expiry?.documentStatus === 'incorrect' && expiry.effectiveStatus !== 'superseded') {
+        detected.push({
+          gapType: 'incorrect_certificate',
+          artifactRef: artifact.artifactRef,
+          description: `Certification ${artifact.artifactRef} is flagged as an incorrect document and cannot clear a gap until replacement evidence is verified.`,
+          severity: 'high',
+        });
+      }
+    }
   }
 
   return detected.sort(compareGapsCanonical);

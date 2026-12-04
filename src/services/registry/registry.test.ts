@@ -77,6 +77,11 @@ function createSqliteTestDb(): TestDb {
       issued_at TEXT NOT NULL,
       expires_at TEXT NOT NULL,
       status TEXT NOT NULL,
+      document_status TEXT NOT NULL DEFAULT 'accepted',
+      document_issue TEXT,
+      document_issue_note TEXT,
+      document_flagged_by TEXT,
+      document_flagged_at TEXT,
       evidence_url TEXT,
       verified_by TEXT,
       verified_at TEXT,
@@ -900,5 +905,189 @@ describe('RegistryService', () => {
     expect(serialized).not.toContain('sentinel@example.com');
     expect(serialized).not.toContain('Sentinel Person');
     expect(serialized).not.toContain('SUP-SECRET');
+  });
+
+  it('persists and clears the Incorrect document flag with replacement evidence (FEAT-010)', async () => {
+    const supplier = await createSupplier();
+    const created = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-FLAG-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      evidenceUrl: 'https://docs.example/original.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const flagged = await service.flagCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: created.value.id,
+      documentIssue: 'wrong_supplier',
+      documentIssueNote: 'The evidence names Orbit Castings.',
+    });
+    expect(flagged.ok).toBe(true);
+    if (!flagged.ok) return;
+    expect(flagged.value).toMatchObject({
+      documentStatus: 'incorrect',
+      documentIssue: 'wrong_supplier',
+      documentIssueNote: 'The evidence names Orbit Castings.',
+      documentFlaggedBy: 'acc-maya',
+      documentFlaggedAt: FIXED_NOW,
+      status: 'valid',
+    });
+
+    const detail = await service.getCertification({
+      cloudId: CLOUD,
+      certificationId: created.value.id,
+    });
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.certification.documentStatus).toBe('incorrect');
+      expect(detail.value.certification.canClearGap).toBe(false);
+    }
+
+    const validOnly = await service.getWatchlist({ cloudId: CLOUD, status: 'valid' });
+    expect(validOnly.ok).toBe(true);
+    if (validOnly.ok) {
+      expect(validOnly.value.items.map((item) => item.certification?.id)).not.toContain(
+        created.value.id,
+      );
+    }
+
+    const incorrectOnly = await service.getWatchlist({
+      cloudId: CLOUD,
+      documentStatus: 'incorrect',
+    });
+    expect(incorrectOnly.ok).toBe(true);
+    if (incorrectOnly.ok) {
+      expect(incorrectOnly.value.items[0]?.certification?.id).toBe(created.value.id);
+      expect(incorrectOnly.value.items[0]?.documentStatus).toBe('incorrect');
+    }
+
+    const unchanged = await service.clearCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: created.value.id,
+      evidenceUrl: 'https://docs.example/original.pdf',
+    });
+    expect(unchanged.ok).toBe(false);
+    if (!unchanged.ok) {
+      expect(unchanged.error.code).toBe('VALIDATION_ERROR');
+    }
+
+    const cleared = await service.clearCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: created.value.id,
+      evidenceUrl: 'https://docs.example/replacement.pdf',
+    });
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) {
+      expect(cleared.value).toMatchObject({
+        documentStatus: 'accepted',
+        evidenceUrl: 'https://docs.example/replacement.pdf',
+        verifiedBy: 'acc-maya',
+        verifiedAt: FIXED_NOW,
+        status: 'valid',
+      });
+      expect(cleared.value.documentIssue).toBeUndefined();
+      expect(cleared.value.documentFlaggedBy).toBeUndefined();
+    }
+  });
+
+  it('keeps a flagged certificate flag when renewal supersedes it (FEAT-010)', async () => {
+    const supplier = await createSupplier();
+    const created = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-SUPERSEDE-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      evidenceUrl: 'https://docs.example/iso-1.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await service.flagCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: created.value.id,
+      documentIssue: 'wrong_part',
+    });
+
+    const renewed = await service.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: created.value.id,
+      certificateNumber: 'ISO-SUPERSEDE-2',
+      issuedAt: '2027-01-01',
+      expiresAt: '2029-01-01',
+      evidenceUrl: 'https://docs.example/iso-2.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(renewed.ok).toBe(true);
+
+    const prior = await service.getCertification({
+      cloudId: CLOUD,
+      certificationId: created.value.id,
+    });
+    expect(prior.ok).toBe(true);
+    if (prior.ok) {
+      expect(prior.value.certification.status).toBe('superseded');
+      expect(prior.value.certification.documentStatus).toBe('incorrect');
+    }
+  });
+
+  it('denies a user without certification edit access (FEAT-010, NFR-017)', async () => {
+    const supplier = await createSupplier();
+    const created = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-ACCESS-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const restricted = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      certificationAccess: {
+        async canEditCertification() {
+          return false;
+        },
+      },
+    });
+
+    const flagged = await restricted.flagCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: created.value.id,
+      documentIssue: 'wrong_facility',
+    });
+    expect(flagged.ok).toBe(false);
+    if (!flagged.ok) {
+      expect(flagged.error.code).toBe('FORBIDDEN');
+    }
   });
 });
