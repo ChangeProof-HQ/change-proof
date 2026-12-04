@@ -421,6 +421,21 @@ export interface PacketAuditPort {
   }): Promise<Result<void>>;
 }
 
+/**
+ * FEAT-012: event-time notification when a packet is issued and needs approval.
+ * Recipient resolution, channel preference, deduplication, and access-loss
+ * suppression stay with the Notification Service.
+ */
+export interface PacketNotificationPort {
+  approvalRequested(params: {
+    cloudId: string;
+    correlationId: string;
+    changeId: string;
+    packetId: string;
+    recipientIds: string[];
+  }): Promise<void>;
+}
+
 export interface CoveragePacketServiceDependencies {
   db: SqlDatabase;
   changeReadPort: ChangeCoverageReadPort;
@@ -430,6 +445,7 @@ export interface CoveragePacketServiceDependencies {
   partReadPort?: PartReadPort;
   confluencePacketPort?: ConfluencePacketPort;
   packetAuditPort?: PacketAuditPort;
+  notifications?: PacketNotificationPort;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;

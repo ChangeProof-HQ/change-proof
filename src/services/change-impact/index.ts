@@ -540,6 +540,7 @@ export function createChangeImpactService(
             readability: deps.readability,
             scanProgress: deps.scanProgress,
             asyncDispatcher: deps.asyncDispatcher,
+            notifications: deps.notifications,
             logger: deps.logger,
             now,
             generateId,

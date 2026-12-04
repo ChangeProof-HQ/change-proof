@@ -359,6 +359,79 @@ describe('CoveragePacketService — CCB Packet, Versioning & PDF Export (FEAT-00
     }
   });
 
+  it('requests approval at issue time through the notification port (FEAT-012)', async () => {
+    const { db, raw } = createMigrationTestDb();
+    seedChangeAndRun(raw);
+
+    let seq = 0;
+    const state = {
+      change: makeChange(),
+      artifacts: [makeArtifact()],
+      latestRun: { runId: 'run-1', status: 'complete' as CoverageRunStatus, partialReasons: [] },
+    };
+    const ports = makePorts(state);
+    const approvalRequests: Array<{
+      changeId: string;
+      packetId: string;
+      recipientIds: string[];
+    }> = [];
+
+    const service = createCoveragePacketService({
+      db,
+      ...ports,
+      configPort: {
+        ...ports.configPort,
+        async getApprovalPolicy() {
+          return {
+            ok: true,
+            value: {
+              rules: {},
+              defaultVotingDays: 3,
+              roleAssignees: {
+                engineering: ['acc-eng'],
+                quality: ['acc-quality'],
+              },
+            },
+          };
+        },
+      },
+      notifications: {
+        async approvalRequested(params) {
+          approvalRequests.push({
+            changeId: params.changeId,
+            packetId: params.packetId,
+            recipientIds: params.recipientIds,
+          });
+        },
+      },
+      now: () => '2026-02-01T10:00:00.000Z',
+      generateId: () => `id-${++seq}`,
+    });
+
+    const generated = await service.generatePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(generated.ok).toBe(true);
+
+    const issued = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(issued.ok).toBe(true);
+    if (!issued.ok) return;
+
+    expect(approvalRequests).toHaveLength(1);
+    expect(approvalRequests[0]?.changeId).toBe('chg-1');
+    expect(approvalRequests[0]?.packetId).toBe(issued.value.packet.id);
+    expect([...(approvalRequests[0]?.recipientIds ?? [])].sort()).toEqual([
+      'acc-eng',
+      'acc-quality',
+    ]);
+  });
+
   it('requires a recorded reason to issue a stale packet and records it as an audit event', async () => {
     const { db, raw } = createMigrationTestDb();
     seedChangeAndRun(raw);

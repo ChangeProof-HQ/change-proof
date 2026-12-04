@@ -309,11 +309,27 @@ export interface AuditArtifactVisibilityPort {
   }): Promise<ReadonlySet<string>>;
 }
 
+/**
+ * FEAT-012: event-time notification when an approval decision is recorded.
+ * Recipient resolution, channel preference, deduplication, and access-loss
+ * suppression stay with the Notification Service.
+ */
+export interface ApprovalNotificationPort {
+  approvalDecisionRecorded(params: {
+    cloudId: string;
+    correlationId: string;
+    changeId: string;
+    approvalId: string;
+    packetId?: string;
+  }): Promise<void>;
+}
+
 export interface ApprovalAuditServiceDependencies {
   db: SqlDatabase;
   changePacketPort?: ApprovalChangePacketPort;
   membershipPort?: ApproverMembershipPort;
   artifactVisibilityPort?: AuditArtifactVisibilityPort;
+  notifications?: ApprovalNotificationPort;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;

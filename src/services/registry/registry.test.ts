@@ -633,6 +633,50 @@ describe('RegistryService', () => {
     }
   });
 
+  it('emits a renewal notification at the moment the certificate is renewed (FEAT-012)', async () => {
+    const supplier = await createSupplier();
+    const prior = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-NOTIFY-OLD',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2024-01-01',
+      expiresAt: '2026-02-01',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(prior.ok).toBe(true);
+    if (!prior.ok) return;
+
+    const renewedIds: string[] = [];
+    const notifyingService = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      notifications: {
+        async certificationRenewed({ certificationId }) {
+          renewedIds.push(certificationId);
+        },
+      },
+    });
+
+    const renewed = await notifyingService.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: prior.value.id,
+      certificateNumber: 'ISO-NOTIFY-NEW',
+      issuedAt: '2026-01-10',
+      expiresAt: '2028-01-10',
+      evidenceUrl: 'https://example.com/new.pdf',
+    });
+
+    expect(renewed.ok).toBe(true);
+    if (!renewed.ok) return;
+    expect(renewedIds).toEqual([renewed.value.id]);
+  });
+
   it('requires new evidence before a revoked certificate can return to Valid (FEAT-010)', async () => {
     const supplier = await createSupplier();
     const created = await service.createCertification({

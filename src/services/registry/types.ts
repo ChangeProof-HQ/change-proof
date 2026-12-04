@@ -251,6 +251,19 @@ export interface AsyncCsvImportDispatcherPort {
   enqueueCsvImportBatch(payload: CsvImportBatchPayload): Promise<void>;
 }
 
+/**
+ * FEAT-012: event-time notification when a certification is renewed.
+ * The port carries only the identifier; the Notification Service owns recipient
+ * resolution, channel preference, deduplication, and access-loss suppression.
+ */
+export interface RegistryNotificationPort {
+  certificationRenewed(params: {
+    cloudId: string;
+    correlationId: string;
+    certificationId: string;
+  }): Promise<void>;
+}
+
 export interface BackingLinkPort {
   createBackingLink(input: {
     cloudId: string;
@@ -363,6 +376,7 @@ export interface RegistryServiceDependencies {
   backingLinks?: BackingLinkPort;
   importJobs?: CsvImportJobStorePort;
   asyncDispatcher?: AsyncCsvImportDispatcherPort;
+  notifications?: RegistryNotificationPort;
 }
 
 export interface RegistryService {

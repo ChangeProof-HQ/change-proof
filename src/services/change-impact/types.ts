@@ -374,6 +374,20 @@ export interface AsyncScanDispatcherPort {
   enqueueScanBatch(payload: ScanBatchEventPayload): Promise<void>;
 }
 
+/**
+ * FEAT-012: event-time notification emitted when a scan finishes. The Change
+ * Impact Service owns detection of completion; the Notification Service owns
+ * channel preference, deduplication, and access-loss suppression.
+ */
+export interface ChangeImpactNotificationPort {
+  scanCompleted(params: {
+    cloudId: string;
+    correlationId: string;
+    changeId: string;
+    ownerId: string;
+  }): Promise<void>;
+}
+
 export interface ChangeListResult {
   items: ChangeRecord[];
   total: number;
@@ -416,6 +430,8 @@ export interface ChangeImpactServiceDependencies {
   registryDiscovery?: RegistryDiscoveryPort;
   /** Optional FEAT-011 drift probe; `checkChangeDrift` fails typed when absent. */
   driftProbe?: DriftProbePort;
+  /** Optional FEAT-012 event-time notifications; absent means no push on completion. */
+  notifications?: ChangeImpactNotificationPort;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;

@@ -55,6 +55,9 @@ modules:
       handler: resolvers/changes/scanWorker.handler
     - key: mcp-server
       handler: agent/mcp/index.handler
+    - key: registry-import-worker
+      handler: resolvers/registry/csvImportWorker.handler
+      timeoutSeconds: 300
     - key: notification-scheduler
       handler: resolvers/notifications/scheduled.handler
       timeoutSeconds: 300
@@ -103,10 +106,25 @@ modules:
       resolver:
         function: scan-worker
         method: processScanBatch
+    - key: registry-import-consumer
+      queue: registry-import-queue
+      resolver:
+        function: registry-import-worker
+        method: processCsvImportBatch
   scheduledTrigger:
-    - key: changeproof-notification-sweep
+    # The five-minute run also drains the queued email retry backlog (FEAT-012).
+    - key: changeproof-disposition-due-reminder
       function: notification-scheduler
       interval: fiveMinute
+    - key: changeproof-disposition-overdue-escalation
+      function: notification-scheduler
+      interval: hour
+    - key: changeproof-certification-watchlist
+      function: notification-scheduler
+      interval: day
+    - key: changeproof-packet-approval-sweep
+      function: notification-scheduler
+      interval: hour
     - key: changeproof-drift-sweep
       function: notification-scheduler
       interval: hour
