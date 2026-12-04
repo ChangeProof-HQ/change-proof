@@ -183,11 +183,26 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
     const searchInput = screen.getByPlaceholderText(/search by key, title, or part/i);
     fireEvent.change(searchInput, { target: { value: 'NOMATCH' } });
 
+    // The search input debounces the URL write before the filtered query runs. Wait for that
+    // causal chain rather than racing the scheduler on a loaded machine (issue 166).
+    await waitFor(
+      () => {
+        expect(listChanges).toHaveBeenCalledWith(expect.objectContaining({ search: 'NOMATCH' }));
+      },
+      { timeout: 5000 },
+    );
     expect(
-      await screen.findByRole('heading', { level: 2, name: 'No matching changes' }),
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: 'No matching changes' },
+        { timeout: 5000 },
+      ),
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('url-probe').textContent).toBe('/');
+    });
     expect(await screen.findByRole('link', { name: 'ENG-101' })).toBeInTheDocument();
   });
 
@@ -459,16 +474,27 @@ describe('ImpactWorkspace & routing (FEAT-001, FEAT-003, 01-impact-workspace.md,
 
     renderImpactWorkspace({ listChanges, createChange: vi.fn() }, ['/?search=NOMATCH&risk=high']);
 
-    expect(
-      await screen.findByRole('heading', { level: 2, name: 'No matching changes' }),
-    ).toBeInTheDocument();
-    expect(listChanges).toHaveBeenCalledWith(
-      expect.objectContaining({ search: 'NOMATCH', riskLevel: 'high' }),
+    await waitFor(
+      () => {
+        expect(listChanges).toHaveBeenCalledWith(
+          expect.objectContaining({ search: 'NOMATCH', riskLevel: 'high' }),
+        );
+        expect(screen.getByTestId('url-probe')).toHaveTextContent('/?search=NOMATCH&risk=high');
+      },
+      { timeout: 5000 },
     );
-    expect(screen.getByTestId('url-probe')).toHaveTextContent('/?search=NOMATCH&risk=high');
+    expect(
+      await screen.findByRole(
+        'heading',
+        { level: 2, name: 'No matching changes' },
+        { timeout: 5000 },
+      ),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('url-probe').textContent).toBe('/');
+    });
     expect(await screen.findByRole('link', { name: 'ENG-101' })).toBeInTheDocument();
-    expect(screen.getByTestId('url-probe')).toHaveTextContent('/');
   });
 });

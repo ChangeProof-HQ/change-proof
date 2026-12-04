@@ -85,17 +85,27 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
       auditEventId: 'evt-export-1',
     });
 
+    const resolveUsers = vi
+      .fn()
+      .mockResolvedValue({ 'acc-darius': 'Darius Chen', 'acc-maya': 'Maya Lin' });
+
     const apiClient: AuditTrailApiClient = {
       listAuditEvents,
       exportAuditCsv,
-      resolveUsers: vi
-        .fn()
-        .mockResolvedValue({ 'acc-darius': 'Darius Chen', 'acc-maya': 'Maya Lin' }),
+      resolveUsers,
     };
 
     renderAuditTrail(apiClient, '/audit?changeId=ECO-104');
 
-    expect(await screen.findByText('Darius Chen')).toBeInTheDocument();
+    // Actor names resolve in a second query after the event rows land. Wait for that query to be
+    // issued before asserting the rendered name (issue 166).
+    await waitFor(
+      () => {
+        expect(resolveUsers).toHaveBeenCalledWith(['acc-darius', 'acc-maya']);
+      },
+      { timeout: 5000 },
+    );
+    expect(await screen.findByText('Darius Chen', {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.getByText('Draft → Approved')).toBeInTheDocument();
     expect(listAuditEvents).toHaveBeenCalledWith(expect.objectContaining({ changeId: 'ECO-104' }));
     expect(screen.getByLabelText('Filter by change')).toHaveValue('ECO-104');
@@ -268,6 +278,8 @@ describe('AuditTrail declared states (05-audit-trail.md, NFR-031)', () => {
     const apiClient = singleEventClient({ exportAuditCsv });
 
     renderAuditTrail(apiClient);
+    // Actor names resolve in a second query after the event rows land; wait for it to be issued.
+    await waitFor(() => expect(apiClient.resolveUsers).toHaveBeenCalled(), { timeout: 5000 });
     expect(await screen.findByText('Darius Chen')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Export CSV' }));
