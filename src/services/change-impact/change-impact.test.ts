@@ -9,8 +9,11 @@ import {
   type AsyncScanDispatcherPort,
   type ChangeDiscoveryPort,
   type DiscoveredCandidate,
+  type DriftProbeOutput,
+  type DriftProbePort,
   type RateLimitStorePort,
   type ReadabilityProbePort,
+  type RegistryDiscoveryPort,
   type ScanBatchEventPayload,
   type ScanProgressState,
   type ScanProgressStorePort,
@@ -152,6 +155,9 @@ function createTestHarness(options?: {
   graphPartial?: boolean;
   missingScopes?: string[];
   perUserLimit?: number;
+  registryCandidates?: DiscoveredCandidate[];
+  missingSupplier?: boolean;
+  missingCertification?: boolean;
 }) {
   const { db, raw } = createMigrationTestDb();
   seedConfigAndPart(raw, 'cloud-1');
@@ -165,9 +171,10 @@ function createTestHarness(options?: {
     },
   };
 
+  let directCandidates = options?.directCandidates ?? [];
   const discovery: ChangeDiscoveryPort = {
     async discoverDirectLinks() {
-      return options?.directCandidates ?? [];
+      return directCandidates;
     },
     async discoverGraphLinks() {
       return {
@@ -175,6 +182,27 @@ function createTestHarness(options?: {
         partial: options?.graphPartial ?? false,
         missingScopes: options?.missingScopes ?? [],
       };
+    },
+  };
+
+  const registryDiscovery: RegistryDiscoveryPort = {
+    async discoverForPart() {
+      return {
+        candidates: options?.registryCandidates ?? [],
+        missingSupplier: options?.missingSupplier ?? false,
+        missingCertification: options?.missingCertification ?? false,
+      };
+    },
+  };
+
+  let driftState: Record<string, DriftProbeOutput> = {};
+  const driftProbe: DriftProbePort = {
+    async probe(input) {
+      return (
+        driftState[`${input.artifactType}:${input.artifactRef}`] ?? {
+          exists: true,
+        }
+      );
     },
   };
 
@@ -201,6 +229,8 @@ function createTestHarness(options?: {
     db,
     configRules: createSqlConfigRulePort(db),
     discovery,
+    registryDiscovery,
+    driftProbe,
     readability,
     scanProgress,
     rateLimiter: createInMemoryRateLimiter(),
@@ -222,6 +252,12 @@ function createTestHarness(options?: {
     enqueued,
     setProbeStatus(ref: string, status: 'available' | 'restricted' | 'missing' | 'unavailable') {
       probeAccessOverride = { ...probeAccessOverride, [ref]: status };
+    },
+    setDirectCandidates(candidates: DiscoveredCandidate[]) {
+      directCandidates = candidates;
+    },
+    setDriftState(state: Record<string, DriftProbeOutput>) {
+      driftState = state;
     },
   };
 }
@@ -894,5 +930,257 @@ describe('ChangeImpactService', () => {
       changeId: draft.value.id,
     });
     expect(missing.ok).toBe(false);
+  });
+
+  it('proposes linked suppliers and certifications during scans and records missing registry gaps (FEAT-009, FEAT-010)', async () => {
+    const checkedAt = '2026-01-02T00:00:00.000Z';
+    const harness = createTestHarness({
+      registryCandidates: [
+        {
+          artifactType: 'supplier_record',
+          artifactRef: 'sup-1',
+          relationships: ['supplies'],
+          source: 'link_scan',
+          preclassified: {
+            accessStatus: 'available',
+            accessStatusCheckedAt: checkedAt,
+            accessStatusContext: 'app',
+            title: 'Acme Precision',
+          },
+        },
+        {
+          artifactType: 'certification_record',
+          artifactRef: 'cert-1',
+          relationships: ['certifies'],
+          source: 'link_scan',
+          preclassified: {
+            accessStatus: 'available',
+            accessStatusCheckedAt: checkedAt,
+            accessStatusContext: 'app',
+            title: 'iso_9001 certification (supplier)',
+          },
+        },
+      ],
+      missingSupplier: true,
+      missingCertification: true,
+    });
+
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-reg-1',
+      jiraIssueKey: 'ECO-310',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Supplier change',
+      description: 'Switch supplier',
+      changeType: 'supplier',
+      partId: 'part-1',
+      reason: 'Second source',
+      ownerId: 'acc-maya',
+      implementationDate: '2026-08-01',
+      riskLevel: 'high',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const started = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-reg-2',
+      changeId: created.value.id,
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    const completed = await harness.service.processScanBatch(harness.enqueued[0]);
+    expect(completed.ok).toBe(true);
+    if (!completed.ok) return;
+    expect(completed.value.summary).toContain('Missing supplier');
+    expect(completed.value.summary).toContain('Missing cert');
+
+    const listed = await harness.service.listImpactArtifacts({
+      cloudId: 'cloud-1',
+      correlationId: 'c-reg-3',
+      changeId: created.value.id,
+    });
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+
+    const supplier = listed.value.items.find((item) => item.artifactType === 'supplier_record');
+    const certification = listed.value.items.find(
+      (item) => item.artifactType === 'certification_record',
+    );
+    expect(supplier?.artifactRef).toBe('sup-1');
+    expect(supplier?.title).toBe('Acme Precision');
+    expect(supplier?.relationships).toEqual(['supplies']);
+    expect(certification?.artifactRef).toBe('cert-1');
+    expect(certification?.relationships).toEqual(['certifies']);
+  });
+
+  it('detects drift, marks coverage stale, and selectively re-scans changed, added, and removed artifacts (FEAT-011)', async () => {
+    const harness = createTestHarness({
+      directCandidates: [
+        {
+          artifactType: 'jira_work_item',
+          artifactRef: 'ENG-1',
+          relationships: ['implements'],
+          source: 'link_scan',
+        },
+        {
+          artifactType: 'confluence_page',
+          artifactRef: '9001',
+          relationships: ['documents'],
+          source: 'link_scan',
+        },
+        {
+          artifactType: 'external_link',
+          artifactRef: 'https://example.test/spec',
+          relationships: ['references'],
+          source: 'link_scan',
+        },
+      ],
+    });
+
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-drift-1',
+      jiraIssueKey: 'ECO-311',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Drift change',
+      description: 'Linked document updates',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Fatigue',
+      ownerId: 'acc-maya',
+      implementationDate: '2026-08-01',
+      riskLevel: 'high',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-drift-2',
+      changeId: created.value.id,
+    });
+    await harness.service.processScanBatch(harness.enqueued[0]);
+
+    const before = await harness.service.listImpactArtifacts({
+      cloudId: 'cloud-1',
+      correlationId: 'c-drift-3',
+      changeId: created.value.id,
+    });
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+
+    for (const item of before.value.items) {
+      await harness.service.updateArtifactDisposition({
+        cloudId: 'cloud-1',
+        accountId: 'acc-maya',
+        correlationId: 'c-drift-4',
+        changeId: created.value.id,
+        artifactId: item.id,
+        disposition: 'affected',
+        rationale: 'Assessed at rev A',
+      });
+    }
+
+    harness.setDriftState({
+      'jira_work_item:ENG-1': {
+        exists: true,
+        lastModifiedAt: '2026-01-01T00:00:00.000Z',
+      },
+      'confluence_page:9001': {
+        exists: true,
+        lastModifiedAt: '2026-01-03T00:00:00.000Z',
+        contentRevision: '2',
+      },
+      'external_link:https://example.test/spec': { exists: true },
+    });
+
+    const drift = await harness.service.checkChangeDrift({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-drift-5',
+      changeId: created.value.id,
+    });
+    expect(drift.ok).toBe(true);
+    if (!drift.ok) return;
+    expect(drift.value.changedCount).toBe(1);
+    expect(drift.value.stale).toBe(true);
+    expect(drift.value.coverageStatus).toBe('stale');
+    expect(drift.value.findings[0]?.artifactRef).toBe('9001');
+    expect(drift.value.findings[0]?.reasons).toContain('content');
+
+    const staleChange = await harness.service.getChange({
+      cloudId: 'cloud-1',
+      correlationId: 'c-drift-6',
+      changeId: created.value.id,
+    });
+    expect(staleChange.ok).toBe(true);
+    if (!staleChange.ok) return;
+    expect(staleChange.value.coverageStatus).toBe('stale');
+
+    // Selective re-scan: 9001 changed, ENG-1 stays assessed, external link removed.
+    harness.setDirectCandidates([
+      {
+        artifactType: 'jira_work_item',
+        artifactRef: 'ENG-1',
+        relationships: ['implements'],
+        source: 'link_scan',
+      },
+      {
+        artifactType: 'confluence_page',
+        artifactRef: '9001',
+        relationships: ['documents'],
+        source: 'link_scan',
+      },
+    ]);
+
+    const rescan = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-drift-7',
+      changeId: created.value.id,
+      mode: 'changed',
+    });
+    expect(rescan.ok).toBe(true);
+    if (!rescan.ok) return;
+
+    const rescanPayload =
+      harness.enqueued.find((entry) => entry.runId === rescan.value.run.id) ?? harness.enqueued[1];
+    const rescanned = await harness.service.processScanBatch(rescanPayload);
+    expect(rescanned.ok).toBe(true);
+
+    const after = await harness.service.listImpactArtifacts({
+      cloudId: 'cloud-1',
+      correlationId: 'c-drift-8',
+      changeId: created.value.id,
+    });
+    expect(after.ok).toBe(true);
+    if (!after.ok) return;
+
+    const page = after.value.items.find((item) => item.artifactRef === '9001');
+    const jira = after.value.items.find((item) => item.artifactRef === 'ENG-1');
+    const removed = after.value.items.find(
+      (item) => item.artifactRef === 'https://example.test/spec',
+    );
+    expect(page?.disposition).toBe('unknown');
+    expect(page?.accessStatusSource).toBe('scan');
+    expect(jira?.disposition).toBe('affected');
+    expect(removed?.accessStatus).toBe('missing');
+
+    const refreshed = await harness.service.getChange({
+      cloudId: 'cloud-1',
+      correlationId: 'c-drift-9',
+      changeId: created.value.id,
+    });
+    expect(refreshed.ok).toBe(true);
+    if (!refreshed.ok) return;
+    expect(refreshed.value.coverageStatus).not.toBe('stale');
   });
 });

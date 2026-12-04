@@ -4,6 +4,7 @@ import { createChangeImpactRepository } from './repository';
 import { executeScanBatch, getScanProgressKey, SCANNER_VERSION } from './scanWorker';
 import {
   AddManualArtifactInputSchema,
+  CheckChangeDriftInputSchema,
   CreateChangeInputSchema,
   DeleteChangeInputSchema,
   GetChangeInputSchema,
@@ -24,6 +25,10 @@ import {
   ChangeImpactServiceDependencies,
   ChangeRecord,
   CoverageRun,
+  CoverageStatus,
+  DriftCheckResult,
+  DriftFinding,
+  DriftReason,
   ImpactArtifact,
   Result,
   ServiceError,
@@ -38,11 +43,14 @@ export {
   sanitizeImpactArtifact,
 } from './repository';
 export {
+  createDriftProbePort,
   createIntegrationDiscoveryPort,
   createIntegrationReadabilityPort,
+  createRegistryDiscoveryPort,
   createSqlConfigRulePort,
 } from './ports';
 export {
+  artifactCandidateKey,
   executeScanBatch,
   getScanProgressKey,
   mergeAndSortCandidates,
@@ -53,6 +61,8 @@ export {
 const DEFAULT_PER_USER_SCAN_LIMIT = 10;
 const DEFAULT_PER_SITE_SCAN_LIMIT = 50;
 const DEFAULT_SCAN_WINDOW_SECONDS = 60;
+/** Bounded concurrency keeps the scheduled drift sweep inside NFR-011 latency. */
+const DRIFT_PROBE_CONCURRENCY = 10;
 
 function validationFailure(err: ZodError): Result<never> {
   return {
@@ -424,7 +434,7 @@ export function createChangeImpactService(
           } else {
             return {
               ok: true,
-              value: { run: latestRun, replayed: true },
+              value: { run: latestRun, replayed: true, ...(data.mode ? { mode: data.mode } : {}) },
             };
           }
         }
@@ -484,6 +494,7 @@ export function createChangeImpactService(
           runId: run.id,
           cursor: 0,
           scannerVersion: SCANNER_VERSION,
+          ...(data.mode ? { mode: data.mode } : {}),
         });
 
         deps.logger?.info('Impact scan queued', {
@@ -495,7 +506,7 @@ export function createChangeImpactService(
           durationMs: Date.now() - startedMs,
         });
 
-        return { ok: true, value: { run, replayed: false } };
+        return { ok: true, value: { run, replayed: false, ...(data.mode ? { mode: data.mode } : {}) } };
       } catch {
         deps.logger?.error('Failed to start impact scan', {
           correlationId: data.correlationId,
@@ -522,6 +533,7 @@ export function createChangeImpactService(
             db: deps.db,
             repo,
             discovery: deps.discovery,
+            registryDiscovery: deps.registryDiscovery,
             readability: deps.readability,
             scanProgress: deps.scanProgress,
             asyncDispatcher: deps.asyncDispatcher,
@@ -944,6 +956,206 @@ export function createChangeImpactService(
         return { ok: true, value: { deleted: true, changeId: change.id } };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to delete draft ECO.');
+      }
+    },
+
+    /**
+     * FEAT-011: compares each linked artifact's stored snapshot with its current
+     * external state. Changed rows are flagged `drift_check`, the change becomes
+     * Stale, and unchanged rows only advance their verified watermark.
+     */
+    async checkChangeDrift(input: unknown): Promise<Result<DriftCheckResult>> {
+      const parsed = CheckChangeDriftInputSchema.safeParse(input);
+      if (!parsed.success) {
+        return validationFailure(parsed.error);
+      }
+      const data = parsed.data;
+      const startedMs = Date.now();
+
+      if (!deps.driftProbe) {
+        return errorResult(
+          'DEPENDENCY_UNAVAILABLE',
+          'Drift checking is unavailable because no artifact probe is configured.',
+        );
+      }
+
+      try {
+        const change = await repo.findChangeById(data.cloudId, data.changeId);
+        if (!change) {
+          return errorResult('NOT_FOUND', 'Change record not found.');
+        }
+        if (change.status === 'orphaned') {
+          return errorResult(
+            'CONFLICT',
+            'Orphaned change records are read-only until the Jira issue is restored.',
+          );
+        }
+
+        const artifacts = await repo.listAllImpactArtifacts(data.cloudId, change.id);
+        const checkedAt = now();
+        const probed: Array<{
+          artifact: ImpactArtifact;
+          exists: boolean;
+          reasons: DriftReason[];
+          patch: {
+            accessStatus: ImpactArtifact['accessStatus'];
+            accessStatusContext: ImpactArtifact['accessStatusContext'];
+            ownerId?: string;
+          };
+        }> = [];
+
+        const driftProbe = deps.driftProbe;
+
+        for (let offset = 0; offset < artifacts.length; offset += DRIFT_PROBE_CONCURRENCY) {
+          const batch = artifacts.slice(offset, offset + DRIFT_PROBE_CONCURRENCY);
+          const batchResults = await Promise.all(
+            batch.map(async (artifact) => {
+              const snapshot = await driftProbe.probe({
+                cloudId: data.cloudId,
+                artifactType: artifact.artifactType,
+                artifactRef: artifact.artifactRef,
+                relationships: artifact.relationships,
+                correlationId: data.correlationId,
+              });
+
+              if (!snapshot.exists) {
+                return {
+                  artifact,
+                  exists: false,
+                  reasons: ['deleted'] as DriftReason[],
+                  patch: {
+                    accessStatus: 'missing' as const,
+                    accessStatusContext: artifact.accessStatusContext,
+                  },
+                };
+              }
+
+              const baseline = Date.parse(
+                artifact.lastVerifiedAt ?? artifact.accessStatusCheckedAt,
+              );
+              const modified = snapshot.lastModifiedAt
+                ? Date.parse(snapshot.lastModifiedAt)
+                : Number.NaN;
+              const reasons: DriftReason[] = [];
+
+              if (
+                Number.isFinite(modified) &&
+                Number.isFinite(baseline) &&
+                modified > baseline
+              ) {
+                reasons.push('content');
+                if (snapshot.contentRevision) {
+                  reasons.push('revision');
+                }
+                if (artifact.artifactType === 'certification_record') {
+                  reasons.push('certification');
+                }
+              }
+              if (
+                snapshot.ownerId &&
+                artifact.ownerId &&
+                snapshot.ownerId !== artifact.ownerId
+              ) {
+                reasons.push('owner');
+              }
+
+              return {
+                artifact,
+                exists: true,
+                reasons,
+                patch: {
+                  accessStatus: artifact.accessStatus,
+                  accessStatusContext: artifact.accessStatusContext,
+                  ...(snapshot.ownerId ? { ownerId: snapshot.ownerId } : {}),
+                },
+              };
+            }),
+          );
+          probed.push(...batchResults);
+        }
+
+        const findings: DriftFinding[] = probed
+          .filter((entry) => entry.reasons.length > 0)
+          .map((entry) => ({
+            artifactId: entry.artifact.id,
+            artifactRef: entry.artifact.artifactRef,
+            artifactType: entry.artifact.artifactType,
+            reasons: entry.reasons,
+          }));
+
+        const coverageStatus: CoverageStatus =
+          findings.length > 0 ? 'stale' : change.coverageStatus;
+
+        await deps.db.withTransaction(async (tx) => {
+          for (const entry of probed) {
+            if (entry.reasons.length === 0) {
+              await repo.touchArtifactVerified(
+                data.cloudId,
+                change.id,
+                entry.artifact.id,
+                checkedAt,
+                tx,
+              );
+              continue;
+            }
+            await repo.markArtifactDrift(
+              data.cloudId,
+              change.id,
+              entry.artifact.id,
+              {
+                accessStatus: entry.patch.accessStatus,
+                accessStatusContext: entry.patch.accessStatusContext,
+                accessStatusCheckedAt: checkedAt,
+                updatedAt: checkedAt,
+                ...(entry.patch.ownerId ? { ownerId: entry.patch.ownerId } : {}),
+              },
+              tx,
+            );
+          }
+
+          if (findings.length > 0) {
+            await repo.updateChange(data.cloudId, change.id, {
+              coverageStatus,
+              updatedAt: checkedAt,
+            }, tx);
+          }
+        });
+
+        deps.logger?.info('Drift check completed', {
+          correlationId: data.correlationId,
+          cloudId: data.cloudId,
+          service: 'change-impact',
+          operation: 'checkChangeDrift',
+          outcome: 'success',
+          count: findings.length,
+          durationMs: Date.now() - startedMs,
+        });
+
+        return {
+          ok: true,
+          value: {
+            changeId: change.id,
+            checkedCount: artifacts.length,
+            changedCount: findings.length,
+            stale: findings.length > 0,
+            coverageStatus,
+            findings,
+          },
+        };
+      } catch {
+        deps.logger?.error('Drift check failed', {
+          correlationId: data.correlationId,
+          cloudId: data.cloudId,
+          service: 'change-impact',
+          operation: 'checkChangeDrift',
+          outcome: 'error',
+          errorCode: 'DEPENDENCY_UNAVAILABLE',
+          durationMs: Date.now() - startedMs,
+        });
+        return errorResult(
+          'DEPENDENCY_UNAVAILABLE',
+          'Unable to check linked artifacts for drift. The assessment is unchanged.',
+        );
       }
     },
   };

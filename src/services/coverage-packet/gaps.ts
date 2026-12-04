@@ -91,6 +91,27 @@ export function detectGaps(input: GapDetectionInput): DetectedGapSpec[] {
     });
   }
 
+  // FEAT-009/FEAT-010: when the registry is consulted, a part-linked change
+  // reports its supplier and certification coverage explicitly.
+  if (input.change.partId && input.registryCoverage) {
+    if (input.registryCoverage.missingSupplier) {
+      detected.push({
+        gapType: 'missing_supplier',
+        description: 'The linked part has no active supplier on record.',
+        severity: 'high',
+      });
+    }
+    if (input.registryCoverage.missingCertification) {
+      detected.push({
+        gapType: 'expiring_certification',
+        artifactRef: `certification:${input.change.partId}`,
+        description:
+          'No certification is on file for the linked part or its suppliers; the certificate gap cannot be cleared.',
+        severity: 'high',
+      });
+    }
+  }
+
   if (input.latestRunPartialReasons && input.latestRunPartialReasons.length > 0) {
     detected.push({
       gapType: 'unlinked_artifact',
@@ -99,13 +120,6 @@ export function detectGaps(input: GapDetectionInput): DetectedGapSpec[] {
         'Discovery scope was partial; some linked artifacts may not have been enumerated.',
       severity: 'medium',
     });
-  }
-
-  const expiryByRef = new Map<string, string>();
-  if (input.certificationExpiries) {
-    for (const entry of input.certificationExpiries) {
-      expiryByRef.set(entry.artifactRef, entry.expiresAt);
-    }
   }
 
   const referenceMs = Date.parse(input.referenceTime);
@@ -179,14 +193,28 @@ export function detectGaps(input: GapDetectionInput): DetectedGapSpec[] {
     }
 
     if (artifact.artifactType === 'certification_record' && Number.isFinite(implDateMs)) {
-      const expiresAt = expiryByRef.get(artifact.artifactRef);
-      if (expiresAt) {
-        const expiresMs = Date.parse(expiresAt);
+      const expiry = input.certificationExpiries?.find(
+        (entry) => entry.artifactRef === artifact.artifactRef,
+      );
+      if (expiry) {
+        const expiresMs = Date.parse(expiry.expiresAt);
         if (Number.isFinite(expiresMs) && expiresMs < implDateMs) {
           detected.push({
             gapType: 'expiring_certification',
             artifactRef: artifact.artifactRef,
             description: `Certification ${artifact.artifactRef} expires before the planned implementation date.`,
+            severity: 'high',
+          });
+        } else if (
+          expiry.effectiveStatus === 'expired' ||
+          expiry.effectiveStatus === 'revoked' ||
+          expiry.effectiveStatus === 'unverified'
+        ) {
+          // FEAT-010: an unverified, expired, or revoked certificate cannot clear a gap.
+          detected.push({
+            gapType: 'expiring_certification',
+            artifactRef: artifact.artifactRef,
+            description: `Certification ${artifact.artifactRef} is ${expiry.effectiveStatus} and cannot clear a coverage gap.`,
             severity: 'high',
           });
         }

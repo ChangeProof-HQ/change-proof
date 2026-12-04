@@ -172,12 +172,44 @@ export const StartScanRequestSchema = z
   .object({
     idempotencyKey: IdempotencyKeySchema.optional(),
     changeId: z.string().min(1),
+    mode: z.enum(['full', 'changed']).optional(),
   })
   .strict();
 
 export const StartScanOutputSchema = z.object({
   run: CoverageRunOutputSchema,
   replayed: z.boolean(),
+  mode: z.enum(['full', 'changed']).optional(),
+});
+
+export const DriftReasonSchema = z.enum([
+  'content',
+  'revision',
+  'owner',
+  'certification',
+  'deleted',
+]);
+
+export const DriftFindingOutputSchema = z.object({
+  artifactId: z.string().min(1),
+  artifactRef: z.string().min(1),
+  artifactType: ArtifactTypeSchema,
+  reasons: z.array(DriftReasonSchema).min(1),
+});
+
+export const CheckChangeDriftRequestSchema = z
+  .object({
+    changeId: z.string().min(1),
+  })
+  .strict();
+
+export const CheckChangeDriftOutputSchema = z.object({
+  changeId: z.string().min(1),
+  checkedCount: z.number().int().min(0),
+  changedCount: z.number().int().min(0),
+  stale: z.boolean(),
+  coverageStatus: CoverageStatusSchema,
+  findings: z.array(DriftFindingOutputSchema),
 });
 
 export const GetScanStatusRequestSchema = z
@@ -337,6 +369,7 @@ export type ImpactArtifactOutput = z.infer<typeof ImpactArtifactOutputSchema>;
 export type CoverageRunOutput = z.infer<typeof CoverageRunOutputSchema>;
 export type ListChangesOutput = z.infer<typeof ListChangesOutputSchema>;
 export type StartScanOutput = z.infer<typeof StartScanOutputSchema>;
+export type CheckChangeDriftOutput = z.infer<typeof CheckChangeDriftOutputSchema>;
 export type GetScanStatusOutput = z.infer<typeof GetScanStatusOutputSchema>;
 export type ListImpactArtifactsOutput = z.infer<typeof ListImpactArtifactsOutputSchema>;
 export type LookupJiraIssueOutput = z.infer<typeof LookupJiraIssueOutputSchema>;

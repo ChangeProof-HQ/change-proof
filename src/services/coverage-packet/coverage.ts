@@ -8,6 +8,7 @@ import { compareArtifactsCanonical, compareGapsCanonical } from './gaps';
 import type {
   CoverageCalculationInput,
   CoverageGap,
+  CoverageStatus,
   CoverageSummary,
   ImpactArtifact,
 } from './types';
@@ -41,12 +42,19 @@ function buildStatementLines(params: {
   allNotAffectedWarning: boolean;
   certificateExpiryEvaluation: 'evaluated' | 'not_evaluated';
   isPartialCoverage: boolean;
+  isStale: boolean;
   gaps: readonly CoverageGap[];
 }): string[] {
   const lines: string[] = [
     `Coverage: ${params.coveragePercent}% (${params.coveredCount}/${params.artifactCount} artifacts covered; threshold ${params.coverageThreshold}%).`,
-    `Status: ${params.isComplete ? 'Complete' : 'Incomplete'} (${params.openGapCount} open gap${params.openGapCount === 1 ? '' : 's'}).`,
+    `Status: ${params.isStale ? 'Stale' : params.isComplete ? 'Complete' : 'Incomplete'} (${params.openGapCount} open gap${params.openGapCount === 1 ? '' : 's'}).`,
   ];
+
+  if (params.isStale) {
+    lines.push(
+      'Notice: Linked artifacts changed after the assessment; re-scan before relying on this coverage statement.',
+    );
+  }
 
   if (params.allNotAffectedWarning) {
     lines.push('Warning: All linked artifacts are marked Not Affected.');
@@ -115,8 +123,13 @@ export function calculateCoverage(input: CoverageCalculationInput): CoverageSumm
   }
 
   const isComplete = meetsThreshold && openGapCount === 0;
-  const coverageStatus = isComplete ? 'complete' : 'incomplete';
-  const packetBlocked = !isComplete;
+  const isStale = input.change.coverageStatus === 'stale';
+  const coverageStatus: CoverageStatus = isStale
+    ? 'stale'
+    : isComplete
+      ? 'complete'
+      : 'incomplete';
+  const packetBlocked = !isComplete || isStale;
   const allNotAffectedWarning =
     artifactCount > 0 && sortedArtifacts.every((a) => a.disposition === 'not_affected');
   const certificateExpiryEvaluation = input.change.implementationDate
@@ -134,6 +147,7 @@ export function calculateCoverage(input: CoverageCalculationInput): CoverageSumm
     allNotAffectedWarning,
     certificateExpiryEvaluation,
     isPartialCoverage,
+    isStale,
     gaps: sortedGaps,
   });
 

@@ -706,6 +706,20 @@ export function createChangeImpactRepository(db: SqlDatabase) {
         ],
       );
 
+      // FEAT-011: an artifact flagged by drift and then re-scanned must be
+      // dispositioned again; the prior decision was made against older content.
+      if (params.accessStatusSource === 'scan' && existing.accessStatusSource === 'drift_check') {
+        await executor.execute(
+          `UPDATE impact_artifact
+           SET disposition = 'unknown',
+               decided_by = NULL,
+               decided_at = NULL,
+               rationale = NULL
+           WHERE cloud_id = ? AND id = ?`,
+          [cloudId, existing.id],
+        );
+      }
+
       return (await this.findArtifactById(
         cloudId,
         params.changeId,
@@ -944,6 +958,91 @@ export function createChangeImpactRepository(db: SqlDatabase) {
         items: rowsRes.rows.map(mapArtifactRow),
         total,
       };
+    },
+
+    async listAllImpactArtifacts(
+      cloudId: string,
+      changeId: string,
+      executor: SqlExecutor = db,
+    ): Promise<ImpactArtifact[]> {
+      const res = await executor.query<ImpactArtifactRow>(
+        `SELECT ${ARTIFACT_SELECT} FROM impact_artifact WHERE cloud_id = ? AND change_id = ? ORDER BY artifact_type ASC, artifact_ref ASC, id ASC`,
+        [cloudId, changeId],
+      );
+      return res.rows.map(mapArtifactRow);
+    },
+
+    /**
+     * Records the drift-check snapshot for one artifact (`FEAT-011`).
+     * Only the drift-check process may set `access_status_source = 'drift_check'`;
+     * a later scan overwrites it and resets the stale disposition.
+     */
+    async markArtifactDrift(
+      cloudId: string,
+      changeId: string,
+      artifactId: string,
+      patch: {
+        accessStatus: AccessStatus;
+        accessStatusContext: AccessStatusContext;
+        accessStatusCheckedAt: string;
+        title?: string | null;
+        ownerId?: string | null;
+        updatedAt: string;
+      },
+      executor: SqlExecutor = db,
+    ): Promise<ImpactArtifact | null> {
+      const existing = await this.findArtifactById(cloudId, changeId, artifactId, executor);
+      if (!existing) {
+        return null;
+      }
+
+      const title =
+        patch.accessStatus === 'available'
+          ? (patch.title ?? existing.title ?? null)
+          : null;
+
+      await executor.execute(
+        `UPDATE impact_artifact
+         SET title = ?,
+             access_status = ?,
+             access_status_checked_at = ?,
+             access_status_source = 'drift_check',
+             access_status_context = ?,
+             owner_id = COALESCE(?, owner_id),
+             last_verified_at = ?,
+             updated_at = ?
+         WHERE cloud_id = ? AND change_id = ? AND id = ?`,
+        [
+          title,
+          patch.accessStatus,
+          patch.accessStatusCheckedAt,
+          patch.accessStatusContext,
+          patch.ownerId ?? null,
+          patch.accessStatusCheckedAt,
+          patch.updatedAt,
+          cloudId,
+          changeId,
+          artifactId,
+        ],
+      );
+
+      return this.findArtifactById(cloudId, changeId, artifactId, executor);
+    },
+
+    /** Refreshes the verified-at watermark without changing the stored snapshot. */
+    async touchArtifactVerified(
+      cloudId: string,
+      changeId: string,
+      artifactId: string,
+      verifiedAt: string,
+      executor: SqlExecutor = db,
+    ): Promise<void> {
+      await executor.execute(
+        `UPDATE impact_artifact
+         SET last_verified_at = ?
+         WHERE cloud_id = ? AND change_id = ? AND id = ?`,
+        [verifiedAt, cloudId, changeId, artifactId],
+      );
     },
 
     async computeCoverageMetrics(

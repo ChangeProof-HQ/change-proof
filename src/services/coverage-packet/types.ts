@@ -82,6 +82,20 @@ export interface DetectedGapSpec {
 export interface CertificationExpiryRecord {
   artifactRef: string;
   expiresAt: string;
+  effectiveStatus?: string;
+  verifiedAt?: string;
+  supplierId?: string;
+  partId?: string;
+}
+
+/**
+ * FEAT-009/FEAT-010: registry-backed coverage inputs for the linked part.
+ * `null` means the part is not in the registry, which is itself a missing-part gap.
+ */
+export interface RegistryCoverageSnapshot {
+  missingSupplier: boolean;
+  missingCertification: boolean;
+  certifications: CertificationExpiryRecord[];
 }
 
 export interface GapDetectionInput {
@@ -91,6 +105,7 @@ export interface GapDetectionInput {
   referenceTime: string;
   latestRunPartialReasons?: readonly string[];
   certificationExpiries?: readonly CertificationExpiryRecord[];
+  registryCoverage?: Pick<RegistryCoverageSnapshot, 'missingSupplier' | 'missingCertification'>;
 }
 
 export interface CoverageCalculationInput {
@@ -237,6 +252,9 @@ export interface PacketDocument {
   retrospectiveWarning?: string;
   isSuperseded: boolean;
   supersededReasons: string[];
+  /** FEAT-011: the underlying assessment is stale (a linked artifact drifted). */
+  isStale: boolean;
+  staleReasons: string[];
   artifactSummary: PacketArtifactItem[];
   totalArtifactCount: number;
   registerTruncated: boolean;
@@ -364,6 +382,14 @@ export interface CertificationExpiryPort {
   }): Promise<CertificationExpiryRecord[]>;
 }
 
+export interface RegistryCoveragePort {
+  getPartCoverage(params: {
+    cloudId: string;
+    correlationId?: string;
+    partId: string;
+  }): Promise<Result<RegistryCoverageSnapshot | null>>;
+}
+
 export interface PartReadPort {
   getPart(params: {
     cloudId: string;
@@ -400,6 +426,7 @@ export interface CoveragePacketServiceDependencies {
   changeReadPort: ChangeCoverageReadPort;
   configPort: CoverageConfigPort;
   certificationExpiryPort?: CertificationExpiryPort;
+  registryCoveragePort?: RegistryCoveragePort;
   partReadPort?: PartReadPort;
   confluencePacketPort?: ConfluencePacketPort;
   packetAuditPort?: PacketAuditPort;

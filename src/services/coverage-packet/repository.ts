@@ -469,6 +469,33 @@ export function createCoveragePacketRepository(db: SqlDatabase) {
       ]);
     },
 
+    /**
+     * FEAT-011: a recorded stale override refreshes the packet snapshot so the
+     * issued packet is anchored to the register state the board accepted.
+     */
+    async refreshPacketSnapshot(
+      cloudId: string,
+      changeId: string,
+      packetId: string,
+      generatedAt: string,
+      coverageRunId: string,
+      executor: SqlExecutor = db,
+    ): Promise<number> {
+      const sql = `
+        UPDATE packet
+        SET generated_at = ?, coverage_run_id = ?
+        WHERE cloud_id = ? AND change_id = ? AND id = ?
+      `;
+      const res = await executor.execute(sql, [
+        generatedAt,
+        coverageRunId,
+        cloudId,
+        changeId,
+        packetId,
+      ]);
+      return res.changes;
+    },
+
     async updatePacketStatus(
       cloudId: string,
       changeId: string,

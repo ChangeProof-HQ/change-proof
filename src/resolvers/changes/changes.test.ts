@@ -130,6 +130,17 @@ function makeMockService(): ChangeImpactService {
       ok: true as const,
       value: { deleted: true, changeId: 'chg-1' },
     })),
+    checkChangeDrift: vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        changeId: 'chg-1',
+        checkedCount: 0,
+        changedCount: 0,
+        stale: false,
+        coverageStatus: 'not_started' as const,
+        findings: [],
+      },
+    })),
   };
 }
 
@@ -245,6 +256,33 @@ describe('change resolvers', () => {
     await expect(
       resolvers.startScan({ payload: { changeId: 'chg-1' }, context: VALID_CONTEXT }),
     ).rejects.toMatchObject({ code: ERROR_CODES.RATE_LIMITED, retryable: true });
+  });
+
+  it('forwards selective scan mode and runs a drift check through the service (FEAT-011)', async () => {
+    const service = makeMockService();
+    const resolvers = createChangeResolvers({
+      changeImpactService: service,
+      auth: { canAccessProject: async () => true },
+      idempotencyStore: createInMemoryIdempotencyStore(),
+    });
+
+    const started = await resolvers.startScan({
+      payload: { changeId: 'chg-1', mode: 'changed' },
+      context: VALID_CONTEXT,
+    });
+    expect(started.run.id).toBe('run-1');
+    expect(service.startScan).toHaveBeenCalledWith(
+      expect.objectContaining({ changeId: 'chg-1', mode: 'changed' }),
+    );
+
+    const drift = await resolvers.checkChangeDrift({
+      payload: { changeId: 'chg-1' },
+      context: VALID_CONTEXT,
+    });
+    expect(drift.stale).toBe(false);
+    expect(service.checkChangeDrift).toHaveBeenCalledWith(
+      expect.objectContaining({ changeId: 'chg-1', accountId: 'acc-maya' }),
+    );
   });
 
   it('executes async scan worker batch handler', async () => {

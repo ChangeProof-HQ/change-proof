@@ -5,6 +5,7 @@ import type {
   CoverageRun,
   DiscoveredCandidate,
   ReadabilityProbePort,
+  RegistryDiscoveryPort,
   ScanBatchEventPayload,
   ScanProgressStorePort,
   ServiceLogger,
@@ -39,6 +40,7 @@ export function mergeAndSortCandidates(
         artifactRef: candidate.artifactRef,
         relationships: canonicalizeRelationships(candidate.relationships),
         source: candidate.source,
+        ...(candidate.preclassified ? { preclassified: candidate.preclassified } : {}),
       });
       return;
     }
@@ -50,6 +52,9 @@ export function mergeAndSortCandidates(
     // Prefer direct link_scan attribution over graph_scan when both discover the same artifact.
     if (existing.source !== 'link_scan' && candidate.source === 'link_scan') {
       existing.source = 'link_scan';
+    }
+    if (!existing.preclassified && candidate.preclassified) {
+      existing.preclassified = candidate.preclassified;
     }
   };
 
@@ -73,6 +78,7 @@ export interface ScanWorkerDeps {
   db: SqlDatabase;
   repo: ChangeImpactRepository;
   discovery: ChangeDiscoveryPort;
+  registryDiscovery?: RegistryDiscoveryPort;
   readability: ReadabilityProbePort;
   scanProgress: ScanProgressStorePort;
   asyncDispatcher: AsyncScanDispatcherPort;
@@ -80,6 +86,27 @@ export interface ScanWorkerDeps {
   now: () => string;
   generateId: () => string;
   batchSize?: number;
+}
+
+export function artifactCandidateKey(artifactType: string, artifactRef: string): string {
+  return `${artifactType}\0${artifactRef}`;
+}
+
+/** Builds a run summary that names registry gaps without exposing record content. */
+function buildCompletedSummary(
+  artifactCount: number,
+  progress: {
+    registryFindings?: { missingSupplier: boolean; missingCertification: boolean };
+  },
+): string {
+  const lines = [`Scan completed with ${artifactCount} artifacts.`];
+  if (progress.registryFindings?.missingSupplier) {
+    lines.push('Missing supplier: the linked part has no active supplier.');
+  }
+  if (progress.registryFindings?.missingCertification) {
+    lines.push('Missing cert: no certification is on file for the linked part or its suppliers.');
+  }
+  return lines.join(' ');
 }
 
 /**
@@ -110,7 +137,18 @@ export async function executeScanBatch(
     const nowIso = deps.now();
 
     if (!progress) {
-      const [directCandidates, graphResult] = await Promise.all([
+      const existingArtifacts = await deps.repo.listAllImpactArtifacts(
+        payload.cloudId,
+        change.id,
+      );
+      const existingByKey = new Map(
+        existingArtifacts.map((artifact) => [
+          artifactCandidateKey(artifact.artifactType, artifact.artifactRef),
+          artifact,
+        ]),
+      );
+
+      const [directCandidates, graphResult, registryResult] = await Promise.all([
         deps.discovery.discoverDirectLinks(
           { correlationId: payload.correlationId },
           {
@@ -126,9 +164,48 @@ export async function executeScanBatch(
             jiraIssueKey: change.jiraIssueKey,
           },
         ),
+        change.partId && deps.registryDiscovery
+          ? deps.registryDiscovery.discoverForPart(
+              { cloudId: payload.cloudId, correlationId: payload.correlationId },
+              {
+                changeId: change.id,
+                partId: change.partId,
+                ...(change.implementationDate
+                  ? { implementationDate: change.implementationDate }
+                  : {}),
+              },
+            )
+          : Promise.resolve({
+              candidates: [],
+              missingSupplier: false,
+              missingCertification: false,
+            }),
       ]);
 
-      const merged = mergeAndSortCandidates(directCandidates, graphResult.candidates);
+      const merged = mergeAndSortCandidates(
+        [...directCandidates, ...registryResult.candidates],
+        graphResult.candidates,
+      );
+      const discoveredKeys = merged.map((candidate) =>
+        artifactCandidateKey(candidate.artifactType, candidate.artifactRef),
+      );
+
+      // FEAT-011 selective re-scan: probe only artifacts that are new, unreadable,
+      // or were flagged by the drift check. Unchanged rows keep their disposition.
+      const candidatesToProcess =
+        payload.mode === 'changed'
+          ? merged.filter((candidate) => {
+              const existing = existingByKey.get(
+                artifactCandidateKey(candidate.artifactType, candidate.artifactRef),
+              );
+              return (
+                !existing ||
+                existing.accessStatus !== 'available' ||
+                existing.accessStatusSource === 'drift_check'
+              );
+            })
+          : merged;
+
       const partialReasons: string[] = [];
       if (graphResult.partial) {
         if (graphResult.missingScopes.length > 0) {
@@ -146,12 +223,18 @@ export async function executeScanBatch(
         runId: run.id,
         changeId: change.id,
         scannerVersion: payload.scannerVersion,
-        stage: merged.length === 0 ? 'computing' : 'probing',
+        mode: payload.mode ?? 'full',
+        stage: candidatesToProcess.length === 0 ? 'computing' : 'probing',
         cursor: 0,
-        totalCandidates: merged.length,
+        totalCandidates: candidatesToProcess.length,
         discoveredCount: merged.length,
         partialReasons,
-        candidates: merged,
+        candidates: candidatesToProcess,
+        discoveredKeys,
+        registryFindings: {
+          missingSupplier: registryResult.missingSupplier,
+          missingCertification: registryResult.missingCertification,
+        },
         leaseOwner: payload.correlationId,
         leaseExpiresAt: new Date(Date.parse(nowIso) + DEFAULT_LEASE_MS).toISOString(),
         updatedAt: nowIso,
@@ -188,8 +271,26 @@ export async function executeScanBatch(
     }
 
     // Run two-step readability probes for each candidate in the current batch.
+    // Registry-backed candidates carry their authoritative snapshot instead.
     const probedBatch = await Promise.all(
       slice.map(async (candidate) => {
+        if (candidate.preclassified) {
+          return {
+            candidate,
+            probe: {
+              accessStatus: candidate.preclassified.accessStatus,
+              accessStatusCheckedAt: candidate.preclassified.accessStatusCheckedAt,
+              accessStatusSource: 'scan' as const,
+              accessStatusContext: candidate.preclassified.accessStatusContext,
+              ...(candidate.preclassified.title !== undefined
+                ? { title: candidate.preclassified.title }
+                : {}),
+              ...(candidate.preclassified.ownerId !== undefined
+                ? { ownerId: candidate.preclassified.ownerId }
+                : {}),
+            },
+          };
+        }
         const probe = await deps.readability.probe({
           artifactType: candidate.artifactType,
           artifactRef: candidate.artifactRef,
@@ -238,6 +339,36 @@ export async function executeScanBatch(
         }
       }
 
+      if (isFinished) {
+        // FEAT-011: artifacts no longer discovered by a re-scan are retained with
+        // accessStatus missing so they stay in the denominator and create a gap.
+        const discovered = new Set(progress.discoveredKeys ?? []);
+        const artifactRows = await deps.repo.listAllImpactArtifacts(
+          payload.cloudId,
+          change.id,
+          tx,
+        );
+        for (const artifact of artifactRows) {
+          if (
+            !discovered.has(artifactCandidateKey(artifact.artifactType, artifact.artifactRef)) &&
+            artifact.accessStatus !== 'missing'
+          ) {
+            await deps.repo.markArtifactDrift(
+              payload.cloudId,
+              change.id,
+              artifact.id,
+              {
+                accessStatus: 'missing',
+                accessStatusContext: artifact.accessStatusContext,
+                accessStatusCheckedAt: commitTime,
+                updatedAt: commitTime,
+              },
+              tx,
+            );
+          }
+        }
+      }
+
       const metrics = await deps.repo.computeCoverageMetrics(payload.cloudId, change.id, tx);
 
       await deps.repo.updateCoverageRun(
@@ -256,7 +387,7 @@ export async function executeScanBatch(
                 summary:
                   progress.partialReasons.length > 0
                     ? `Scan completed partially: ${progress.partialReasons.join('; ')}`
-                    : `Scan completed with ${metrics.artifactCount} artifacts.`,
+                    : buildCompletedSummary(metrics.artifactCount, progress),
               }
             : {}),
         },

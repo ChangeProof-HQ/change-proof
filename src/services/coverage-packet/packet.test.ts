@@ -11,6 +11,7 @@ import {
   type ConfluencePacketPort,
   type CoverageConfigPort,
   type ImpactArtifact,
+  type PacketAuditPort,
   type PartReadPort,
   type SqlDatabase,
   type SqlExecutor,
@@ -356,6 +357,84 @@ describe('CoveragePacketService — CCB Packet, Versioning & PDF Export (FEAT-00
     if (!crossTenant.ok) {
       expect(crossTenant.error.code).toBe('NOT_FOUND');
     }
+  });
+
+  it('requires a recorded reason to issue a stale packet and records it as an audit event', async () => {
+    const { db, raw } = createMigrationTestDb();
+    seedChangeAndRun(raw);
+
+    let clock = '2026-02-01T10:00:00.000Z';
+    let seq = 0;
+    const state = {
+      change: makeChange(),
+      artifacts: [makeArtifact()],
+      latestRun: { runId: 'run-1', status: 'complete' as CoverageRunStatus, partialReasons: [] },
+    };
+    const auditEvents: Array<Parameters<PacketAuditPort['recordPacketEvent']>[0]> = [];
+    const packetAuditPort: PacketAuditPort = {
+      async recordPacketEvent(params) {
+        auditEvents.push(params);
+        return { ok: true, value: undefined };
+      },
+    };
+
+    const service = createCoveragePacketService({
+      db,
+      ...makePorts(state),
+      packetAuditPort,
+      now: () => clock,
+      generateId: () => `id-${++seq}`,
+    });
+
+    const generated = await service.generatePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(generated.ok).toBe(true);
+
+    // A linked artifact and the change itself changed after generation.
+    clock = '2026-03-02T00:00:00.000Z';
+    state.change = makeChange({
+      coverageStatus: 'stale',
+      updatedAt: '2026-03-01T00:00:00.000Z',
+    });
+    state.artifacts = [
+      makeArtifact({
+        updatedAt: '2026-03-01T00:00:00.000Z',
+        lastVerifiedAt: '2026-03-01T00:00:00.000Z',
+        accessStatusSource: 'drift_check',
+      }),
+    ];
+
+    const blocked = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe('CONFLICT');
+      expect(blocked.error.message).toMatch(/stale|override/i);
+    }
+
+    const overridden = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+      staleOverrideReason: 'Board accepted the stale register on 2026-03-02.',
+    });
+    expect(overridden.ok).toBe(true);
+    if (!overridden.ok) return;
+    expect(overridden.value.packet.status).toBe('issued');
+    expect(overridden.value.isStale).toBe(true);
+    expect(overridden.value.isSuperseded).toBe(false);
+
+    const overrideEvent = auditEvents.find(
+      (event) => event.reason === 'Board accepted the stale register on 2026-03-02.',
+    );
+    expect(overrideEvent?.action).toBe('packet_issued');
+    expect(overrideEvent?.afterStatus).toBe('issued');
   });
 
   it('shows Conditional banner, redacts restricted/missing artifacts, warns on retrospective dates, and marks missing parts', async () => {

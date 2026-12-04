@@ -1,4 +1,11 @@
-import { redactNonAvailableArtifact, type IntegrationAdapter } from '../../integrations';
+import {
+  INTEGRATION_ERROR_CODES,
+  IntegrationError,
+  extractConfluencePageId,
+  redactNonAvailableArtifact,
+  type IntegrationAdapter,
+} from '../../integrations';
+import type { RegistryService } from '../registry';
 import type {
   ArtifactRelationship,
   ArtifactType,
@@ -6,8 +13,11 @@ import type {
   ConfigRulePort,
   ConfigRuleSnapshot,
   DiscoveredCandidate,
+  DriftProbePort,
   GraphDiscoveryResult,
   ReadabilityProbePort,
+  RegistryDiscoveryPort,
+  RegistryDiscoveryResult,
   SqlDatabase,
 } from './types';
 
@@ -53,6 +63,235 @@ function parseConfluencePageIdFromUrl(url: string): string | null {
   }
   const queryMatch = /[?&]pageId=(\d+)/i.exec(url);
   return queryMatch?.[1] ?? null;
+}
+
+function certificationArtifactTitle(certification: {
+  certificationType: string;
+  scope: string;
+}): string {
+  return `${certification.certificationType} certification (${certification.scope})`;
+}
+
+/**
+ * FEAT-009/FEAT-010: proposes the linked part's active suppliers and its
+ * certifications as impact artifacts during a scan. Registry records are the
+ * authoritative store, so the candidate carries its own readability snapshot.
+ */
+export function createRegistryDiscoveryPort(
+  registry: Pick<RegistryService, 'getPart' | 'getSupplier' | 'getCertification'>,
+): RegistryDiscoveryPort {
+  return {
+    async discoverForPart(ctx, params): Promise<RegistryDiscoveryResult> {
+      const partResult = await registry.getPart({
+        cloudId: ctx.cloudId,
+        correlationId: ctx.correlationId,
+        partId: params.partId,
+      });
+      if (!partResult.ok) {
+        // A missing registry part is still a scan result: the part was linked on
+        // the change but cannot be resolved to supplier/certification records.
+        return {
+          candidates: [],
+          missingSupplier: true,
+          missingCertification: true,
+        };
+      }
+
+      const checkedAt = new Date().toISOString();
+      const candidates: DiscoveredCandidate[] = [
+        {
+          artifactType: 'part_record',
+          artifactRef: partResult.value.part.id,
+          relationships: ['specifies'],
+          source: 'link_scan',
+          preclassified: {
+            accessStatus: 'available',
+            accessStatusCheckedAt: checkedAt,
+            accessStatusContext: 'app',
+            title: partResult.value.part.name,
+            ownerId: partResult.value.part.ownerId,
+          },
+        },
+      ];
+      const activeSuppliers = partResult.value.suppliers.filter(
+        (supplier) => supplier.status === 'active',
+      );
+
+      for (const supplier of activeSuppliers) {
+        candidates.push({
+          artifactType: 'supplier_record',
+          artifactRef: supplier.supplierId,
+          relationships: ['supplies'],
+          source: 'link_scan',
+          preclassified: {
+            accessStatus: 'available',
+            accessStatusCheckedAt: checkedAt,
+            accessStatusContext: 'app',
+            title: supplier.supplierName,
+          },
+        });
+      }
+
+      const certifications = new Map(
+        partResult.value.certifications
+          .filter((cert) => cert.effectiveStatus !== 'superseded')
+          .map((cert) => [cert.id, cert]),
+      );
+
+      for (const supplier of activeSuppliers) {
+        const supplierResult = await registry.getSupplier({
+          cloudId: ctx.cloudId,
+          correlationId: ctx.correlationId,
+          supplierId: supplier.supplierId,
+        });
+        if (!supplierResult.ok) {
+          continue;
+        }
+        for (const cert of supplierResult.value.certifications) {
+          if (cert.effectiveStatus === 'superseded') {
+            continue;
+          }
+          certifications.set(cert.id, cert);
+        }
+      }
+
+      for (const cert of certifications.values()) {
+        candidates.push({
+          artifactType: 'certification_record',
+          artifactRef: cert.id,
+          relationships: ['certifies'],
+          source: 'link_scan',
+          preclassified: {
+            accessStatus: 'available',
+            accessStatusCheckedAt: checkedAt,
+            accessStatusContext: 'app',
+            title: certificationArtifactTitle(cert),
+            ownerId: partResult.value.part.ownerId,
+          },
+        });
+      }
+
+      return {
+        candidates,
+        missingSupplier: activeSuppliers.length === 0,
+        missingCertification: certifications.size === 0,
+      };
+    },
+  };
+}
+
+function isNotFound(error: unknown): boolean {
+  return (
+    error instanceof IntegrationError && error.code === INTEGRATION_ERROR_CODES.NOT_FOUND
+  );
+}
+
+/**
+ * FEAT-011: reads the current external fingerprint (last modification, revision,
+ * owner, certification state) for one artifact. Registry records are read through
+ * the registry service; Jira and Confluence through the integration adapter.
+ */
+export function createDriftProbePort(options: {
+  integration: Pick<IntegrationAdapter, 'jira' | 'confluence'>;
+  registry?: Pick<RegistryService, 'getPart' | 'getSupplier' | 'getCertification'>;
+}): DriftProbePort {
+  const { integration, registry } = options;
+
+  return {
+    async probe(input) {
+      const requestContext = {
+        correlationId: input.correlationId,
+        authContext: 'user' as const,
+      };
+
+      if (registry) {
+        if (input.artifactType === 'part_record') {
+          const result = await registry.getPart({
+            cloudId: input.cloudId,
+            correlationId: input.correlationId,
+            partId: input.artifactRef,
+          });
+          if (!result.ok) {
+            return { exists: false };
+          }
+          return {
+            exists: true,
+            lastModifiedAt: result.value.part.updatedAt,
+            ownerId: result.value.part.ownerId,
+          };
+        }
+
+        if (input.artifactType === 'supplier_record') {
+          const result = await registry.getSupplier({
+            cloudId: input.cloudId,
+            correlationId: input.correlationId,
+            supplierId: input.artifactRef,
+          });
+          if (!result.ok) {
+            return { exists: false };
+          }
+          return {
+            exists: true,
+            lastModifiedAt: result.value.supplier.updatedAt,
+            ownerId: result.value.supplier.ownerId,
+          };
+        }
+
+        if (input.artifactType === 'certification_record') {
+          const result = await registry.getCertification({
+            cloudId: input.cloudId,
+            correlationId: input.correlationId,
+            certificationId: input.artifactRef,
+          });
+          if (!result.ok) {
+            return { exists: false };
+          }
+          return {
+            exists: true,
+            lastModifiedAt: result.value.certification.updatedAt,
+            certificationStatus: result.value.certification.effectiveStatus,
+          };
+        }
+      }
+
+      if (input.artifactType === 'jira_work_item') {
+        try {
+          const issue = await integration.jira.getIssue(requestContext, input.artifactRef);
+          return {
+            exists: true,
+            ...(issue.updatedAt ? { lastModifiedAt: issue.updatedAt } : {}),
+            ...(issue.assigneeAccountId ? { ownerId: issue.assigneeAccountId } : {}),
+          };
+        } catch (error) {
+          if (isNotFound(error)) {
+            return { exists: false };
+          }
+          throw error;
+        }
+      }
+
+      if (input.artifactType === 'confluence_page') {
+        try {
+          const pageId = extractConfluencePageId(input.artifactRef);
+          const page = await integration.confluence.getPage(requestContext, pageId);
+          return {
+            exists: true,
+            lastModifiedAt: page.version.createdAt,
+            contentRevision: String(page.version.number),
+            ...(page.version.authorId ? { ownerId: page.version.authorId } : {}),
+          };
+        } catch (error) {
+          if (isNotFound(error)) {
+            return { exists: false };
+          }
+          throw error;
+        }
+      }
+
+      // External links expose no metadata surface; they cannot drift on their own.
+      return { exists: true };
+    },
+  };
 }
 
 function mapGraphObjectType(objectType: string): ArtifactType {

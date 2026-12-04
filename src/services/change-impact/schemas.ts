@@ -179,6 +179,7 @@ export const StartScanInputSchema = z
     accountId: z.string().min(1),
     correlationId: z.string().min(1),
     changeId: z.string().min(1),
+    mode: z.enum(['full', 'changed']).optional(),
     idempotencyKey: z.string().trim().min(1).max(128).optional(),
   })
   .strict();
@@ -192,6 +193,7 @@ export const ScanBatchEventPayloadSchema = z
     runId: z.string().min(1),
     cursor: z.number().int().min(0),
     scannerVersion: z.string().min(1).max(50),
+    mode: z.enum(['full', 'changed']).optional(),
   })
   .strict();
 
@@ -270,6 +272,15 @@ export const RemoveArtifactInputSchema = z
   .strict();
 
 export const DeleteChangeInputSchema = z
+  .object({
+    cloudId: z.string().min(1),
+    accountId: z.string().min(1),
+    correlationId: z.string().min(1),
+    changeId: z.string().min(1),
+  })
+  .strict();
+
+export const CheckChangeDriftInputSchema = z
   .object({
     cloudId: z.string().min(1),
     accountId: z.string().min(1),
