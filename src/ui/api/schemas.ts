@@ -1153,6 +1153,367 @@ export function validateSettingsDraft(
 }
 
 /**
+ * Registry boundary schemas for parts, suppliers, supplier links, certifications, and CSV
+ * import (FEAT-009, FEAT-010, 04-registry.md, NFR-034).
+ */
+export const PartLifecycleStatusSchema = z.enum(['active', 'phase_out', 'obsolete', 'prototype']);
+
+export const SupplierStatusSchema = z.enum([
+  'approved',
+  'conditional',
+  'suspended',
+  'disqualified',
+]);
+
+export const SupplierRiskTierSchema = z.enum(['low', 'medium', 'high']);
+
+export const PartSupplierRoleSchema = z.enum(['primary', 'secondary', 'alternate']);
+
+export const PartSupplierLinkStatusSchema = z.enum(['active', 'inactive']);
+
+export const CertificationTypeSchema = z.enum([
+  'iso_9001',
+  'iatf_16949',
+  'as9100',
+  'iso_13485',
+  'ul',
+  'ce',
+  'rohs',
+  'reach',
+  'insurance',
+  'cybersecurity',
+  'other',
+]);
+
+export const CertificationScopeSchema = z.enum(['part', 'supplier', 'process']);
+
+export const CertificationStatusSchema = z.enum([
+  'valid',
+  'expiring',
+  'expired',
+  'revoked',
+  'unverified',
+  'superseded',
+]);
+
+export const RegistryEntityTypeSchema = z.enum(['part', 'supplier', 'certification']);
+
+export const DuplicateStrategySchema = z.enum(['merge', 'link', 'reject']);
+
+export const PartRecordSchema = z.object({
+  id: z.string().min(1),
+  partNumber: z.string().min(1),
+  name: z.string().min(1),
+  description: z.string().optional(),
+  lifecycleStatus: PartLifecycleStatusSchema,
+  ownerId: z.string().min(1),
+  jiraIssueKey: z.string().optional(),
+  confluencePageId: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const SupplierRecordSchema = z.object({
+  id: z.string().min(1),
+  supplierCode: z.string().min(1),
+  name: z.string().min(1),
+  status: SupplierStatusSchema,
+  riskTier: SupplierRiskTierSchema,
+  ownerId: z.string().min(1),
+  contactName: z.string().optional(),
+  contactEmail: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const PartSupplierLinkSchema = z.object({
+  id: z.string().min(1),
+  partId: z.string().min(1),
+  supplierId: z.string().min(1),
+  role: PartSupplierRoleSchema,
+  status: PartSupplierLinkStatusSchema,
+  approvedAt: z.string().optional(),
+  createdAt: z.string(),
+});
+
+export const LinkedSupplierSchema = PartSupplierLinkSchema.extend({
+  supplierCode: z.string(),
+  supplierName: z.string(),
+  supplierStatus: SupplierStatusSchema,
+  riskTier: SupplierRiskTierSchema,
+});
+
+export const LinkedPartSchema = PartSupplierLinkSchema.extend({
+  partNumber: z.string(),
+  partName: z.string(),
+  lifecycleStatus: PartLifecycleStatusSchema,
+});
+
+export const RegistryOpenChangeSchema = z.object({
+  id: z.string().min(1),
+  jiraIssueKey: z.string().min(1),
+  title: z.string().min(1),
+  status: z.string(),
+});
+
+export const CertificationRecordSchema = z.object({
+  id: z.string().min(1),
+  certificationType: CertificationTypeSchema,
+  certificateNumber: z.string().min(1),
+  scope: CertificationScopeSchema,
+  partId: z.string().optional(),
+  supplierId: z.string().optional(),
+  issuedAt: z.string(),
+  expiresAt: z.string(),
+  status: CertificationStatusSchema,
+  evidenceUrl: z.string().optional(),
+  verifiedBy: z.string().optional(),
+  verifiedAt: z.string().optional(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  effectiveStatus: CertificationStatusSchema,
+  canClearGap: z.boolean(),
+  documentStatus: z.enum(['ok', 'incorrect']),
+  supplierName: z.string().optional(),
+  partNumber: z.string().optional(),
+});
+
+export const PartDetailSchema = z.object({
+  part: PartRecordSchema,
+  suppliers: z.array(LinkedSupplierSchema),
+  openChanges: z.array(RegistryOpenChangeSchema),
+  certifications: z.array(CertificationRecordSchema),
+  missingSupplier: z.boolean(),
+});
+
+export const SupplierDetailSchema = z.object({
+  supplier: SupplierRecordSchema,
+  parts: z.array(LinkedPartSchema),
+  certifications: z.array(CertificationRecordSchema),
+  atRisk: z.boolean(),
+});
+
+export const CertificationDetailSchema = z.object({
+  certification: CertificationRecordSchema,
+  supplier: SupplierRecordSchema.optional(),
+  part: PartRecordSchema.optional(),
+  linkedChanges: z.array(RegistryOpenChangeSchema),
+});
+
+export const WatchlistItemSchema = z.object({
+  status: CertificationStatusSchema.or(z.literal('missing')),
+  effectiveStatus: CertificationStatusSchema.nullable(),
+  documentStatus: z.enum(['ok', 'incorrect']),
+  certification: CertificationRecordSchema.optional(),
+  supplierId: z.string(),
+  supplierCode: z.string().optional(),
+  supplierName: z.string().optional(),
+  partId: z.string().optional(),
+  partNumber: z.string().optional(),
+  expiresAt: z.string().optional(),
+  daysUntilExpiry: z.number().int().optional(),
+});
+
+export const WatchlistSchema = z.object({
+  items: z.array(WatchlistItemSchema),
+  total: z.number().int().min(0),
+});
+
+export const CsvImportSummarySchema = z.object({
+  jobId: z.string().min(1),
+  entityType: RegistryEntityTypeSchema,
+  background: z.boolean(),
+  stage: z.enum(['queued', 'running', 'completed', 'failed']),
+  totalRows: z.number().int().min(0),
+  processedRows: z.number().int().min(0),
+  created: z.number().int().min(0),
+  updated: z.number().int().min(0),
+  linked: z.number().int().min(0),
+  rejected: z.number().int().min(0),
+  errors: z.array(z.object({ row: z.number().int().min(0), message: z.string() })),
+});
+
+export const ListPartsParamsSchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  lifecycleStatus: PartLifecycleStatusSchema.optional(),
+  ownerId: z.string().trim().max(128).optional(),
+  limit: z.number().int().min(1).max(100).default(25),
+  offset: z.number().int().min(0).default(0),
+});
+
+export const ListPartsResponseSchema = z.object({
+  items: z.array(PartRecordSchema),
+  total: z.number().int().min(0),
+  limit: z.number().int().min(1),
+  offset: z.number().int().min(0),
+});
+
+export const ListSuppliersParamsSchema = z.object({
+  search: z.string().trim().max(200).optional(),
+  status: SupplierStatusSchema.optional(),
+  riskTier: SupplierRiskTierSchema.optional(),
+  ownerId: z.string().trim().max(128).optional(),
+  limit: z.number().int().min(1).max(100).default(25),
+  offset: z.number().int().min(0).default(0),
+});
+
+export const ListSuppliersResponseSchema = z.object({
+  items: z.array(SupplierRecordSchema),
+  total: z.number().int().min(0),
+  limit: z.number().int().min(1),
+  offset: z.number().int().min(0),
+});
+
+export const GetWatchlistParamsSchema = z.object({
+  status: CertificationStatusSchema.or(z.literal('missing')).optional(),
+  limit: z.number().int().min(1).max(500).default(200),
+});
+
+export const CreatePartInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    partNumber: z.string().trim().min(1, 'Part number is required.').max(100),
+    name: z.string().trim().min(1, 'Name is required.').max(200),
+    description: z.string().max(5000).optional(),
+    lifecycleStatus: PartLifecycleStatusSchema.default('active'),
+    ownerId: z.string().trim().min(1, 'Owner is required.').max(128),
+    jiraIssueKey: z.string().trim().max(50).optional(),
+    confluencePageId: z.string().trim().max(100).optional(),
+  })
+  .strict();
+
+export const CreateSupplierInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    supplierCode: z.string().trim().min(1, 'Supplier code is required.').max(50),
+    name: z.string().trim().min(1, 'Name is required.').max(200),
+    status: SupplierStatusSchema.default('approved'),
+    riskTier: SupplierRiskTierSchema.default('medium'),
+    ownerId: z.string().trim().min(1, 'Owner is required.').max(128),
+    contactName: z.string().trim().max(200).optional(),
+    contactEmail: z.string().trim().email('Enter a valid email address.').max(254).optional(),
+  })
+  .strict();
+
+export const LinkSupplierInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    partId: z.string().min(1),
+    supplierId: z.string().min(1, 'Select a supplier to link.').max(64),
+    role: PartSupplierRoleSchema.default('secondary'),
+    status: PartSupplierLinkStatusSchema.default('active'),
+    approvedAt: IsoDateSchema.optional(),
+  })
+  .strict();
+
+export const CreateCertificationInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    certificationType: CertificationTypeSchema,
+    certificateNumber: z.string().trim().min(1, 'Certificate number is required.').max(100),
+    scope: CertificationScopeSchema,
+    partId: z.string().min(1).max(64).optional(),
+    supplierId: z.string().min(1).max(64).optional(),
+    issuedAt: IsoDateSchema,
+    expiresAt: IsoDateSchema,
+    evidenceUrl: z.string().trim().url('Enter a valid evidence URL.').max(2048).optional(),
+    status: CertificationStatusSchema.exclude(['superseded']).optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.scope === 'part' && !value.partId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['partId'],
+        message: 'Select the part this certificate covers.',
+      });
+    }
+    if (value.scope === 'supplier' && !value.supplierId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['supplierId'],
+        message: 'Select the supplier this certificate covers.',
+      });
+    }
+    if (value.issuedAt > value.expiresAt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expiresAt'],
+        message: 'Expiry date must be on or after the issue date.',
+      });
+    }
+  });
+
+export const RenewCertificationInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    certificationId: z.string().min(1),
+    certificationType: CertificationTypeSchema.optional(),
+    certificateNumber: z.string().trim().min(1, 'Certificate number is required.').max(100),
+    scope: CertificationScopeSchema.optional(),
+    partId: z.string().min(1).max(64).optional(),
+    supplierId: z.string().min(1).max(64).optional(),
+    issuedAt: IsoDateSchema,
+    expiresAt: IsoDateSchema,
+    evidenceUrl: z.string().trim().url('Enter a valid evidence URL.').max(2048),
+    verifiedBy: z.string().trim().min(1).max(128).optional(),
+    verifiedAt: z.string().datetime().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.issuedAt > value.expiresAt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expiresAt'],
+        message: 'Expiry date must be on or after the issue date.',
+      });
+    }
+  });
+
+export const StartCsvImportInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    entityType: RegistryEntityTypeSchema,
+    csvText: z.string().min(1, 'Choose a CSV file or paste CSV rows.').max(5_000_000),
+    columnMapping: z.record(z.string().min(1), z.string().min(1)).optional(),
+    duplicateStrategy: DuplicateStrategySchema.default('reject'),
+  })
+  .strict();
+
+export type PartLifecycleStatus = z.infer<typeof PartLifecycleStatusSchema>;
+export type SupplierStatus = z.infer<typeof SupplierStatusSchema>;
+export type SupplierRiskTier = z.infer<typeof SupplierRiskTierSchema>;
+export type PartSupplierRole = z.infer<typeof PartSupplierRoleSchema>;
+export type CertificationType = z.infer<typeof CertificationTypeSchema>;
+export type CertificationScope = z.infer<typeof CertificationScopeSchema>;
+export type CertificationStatus = z.infer<typeof CertificationStatusSchema>;
+export type RegistryEntityType = z.infer<typeof RegistryEntityTypeSchema>;
+export type DuplicateStrategy = z.infer<typeof DuplicateStrategySchema>;
+export type PartRecord = z.infer<typeof PartRecordSchema>;
+export type SupplierRecord = z.infer<typeof SupplierRecordSchema>;
+export type PartSupplierLink = z.infer<typeof PartSupplierLinkSchema>;
+export type LinkedSupplier = z.infer<typeof LinkedSupplierSchema>;
+export type LinkedPart = z.infer<typeof LinkedPartSchema>;
+export type RegistryOpenChange = z.infer<typeof RegistryOpenChangeSchema>;
+export type CertificationRecord = z.infer<typeof CertificationRecordSchema>;
+export type PartDetail = z.infer<typeof PartDetailSchema>;
+export type SupplierDetail = z.infer<typeof SupplierDetailSchema>;
+export type CertificationDetail = z.infer<typeof CertificationDetailSchema>;
+export type WatchlistItem = z.infer<typeof WatchlistItemSchema>;
+export type Watchlist = z.infer<typeof WatchlistSchema>;
+export type CsvImportSummary = z.infer<typeof CsvImportSummarySchema>;
+export type ListPartsParams = z.infer<typeof ListPartsParamsSchema>;
+export type ListPartsResponse = z.infer<typeof ListPartsResponseSchema>;
+export type ListSuppliersParams = z.infer<typeof ListSuppliersParamsSchema>;
+export type ListSuppliersResponse = z.infer<typeof ListSuppliersResponseSchema>;
+export type CreatePartInput = z.infer<typeof CreatePartInputSchema>;
+export type CreateSupplierInput = z.infer<typeof CreateSupplierInputSchema>;
+export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
+export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
+export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSchema>;
+export type StartCsvImportInput = z.infer<typeof StartCsvImportInputSchema>;
+
+/**
  * Produces a secret-free JSON string for exporting saved configuration (FEAT-008).
  */
 export function serializeConfigForExport(config: AppConfig): string {

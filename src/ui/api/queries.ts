@@ -53,6 +53,66 @@ export const auditEventsQueryKey = (changeId: string, search: string, action?: s
 /** Root key for the saved configuration and its load metadata. */
 export const SETTINGS_QUERY_KEY = ['settings'] as const;
 
+/** Root key for the Registry lists; each child appends its tab, filters, and page. */
+export const REGISTRY_QUERY_KEY = ['registry'] as const;
+
+/** Key for the parts list filtered by the given params object. */
+export const registryPartsQueryKey = (params: unknown) => ['registry', 'parts', params] as const;
+
+/** Key for one part and its linked suppliers, certifications, and open changes. */
+export const registryPartQueryKey = (partId: string) => ['registry', 'part', partId] as const;
+
+/** Key for the suppliers list filtered by the given params object. */
+export const registrySuppliersQueryKey = (params: unknown) =>
+  ['registry', 'suppliers', params] as const;
+
+/** Key for one supplier, its linked parts, certifications, and risk state. */
+export const registrySupplierQueryKey = (supplierId: string) =>
+  ['registry', 'supplier', supplierId] as const;
+
+/** Key for the certification watchlist; the status narrows the returned rows. */
+export const registryWatchlistQueryKey = (status?: string) =>
+  status ? (['registry', 'watchlist', status] as const) : (['registry', 'watchlist'] as const);
+
+/** Key for one certificate, its scope target, evidence, and linked changes. */
+export const registryCertificationQueryKey = (certificationId: string) =>
+  ['registry', 'certification', certificationId] as const;
+
+/** Key for one CSV import job's progress summary. */
+export const registryCsvImportQueryKey = (jobId: string) =>
+  ['registry', 'csvImport', jobId] as const;
+
+/** Background imports poll while queued or running and stop on completion (FEAT-009). */
+export const csvImportPollOptions = {
+  refetchInterval: (query: { state: { data?: { stage: string } } }) => {
+    const stage = query.state.data?.stage;
+    return stage === 'queued' || stage === 'running' ? 800 : false;
+  },
+} as const;
+
+/**
+ * Invalidates every registry read a write can change: the active list keys, the watchlist,
+ * and the open detail drawers. Parts, suppliers, links, certificates, renewals, and CSV
+ * imports all land here (FEAT-009, FEAT-010).
+ */
+export async function invalidateRegistryWrites(
+  queryClient: QueryClient,
+  ids: { partId?: string; supplierId?: string; certificationId?: string } = {},
+): Promise<void> {
+  await queryClient.invalidateQueries({ queryKey: REGISTRY_QUERY_KEY });
+  if (ids.partId) {
+    await queryClient.invalidateQueries({ queryKey: registryPartQueryKey(ids.partId) });
+  }
+  if (ids.supplierId) {
+    await queryClient.invalidateQueries({ queryKey: registrySupplierQueryKey(ids.supplierId) });
+  }
+  if (ids.certificationId) {
+    await queryClient.invalidateQueries({
+      queryKey: registryCertificationQueryKey(ids.certificationId),
+    });
+  }
+}
+
 /** Key for the agent availability probe shared by the workspace drawers. */
 export const agentEnabledQueryKey = ['agentEnabled'] as const;
 

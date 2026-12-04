@@ -43,8 +43,372 @@ export async function invokeBridge<T>(functionKey: string, payload?: unknown): P
 function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T {
   const now = new Date().toISOString();
   const p = (payload as Record<string, unknown>) ?? {};
+  const day = (offsetDays: number): string =>
+    new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+  const mockSuppliers = [
+    {
+      id: 'sup-1',
+      supplierCode: 'ACM-01',
+      name: 'Acme Precision',
+      status: 'approved',
+      riskTier: 'medium',
+      ownerId: 'acc-maya',
+      contactName: 'Dana Holt',
+      contactEmail: 'dana@acme.example',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'sup-2',
+      supplierCode: 'ORB-07',
+      name: 'Orbit Castings',
+      status: 'conditional',
+      riskTier: 'high',
+      ownerId: 'acc-maya',
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const mockCertifications = [
+    {
+      id: 'cert-expiring',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-2025-14',
+      scope: 'supplier',
+      supplierId: 'sup-1',
+      issuedAt: day(-300),
+      expiresAt: day(20),
+      status: 'valid',
+      evidenceUrl: 'https://docs.example/cert-iso-2025-14.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: day(-299),
+      createdAt: day(-299),
+      updatedAt: day(-299),
+      effectiveStatus: 'expiring',
+      canClearGap: true,
+      documentStatus: 'ok',
+      supplierName: 'Acme Precision',
+    },
+    {
+      id: 'cert-expired',
+      certificationType: 'iatf_16949',
+      certificateNumber: 'IATF-2024-08',
+      scope: 'supplier',
+      supplierId: 'sup-2',
+      issuedAt: day(-420),
+      expiresAt: day(-12),
+      status: 'valid',
+      evidenceUrl: 'https://docs.example/cert-iatf-2024-08.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: day(-419),
+      createdAt: day(-419),
+      updatedAt: day(-419),
+      effectiveStatus: 'expired',
+      canClearGap: false,
+      documentStatus: 'ok',
+      supplierName: 'Orbit Castings',
+    },
+    {
+      id: 'cert-part-valid',
+      certificationType: 'rohs',
+      certificateNumber: 'ROHS-2026-02',
+      scope: 'part',
+      partId: 'part-1',
+      issuedAt: day(-40),
+      expiresAt: day(320),
+      status: 'valid',
+      evidenceUrl: 'https://docs.example/cert-rohs-2026-02.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: day(-39),
+      createdAt: day(-39),
+      updatedAt: day(-39),
+      effectiveStatus: 'valid',
+      canClearGap: true,
+      documentStatus: 'ok',
+      partNumber: 'PN-100',
+    },
+  ];
+
+  const mockParts = [
+    {
+      id: 'part-1',
+      partNumber: 'PN-100',
+      name: 'Bracket assembly',
+      description: 'Holds the actuator in place.',
+      lifecycleStatus: 'active',
+      ownerId: 'acc-maya',
+      jiraIssueKey: 'PART-100',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'part-2',
+      partNumber: 'PN-200',
+      name: 'Housing',
+      description: 'Machined housing for the pump.',
+      lifecycleStatus: 'phase_out',
+      ownerId: 'acc-maya',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'part-3',
+      partNumber: 'PN-300',
+      name: 'Seal kit',
+      description: 'Elastomer seal kit.',
+      lifecycleStatus: 'prototype',
+      ownerId: 'acc-darius',
+      createdAt: now,
+      updatedAt: now,
+    },
+  ];
+
+  const links = [
+    {
+      id: 'link-1',
+      partId: 'part-1',
+      supplierId: 'sup-1',
+      role: 'primary',
+      status: 'active',
+      approvedAt: day(-120),
+      createdAt: day(-120),
+      supplierCode: 'ACM-01',
+      supplierName: 'Acme Precision',
+      supplierStatus: 'approved',
+      riskTier: 'medium',
+    },
+  ];
+
+  const mockWatchlist = [
+    {
+      status: 'expiring',
+      effectiveStatus: 'expiring',
+      documentStatus: 'ok',
+      certification: mockCertifications[0],
+      supplierId: 'sup-1',
+      supplierCode: 'ACM-01',
+      supplierName: 'Acme Precision',
+      expiresAt: day(20),
+      daysUntilExpiry: 20,
+    },
+    {
+      status: 'expired',
+      effectiveStatus: 'expired',
+      documentStatus: 'ok',
+      certification: mockCertifications[1],
+      supplierId: 'sup-2',
+      supplierCode: 'ORB-07',
+      supplierName: 'Orbit Castings',
+      expiresAt: day(-12),
+      daysUntilExpiry: -12,
+    },
+    {
+      status: 'missing',
+      effectiveStatus: null,
+      documentStatus: 'ok',
+      supplierId: 'sup-3',
+      supplierCode: 'NOV-03',
+      supplierName: 'Nova Fasteners',
+    },
+    {
+      status: 'valid',
+      effectiveStatus: 'valid',
+      documentStatus: 'ok',
+      certification: mockCertifications[2],
+      supplierId: 'sup-1',
+      supplierCode: 'ACM-01',
+      supplierName: 'Acme Precision',
+      partId: 'part-1',
+      partNumber: 'PN-100',
+      expiresAt: day(320),
+      daysUntilExpiry: 320,
+    },
+  ];
 
   switch (functionKey) {
+    case 'listParts': {
+      const search = typeof p.search === 'string' ? p.search.toLowerCase() : '';
+      const lifecycleStatus = typeof p.lifecycleStatus === 'string' ? p.lifecycleStatus : '';
+      const items = mockParts.filter(
+        (part) =>
+          (!search || `${part.partNumber} ${part.name}`.toLowerCase().includes(search)) &&
+          (!lifecycleStatus || part.lifecycleStatus === lifecycleStatus),
+      );
+      return {
+        items,
+        total: items.length,
+        limit: (p.limit as number) ?? 25,
+        offset: (p.offset as number) ?? 0,
+      } as unknown as T;
+    }
+
+    case 'getPart': {
+      const part = mockParts.find((item) => item.id === p.partId) ?? mockParts[0];
+      const partSuppliers = links.filter((link) => link.partId === part?.id);
+      return {
+        part,
+        suppliers: partSuppliers,
+        openChanges: [
+          {
+            id: 'chg-1',
+            jiraIssueKey: 'ECO-104',
+            title: 'Switch bracket material to 6061-T6',
+            status: 'in_review',
+          },
+        ],
+        certifications: mockCertifications.filter((cert) => cert.partId === part?.id),
+        missingSupplier: partSuppliers.length === 0,
+      } as unknown as T;
+    }
+
+    case 'createPart':
+      return {
+        id: `part-standalone-${mockParts.length + 1}`,
+        partNumber: (p.partNumber as string) ?? 'PN-NEW',
+        name: (p.name as string) ?? 'Standalone part',
+        description: (p.description as string) ?? undefined,
+        lifecycleStatus: (p.lifecycleStatus as string) ?? 'active',
+        ownerId: (p.ownerId as string) ?? 'acc-maya',
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as T;
+
+    case 'listSuppliers': {
+      const search = typeof p.search === 'string' ? p.search.toLowerCase() : '';
+      const status = typeof p.status === 'string' ? p.status : '';
+      const items = mockSuppliers.filter(
+        (supplier) =>
+          (!search || `${supplier.supplierCode} ${supplier.name}`.toLowerCase().includes(search)) &&
+          (!status || supplier.status === status),
+      );
+      return {
+        items,
+        total: items.length,
+        limit: (p.limit as number) ?? 25,
+        offset: (p.offset as number) ?? 0,
+      } as unknown as T;
+    }
+
+    case 'getSupplier': {
+      const supplier = mockSuppliers.find((item) => item.id === p.supplierId) ?? mockSuppliers[0];
+      return {
+        supplier,
+        parts:
+          supplier?.id === 'sup-1'
+            ? [
+                {
+                  ...links[0],
+                  partNumber: 'PN-100',
+                  partName: 'Bracket assembly',
+                  lifecycleStatus: 'active',
+                },
+              ]
+            : [],
+        certifications: mockCertifications.filter((cert) => cert.supplierId === supplier?.id),
+        atRisk: supplier?.id === 'sup-2',
+      } as unknown as T;
+    }
+
+    case 'createSupplier':
+      return {
+        id: `sup-standalone-${mockSuppliers.length + 1}`,
+        supplierCode: (p.supplierCode as string) ?? 'NEW-01',
+        name: (p.name as string) ?? 'Standalone supplier',
+        status: (p.status as string) ?? 'approved',
+        riskTier: (p.riskTier as string) ?? 'medium',
+        ownerId: (p.ownerId as string) ?? 'acc-maya',
+        contactName: (p.contactName as string) ?? undefined,
+        contactEmail: (p.contactEmail as string) ?? undefined,
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as T;
+
+    case 'linkSupplier':
+      return {
+        id: `link-standalone-${links.length + 1}`,
+        partId: (p.partId as string) ?? 'part-1',
+        supplierId: (p.supplierId as string) ?? 'sup-1',
+        role: (p.role as string) ?? 'secondary',
+        status: (p.status as string) ?? 'active',
+        approvedAt: (p.approvedAt as string) ?? day(0),
+        createdAt: now,
+      } as unknown as T;
+
+    case 'getCertification':
+      return {
+        certification:
+          mockCertifications.find((cert) => cert.id === p.certificationId) ?? mockCertifications[0],
+        supplier:
+          mockSuppliers.find(
+            (supplier) =>
+              supplier.id ===
+              (
+                mockCertifications.find((cert) => cert.id === p.certificationId) ??
+                mockCertifications[0]
+              )?.supplierId,
+          ) ?? mockSuppliers[0],
+        linkedChanges: [
+          {
+            id: 'chg-1',
+            jiraIssueKey: 'ECO-104',
+            title: 'Switch bracket material to 6061-T6',
+            status: 'in_review',
+          },
+        ],
+      } as unknown as T;
+
+    case 'createCertification':
+    case 'renewCertification':
+      return {
+        ...mockCertifications[0],
+        id: `cert-standalone-${mockCertifications.length + 1}`,
+        certificateNumber: (p.certificateNumber as string) ?? 'ISO-NEW',
+        issuedAt: (p.issuedAt as string) ?? day(0),
+        expiresAt: (p.expiresAt as string) ?? day(365),
+        evidenceUrl: (p.evidenceUrl as string) ?? 'https://docs.example/cert-new.pdf',
+        status: 'valid',
+        effectiveStatus: 'valid',
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as T;
+
+    case 'getCertificationWatchlist':
+      return { items: mockWatchlist, total: mockWatchlist.length } as unknown as T;
+
+    case 'startCsvImport': {
+      const entityType = (p.entityType as string) ?? 'part';
+      return {
+        jobId: 'job-standalone-1',
+        entityType,
+        background: false,
+        stage: 'completed',
+        totalRows: 2,
+        processedRows: 2,
+        created: 2,
+        updated: 0,
+        linked: 0,
+        rejected: 0,
+        errors: [],
+      } as unknown as T;
+    }
+
+    case 'getCsvImportStatus':
+      return {
+        jobId: (p.jobId as string) ?? 'job-standalone-1',
+        entityType: 'part',
+        background: true,
+        stage: 'completed',
+        totalRows: 2,
+        processedRows: 2,
+        created: 2,
+        updated: 0,
+        linked: 0,
+        rejected: 0,
+        errors: [],
+      } as unknown as T;
+
     case 'getSettings':
       return {
         config: null,

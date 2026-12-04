@@ -1,0 +1,483 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, Route, Routes } from 'react-router';
+import { describe, expect, it, vi } from 'vitest';
+import { ThemeProvider } from '../../theme/ThemeProvider';
+import type { RegistryApiClient } from '../../api/client';
+import type { CertificationRecord, PartDetail, SupplierDetail, Watchlist } from '../../api/schemas';
+import { Registry } from './Registry';
+
+const PART = {
+  id: 'part-1',
+  partNumber: 'PN-100',
+  name: 'Bracket assembly',
+  description: 'Holds the actuator',
+  lifecycleStatus: 'active' as const,
+  ownerId: 'acc-elena',
+  createdAt: '2026-12-01T08:00:00Z',
+  updatedAt: '2026-12-01T08:00:00Z',
+};
+
+const SUPPLIER = {
+  id: 'sup-1',
+  supplierCode: 'ACM-01',
+  name: 'Acme Precision',
+  status: 'approved' as const,
+  riskTier: 'medium' as const,
+  ownerId: 'acc-elena',
+  contactName: 'Dana Holt',
+  contactEmail: 'dana@acme.example',
+  createdAt: '2026-12-01T08:00:00Z',
+  updatedAt: '2026-12-01T08:00:00Z',
+};
+
+const PART_DETAIL: PartDetail = {
+  part: PART,
+  suppliers: [],
+  openChanges: [],
+  certifications: [],
+  missingSupplier: true,
+};
+
+const SUPPLIER_DETAIL: SupplierDetail = {
+  supplier: SUPPLIER,
+  parts: [],
+  certifications: [],
+  atRisk: false,
+};
+
+function certification(overrides: Partial<CertificationRecord> = {}): CertificationRecord {
+  return {
+    id: 'cert-1',
+    certificationType: 'iso_9001',
+    certificateNumber: 'ISO-2025-14',
+    scope: 'supplier',
+    supplierId: 'sup-1',
+    issuedAt: '2025-01-01',
+    expiresAt: '2027-01-01',
+    status: 'valid',
+    evidenceUrl: 'https://docs.example/cert-1.pdf',
+    verifiedBy: 'acc-sam',
+    verifiedAt: '2025-01-03T10:00:00Z',
+    createdAt: '2025-01-03T10:00:00Z',
+    updatedAt: '2025-01-03T10:00:00Z',
+    effectiveStatus: 'valid',
+    canClearGap: true,
+    documentStatus: 'ok',
+    supplierName: 'Acme Precision',
+    ...overrides,
+  };
+}
+
+function watchlist(items: Watchlist['items']): Watchlist {
+  return { items, total: items.length };
+}
+
+const EXPIRING_CERT = certification({
+  id: 'cert-expiring',
+  certificateNumber: 'ISO-EXP-01',
+  expiresAt: '2026-12-20',
+  effectiveStatus: 'expiring',
+  status: 'expiring',
+});
+const EXPIRED_CERT = certification({
+  id: 'cert-expired',
+  certificateNumber: 'IATF-OLD-02',
+  certificationType: 'iatf_16949',
+  expiresAt: '2026-11-01',
+  effectiveStatus: 'expired',
+  status: 'expired',
+  canClearGap: false,
+});
+
+const EXPIRING_ITEM = {
+  status: 'expiring' as const,
+  effectiveStatus: 'expiring' as const,
+  documentStatus: 'ok' as const,
+  certification: EXPIRING_CERT,
+  supplierId: 'sup-1',
+  supplierName: 'Acme Precision',
+  expiresAt: '2026-12-20',
+  daysUntilExpiry: 16,
+};
+
+const EXPIRED_ITEM = {
+  status: 'expired' as const,
+  effectiveStatus: 'expired' as const,
+  documentStatus: 'ok' as const,
+  certification: EXPIRED_CERT,
+  supplierId: 'sup-1',
+  supplierName: 'Acme Precision',
+  expiresAt: '2026-11-01',
+  daysUntilExpiry: -33,
+};
+
+const MISSING_ITEM = {
+  status: 'missing' as const,
+  effectiveStatus: null,
+  documentStatus: 'ok' as const,
+  supplierId: 'sup-2',
+  supplierName: 'Orbit Castings',
+  daysUntilExpiry: undefined,
+};
+
+function renderRegistry(apiClient: RegistryApiClient, initialEntry = '/registry') {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider initialTheme="light">
+        <MemoryRouter initialEntries={[initialEntry]}>
+          <Routes>
+            <Route path="/registry" element={<Registry apiClient={apiClient} />} />
+            <Route path="/changes/:issueKey" element={<div>Change route</div>} />
+          </Routes>
+        </MemoryRouter>
+      </ThemeProvider>
+    </QueryClientProvider>,
+  );
+}
+
+function baseClient(overrides: Partial<RegistryApiClient> = {}): RegistryApiClient {
+  return {
+    listParts: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
+    getPart: vi.fn().mockResolvedValue(PART_DETAIL),
+    createPart: vi.fn().mockResolvedValue(PART),
+    listSuppliers: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
+    getSupplier: vi.fn().mockResolvedValue(SUPPLIER_DETAIL),
+    createSupplier: vi.fn().mockResolvedValue(SUPPLIER),
+    linkSupplier: vi.fn().mockResolvedValue({ id: 'link-1' }),
+    getCertification: vi.fn().mockResolvedValue({
+      certification: EXPIRING_CERT,
+      supplier: SUPPLIER,
+      linkedChanges: [],
+    }),
+    createCertification: vi.fn().mockResolvedValue(EXPIRING_CERT),
+    renewCertification: vi.fn().mockResolvedValue(
+      certification({
+        id: 'cert-renewed',
+        certificateNumber: 'ISO-2027-01',
+        expiresAt: '2027-12-31',
+      }),
+    ),
+    getCertificationWatchlist: vi.fn().mockResolvedValue(watchlist([])),
+    startCsvImport: vi.fn().mockResolvedValue({
+      jobId: 'job-1',
+      entityType: 'part',
+      background: false,
+      stage: 'completed',
+      totalRows: 0,
+      processedRows: 0,
+      created: 0,
+      updated: 0,
+      linked: 0,
+      rejected: 0,
+      errors: [],
+    }),
+    getCsvImportStatus: vi.fn(),
+    resolveUsers: vi.fn().mockResolvedValue({ 'acc-elena': 'Elena Ruiz' }),
+    ...overrides,
+  };
+}
+
+describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
+  it('renders the parts table, explains a missing supplier, and links a supplier after an empty search', async () => {
+    const user = userEvent.setup();
+    const listSuppliers = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [], total: 0, limit: 20, offset: 0 })
+      .mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 20, offset: 0 });
+    const linkSupplier = vi.fn().mockResolvedValue({ id: 'link-1' });
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({ items: [PART], total: 1, limit: 25, offset: 0 }),
+      getPart: vi.fn().mockResolvedValue(PART_DETAIL),
+      listSuppliers,
+      linkSupplier,
+      getCertificationWatchlist: vi.fn().mockResolvedValue(watchlist([EXPIRING_ITEM])),
+    });
+
+    renderRegistry(apiClient);
+
+    expect(await screen.findByText('PN-100')).toBeInTheDocument();
+    expect(await screen.findByText('Elena Ruiz')).toBeInTheDocument();
+    expect(screen.getByText('1 certificate needs attention')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'PN-100' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Part detail' });
+    expect(within(drawer).getByText('Missing supplier')).toBeInTheDocument();
+    expect(
+      within(drawer).getByText(/It still scans; the gap is reported as Missing supplier/),
+    ).toBeInTheDocument();
+
+    await user.click(within(drawer).getAllByRole('button', { name: 'Link supplier' })[0]!);
+    const modal = await screen.findByRole('dialog', { name: 'Link supplier' });
+    const search = within(modal).getByLabelText('Find a supplier');
+    await user.type(search, 'zzz');
+    expect(await within(modal).findByText('No supplier matches “zzz”.')).toBeInTheDocument();
+
+    await user.clear(search);
+    await user.type(search, 'acme');
+    expect(await within(modal).findByText('Acme Precision')).toBeInTheDocument();
+    await user.click(within(modal).getByRole('radio'));
+    await user.click(within(modal).getByRole('button', { name: 'Link supplier' }));
+
+    await waitFor(() => {
+      expect(linkSupplier).toHaveBeenCalledWith(
+        expect.objectContaining({ partId: 'part-1', supplierId: 'sup-1', role: 'secondary' }),
+      );
+    });
+    expect(await screen.findByText('Supplier linked to the part.')).toBeInTheDocument();
+  });
+
+  it('shows the expiring-certificate warning, filters the watchlist, and records a renewal', async () => {
+    const user = userEvent.setup();
+    const renewCertification = vi.fn().mockResolvedValue(
+      certification({
+        id: 'cert-renewed',
+        certificateNumber: 'ISO-2027-01',
+        expiresAt: '2027-12-31',
+      }),
+    );
+    const apiClient = baseClient({
+      getCertificationWatchlist: vi
+        .fn()
+        .mockResolvedValue(watchlist([EXPIRING_ITEM, EXPIRED_ITEM, MISSING_ITEM])),
+      renewCertification,
+    });
+
+    renderRegistry(apiClient, '/registry?tab=certifications');
+
+    expect(
+      await screen.findByRole('heading', { name: '3 certificates need attention' }),
+    ).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText('ISO-EXP-01')).toBeInTheDocument();
+    expect(within(table).getByText('IATF-OLD-02')).toBeInTheDocument();
+    expect(within(table).getByText('No certificate on record')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Review expiring' }));
+    await waitFor(() => {
+      expect(within(screen.getByRole('table')).queryByText('IATF-OLD-02')).not.toBeInTheDocument();
+    });
+    expect(within(screen.getByRole('table')).getByText('ISO-EXP-01')).toBeInTheDocument();
+
+    await user.click(within(screen.getByRole('table')).getByRole('button', { name: 'ISO-EXP-01' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Certificate detail' });
+    expect(within(drawer).getByRole('link', { name: /Open evidence/ })).toHaveAttribute(
+      'href',
+      'https://docs.example/cert-1.pdf',
+    );
+    expect(within(drawer).getByRole('link', { name: 'Request renewal' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('mailto:dana@acme.example'),
+    );
+
+    await user.click(within(drawer).getByRole('button', { name: 'Renew certificate' }));
+    const modal = await screen.findByRole('dialog', { name: 'Renew certificate' });
+    await user.click(within(modal).getByRole('button', { name: 'Record renewal' }));
+    expect(
+      await within(modal).findByText('Enter a date in YYYY-MM-DD format.'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(within(modal).getByLabelText('Expires on'), {
+      target: { value: '2027-12-31' },
+    });
+    fireEvent.change(within(modal).getByLabelText('Evidence URL'), {
+      target: { value: 'https://docs.example/renewed.pdf' },
+    });
+    await user.click(within(modal).getByRole('button', { name: 'Record renewal' }));
+
+    await waitFor(() => {
+      expect(renewCertification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          certificationId: 'cert-expiring',
+          expiresAt: '2027-12-31',
+          evidenceUrl: 'https://docs.example/renewed.pdf',
+        }),
+      );
+    });
+    expect(
+      await screen.findByText('Certificate renewed. The prior certificate is marked Superseded.'),
+    ).toBeInTheDocument();
+  });
+
+  it('reports CSV row errors and resolves duplicate keys with merge or link', async () => {
+    const user = userEvent.setup();
+    const startCsvImport = vi
+      .fn()
+      .mockResolvedValueOnce({
+        jobId: 'job-dup',
+        entityType: 'part',
+        background: false,
+        stage: 'completed',
+        totalRows: 1,
+        processedRows: 1,
+        created: 0,
+        updated: 0,
+        linked: 0,
+        rejected: 1,
+        errors: [
+          {
+            row: 2,
+            message: 'Part number PN-100 already exists. Choose merge or link to continue.',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        jobId: 'job-merge',
+        entityType: 'part',
+        background: false,
+        stage: 'completed',
+        totalRows: 1,
+        processedRows: 1,
+        created: 0,
+        updated: 1,
+        linked: 0,
+        rejected: 0,
+        errors: [],
+      });
+    const apiClient = baseClient({ startCsvImport });
+
+    renderRegistry(apiClient);
+    await screen.findByText('No parts in the registry yet');
+    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
+
+    const modal = await screen.findByRole('dialog', { name: 'Import parts' });
+    fireEvent.change(within(modal).getByLabelText('CSV rows'), {
+      target: { value: 'partNumber,name,ownerId\nPN-100,Bracket,acc-elena\n' },
+    });
+    await user.click(within(modal).getByRole('button', { name: 'Import CSV' }));
+
+    expect(await within(modal).findByText('Duplicate records found')).toBeInTheDocument();
+    expect(
+      within(within(modal).getByRole('region', { name: 'Duplicate records' })).getByText(
+        'Part number PN-100 already exists. Choose merge or link to continue.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(within(modal).getByRole('button', { name: 'Merge duplicates' }));
+    await waitFor(() => {
+      expect(startCsvImport).toHaveBeenLastCalledWith(
+        expect.objectContaining({ duplicateStrategy: 'merge', entityType: 'part' }),
+      );
+    });
+    expect(
+      await screen.findByText('Imported 0 new record(s), updated 1, linked 0; 0 row(s) rejected.'),
+    ).toBeInTheDocument();
+  });
+
+  it('shows background import progress above 1,000 rows and closes when complete', async () => {
+    const user = userEvent.setup();
+    const startCsvImport = vi.fn().mockResolvedValue({
+      jobId: 'job-big',
+      entityType: 'part',
+      background: true,
+      stage: 'queued',
+      totalRows: 1500,
+      processedRows: 0,
+      created: 0,
+      updated: 0,
+      linked: 0,
+      rejected: 0,
+      errors: [],
+    });
+    const getCsvImportStatus = vi
+      .fn()
+      .mockResolvedValueOnce({
+        jobId: 'job-big',
+        entityType: 'part',
+        background: true,
+        stage: 'running',
+        totalRows: 1500,
+        processedRows: 750,
+        created: 700,
+        updated: 0,
+        linked: 0,
+        rejected: 50,
+        errors: [],
+      })
+      .mockResolvedValueOnce({
+        jobId: 'job-big',
+        entityType: 'part',
+        background: true,
+        stage: 'completed',
+        totalRows: 1500,
+        processedRows: 1500,
+        created: 1450,
+        updated: 0,
+        linked: 0,
+        rejected: 50,
+        errors: [],
+      });
+    const apiClient = baseClient({ startCsvImport, getCsvImportStatus });
+
+    renderRegistry(apiClient);
+    await screen.findByText('No parts in the registry yet');
+    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
+    const modal = await screen.findByRole('dialog', { name: 'Import parts' });
+
+    const rows = ['partNumber,name,ownerId'];
+    for (let index = 0; index < 1200; index += 1) {
+      rows.push(`PN-${index},Part ${index},acc-elena`);
+    }
+    fireEvent.change(within(modal).getByLabelText('CSV rows'), {
+      target: { value: rows.join('\n') },
+    });
+    expect(
+      within(modal).getByText(/Files above 1,000 rows import in the background with progress/),
+    ).toBeInTheDocument();
+
+    await user.click(within(modal).getByRole('button', { name: 'Import CSV' }));
+    expect(await within(modal).findByText('Importing 750 of 1500 rows')).toBeInTheDocument();
+
+    expect(
+      await within(modal).findByText('Import complete', undefined, { timeout: 4000 }),
+    ).toBeInTheDocument();
+    expect(
+      within(within(modal).getByRole('region', { name: 'Import summary' })).getByText(
+        '1450 created · 0 updated · 0 linked · 50 rejected',
+      ),
+    ).toBeInTheDocument();
+    await user.click(within(modal).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog', { name: 'Import parts' })).not.toBeInTheDocument();
+  });
+
+  it('recovers from a failed load with Retry and validates the add-part form', async () => {
+    const user = userEvent.setup();
+    const listParts = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Registry unavailable'))
+      .mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 });
+    const createPart = vi.fn().mockResolvedValue(PART);
+    const apiClient = baseClient({ listParts, createPart });
+
+    renderRegistry(apiClient);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Registry unavailable');
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('No parts in the registry yet')).toBeInTheDocument();
+
+    const addButtons = screen.getAllByRole('button', { name: 'Add part' });
+    await user.click(addButtons[0]!);
+    const modal = await screen.findByRole('dialog', { name: 'Add part' });
+    await user.click(within(modal).getByRole('button', { name: 'Add part' }));
+    expect(await within(modal).findByText('Part number is required.')).toBeInTheDocument();
+
+    await user.type(within(modal).getByLabelText('Part number'), 'PN-200');
+    await user.type(within(modal).getByLabelText('Name'), 'Housing');
+    await user.type(within(modal).getByLabelText('Owner account ID'), 'acc-elena');
+    await user.click(within(modal).getByRole('button', { name: 'Add part' }));
+
+    await waitFor(() => {
+      expect(createPart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          partNumber: 'PN-200',
+          name: 'Housing',
+          lifecycleStatus: 'active',
+        }),
+      );
+    });
+    expect(await screen.findByText('Part added.')).toBeInTheDocument();
+  });
+});
