@@ -1465,6 +1465,19 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             tx,
           );
         });
+        // FEAT-012: a renewal notifies at the moment it happens, not on the next sweep.
+        // Notification failure never reverses the committed renewal.
+        if (deps.notifications) {
+          try {
+            await deps.notifications.certificationRenewed({
+              cloudId: data.cloudId,
+              correlationId: data.correlationId ?? generateId(),
+              certificationId: renewed.id,
+            });
+          } catch {
+            // The renewal and its supersession are already committed.
+          }
+        }
         return { ok: true, value: renewed };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to renew the certificate.');

@@ -47,6 +47,13 @@ export type {
   TeamworkGraphResult,
 } from './teamwork-graph';
 export {
+  createAtlassianNotificationClient,
+  type AtlassianNotificationClient,
+  type AtlassianNotificationClientOptions,
+  type EmailMessage,
+  type NotificationType,
+} from './notification';
+export {
   extractConfluencePageId,
   redactNonAvailableArtifact,
   type AccessStatus,

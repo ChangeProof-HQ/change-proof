@@ -1394,6 +1394,7 @@ export function createCoveragePacketService(
             }
             return {
               kind: 'ok' as const,
+              issuedNow: false,
               document: buildPacketDocument({
                 packet: effectivePacket,
                 change,
@@ -1487,6 +1488,7 @@ export function createCoveragePacketService(
 
           return {
             kind: 'ok' as const,
+            issuedNow: true,
             document: buildPacketDocument({
               packet: issuedPacket,
               change,
@@ -1542,6 +1544,29 @@ export function createCoveragePacketService(
               ...finalDoc,
               confluenceStatus: 'queued',
             };
+          }
+        }
+
+        // FEAT-012: a packet that becomes Issued requests approval immediately.
+        // Notification failure never rolls back or fails the issuance.
+        if (txResult.issuedNow && deps.notifications) {
+          const recipientIds = Array.from(
+            new Set(
+              (finalDoc.packet.requiredRoles ?? [])
+                .map((entry) => entry.assigneeId)
+                .filter((value): value is string => typeof value === 'string' && value.length > 0),
+            ),
+          );
+          try {
+            await deps.notifications.approvalRequested({
+              cloudId: data.cloudId,
+              correlationId,
+              changeId: data.changeId,
+              packetId: finalDoc.packet.id,
+              recipientIds,
+            });
+          } catch {
+            // The scheduled approval sweep remains the safety net.
           }
         }
 

@@ -8,6 +8,7 @@ import {
   createSqlConfigRulePort,
   type AsyncScanDispatcherPort,
   type ChangeDiscoveryPort,
+  type ChangeImpactNotificationPort,
   type DiscoveredCandidate,
   type DriftProbeOutput,
   type DriftProbePort,
@@ -158,6 +159,7 @@ function createTestHarness(options?: {
   registryCandidates?: DiscoveredCandidate[];
   missingSupplier?: boolean;
   missingCertification?: boolean;
+  notifications?: ChangeImpactNotificationPort;
 }) {
   const { db, raw } = createMigrationTestDb();
   seedConfigAndPart(raw, 'cloud-1');
@@ -235,6 +237,7 @@ function createTestHarness(options?: {
     scanProgress,
     rateLimiter: createInMemoryRateLimiter(),
     asyncDispatcher,
+    ...(options?.notifications ? { notifications: options.notifications } : {}),
     now: () => '2026-01-02T00:00:00.000Z',
     generateId: () => `id-${++idSeq}`,
     rateLimitConfig: {
@@ -384,6 +387,60 @@ describe('ChangeImpactService', () => {
     if (!otherTenant.ok) {
       expect(otherTenant.error.code).toBe('NOT_FOUND');
     }
+  });
+
+  it('notifies the change owner when a scan finishes, not before (FEAT-012)', async () => {
+    const completed: Array<{ changeId: string; ownerId: string }> = [];
+    const harness = createTestHarness({
+      directCandidates: [
+        {
+          artifactType: 'jira_work_item',
+          artifactRef: 'ENG-900',
+          relationships: ['implements'],
+          source: 'link_scan',
+        },
+      ],
+      notifications: {
+        async scanCompleted(params) {
+          completed.push({ changeId: params.changeId, ownerId: params.ownerId });
+        },
+      },
+    });
+
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-scan-notify',
+      jiraIssueKey: 'ECO-90',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Completion Notification Change',
+      description: 'Verify the scan-complete notification fires once.',
+      changeType: 'process',
+      partId: 'part-1',
+      reason: 'Notify owner',
+      ownerId: 'acc-maya',
+      riskLevel: 'low',
+    });
+    if (!created.ok) throw new Error('Expected change creation to succeed');
+
+    const scanStart = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-scan-notify-2',
+      changeId: created.value.id,
+    });
+    expect(scanStart.ok).toBe(true);
+    if (!scanStart.ok) return;
+    expect(completed).toHaveLength(0);
+
+    while (harness.enqueued.length > 0) {
+      const event = harness.enqueued.shift()!;
+      const res = await harness.service.processScanBatch(event);
+      expect(res.ok).toBe(true);
+    }
+
+    expect(completed).toEqual([{ changeId: created.value.id, ownerId: 'acc-maya' }]);
   });
 
   it('processes chunked scans in batches of 100, deduplicates links, redacts non-available titles, and marks partial on missing graph scope', async () => {

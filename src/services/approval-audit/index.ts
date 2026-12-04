@@ -483,6 +483,22 @@ export function createApprovalAuditService(
           };
         }
 
+        // FEAT-012: a recorded decision notifies at the moment it happens.
+        // A notification failure never blocks or reverses the audited decision.
+        if (deps.notifications) {
+          try {
+            await deps.notifications.approvalDecisionRecorded({
+              cloudId: data.cloudId,
+              correlationId: data.correlationId,
+              changeId: data.changeId,
+              approvalId: txResult.approval.id,
+              ...(txResult.approval.packetId ? { packetId: txResult.approval.packetId } : {}),
+            });
+          } catch {
+            // The decision and its audit event are already committed.
+          }
+        }
+
         logSafely(deps.logger, 'info', 'Approval recorded with audit event', {
           correlationId: data.correlationId,
           cloudId: data.cloudId,

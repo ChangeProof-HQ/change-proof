@@ -3,6 +3,7 @@ import { asApp, asUser, assumeTrustedRoute } from '@forge/api';
 import { sql } from '@forge/sql';
 import { Queue } from '@forge/events';
 import {
+  createAtlassianNotificationClient,
   createIntegrationAdapter,
   extractConfluencePageId,
   type ForgeApiProvider,
@@ -11,8 +12,10 @@ import {
 } from '../integrations';
 import {
   createChangeImpactService,
+  createDriftProbePort,
   createIntegrationDiscoveryPort,
   createIntegrationReadabilityPort,
+  createRegistryDiscoveryPort,
   createSqlConfigRulePort,
   type AsyncScanDispatcherPort,
   type ChangeDiscoveryPort,
@@ -33,9 +36,17 @@ import {
 } from '../services/config';
 import {
   createCoveragePacketService,
+  createRegistryCertificationExpiryPort,
+  createRegistryCoveragePort,
   type CoveragePacketService,
 } from '../services/coverage-packet';
 import { createApprovalAuditService, type ApprovalAuditService } from '../services/approval-audit';
+import {
+  createNotificationRepository,
+  createNotificationService,
+  type NotificationService,
+} from '../services/notification';
+import { createRegistryService, type RegistryService } from '../services/registry';
 import {
   createConfigServiceAgentPort,
   createImpactAgentService,
@@ -55,6 +66,12 @@ import {
   type SettingsMetadataPort,
 } from './config/resolver';
 import { createCoverageResolvers } from './coverage/resolver';
+import { createNotificationResolvers } from './notifications/resolver';
+import {
+  createProductionCsvImportDispatcher,
+  createProductionCsvImportJobStore,
+} from './registry/csvImport';
+import { createRegistryResolvers } from './registry/resolver';
 import { registerResolvers } from './index';
 import { createInMemoryIdempotencyStore } from './lib/idempotency';
 import { createLogger } from './lib/logger';
@@ -697,6 +714,8 @@ export interface ProductionServices {
   changeImpactService: ReturnType<typeof createChangeImpactService>;
   coveragePacketService: CoveragePacketService;
   approvalAuditService: ApprovalAuditService;
+  registryService: RegistryService;
+  notificationService: NotificationService;
   agentService: ImpactAgentService;
 }
 
@@ -725,6 +744,95 @@ export function getProductionServices(): ProductionServices {
     validator,
   });
 
+  // FEAT-012: one Notification Service shared by resolvers, event-time emission,
+  // and the scheduled sweep. It owns channel preference, deduplication, and
+  // access-loss suppression, so callers only name the event and its reference.
+  const notificationRepository = createNotificationRepository(db);
+  const notificationClient = createAtlassianNotificationClient({ api: apiProvider });
+  const notificationService = createNotificationService({
+    db,
+    assignments: {
+      listDueDispositions: (params) =>
+        notificationRepository.listDueDispositions(params.cloudId, params.fromIso, params.toIso),
+      listOverdueDispositions: (params) =>
+        notificationRepository.listOverdueDispositions(params.cloudId, params.beforeIso),
+      listExpiringCertifications: (params) =>
+        notificationRepository.listExpiringCertifications(
+          params.cloudId,
+          params.fromDate,
+          params.toDate,
+        ),
+      listIssuedPackets: (params) => notificationRepository.listIssuedPackets(params.cloudId),
+      getChangeContext: (params) =>
+        notificationRepository.getChangeContext(params.cloudId, params.changeId),
+      getDeliveryIssueKey: (params) =>
+        notificationRepository.getDeliveryIssueKey(params.cloudId, params.reference),
+    },
+    configPort: {
+      async getNotificationConfig({ cloudId, correlationId }) {
+        const config = await configService.getConfig({ cloudId, correlationId });
+        if (!config.ok) {
+          return { ok: false, error: config.error };
+        }
+        if (!config.value) {
+          return { ok: true, value: null };
+        }
+        return {
+          ok: true,
+          value: {
+            notificationRecipients: config.value.notificationRecipients,
+            approvalRoleAssignees: config.value.approvalPolicy?.roleAssignees ?? {},
+          },
+        };
+      },
+    },
+    deliveryPort: {
+      async isUserActive({ correlationId, accountId }) {
+        return (await notificationClient.getUserActive({ correlationId, accountId }))
+          ? 'active'
+          : 'inactive';
+      },
+      canAccessChange(params) {
+        return notificationClient.canAccessChange(params);
+      },
+      sendEmail(message) {
+        return notificationClient.sendEmail(message);
+      },
+    },
+  });
+
+  async function resolveNotificationRecipients(
+    cloudId: string,
+    correlationId: string,
+  ): Promise<string[]> {
+    const config = await configService.getConfig({ cloudId, correlationId });
+    return config.ok && config.value ? config.value.notificationRecipients : [];
+  }
+
+  const registryService = createRegistryService({
+    db,
+    importJobs: createProductionCsvImportJobStore(),
+    asyncDispatcher: createProductionCsvImportDispatcher(),
+    notifications: {
+      async certificationRenewed({ cloudId, correlationId, certificationId }) {
+        const recipients = await resolveNotificationRecipients(cloudId, correlationId);
+        if (recipients.length === 0) {
+          return;
+        }
+        await notificationService.notifyEvent({
+          cloudId,
+          correlationId,
+          notificationType: 'certification_renewed',
+          recipientIds: recipients,
+          certificationId,
+        });
+      },
+    },
+  });
+
+  const registryDiscovery = createRegistryDiscoveryPort(registryService);
+  const driftProbe = createDriftProbePort({ integration, registry: registryService });
+
   const changeImpactService = createChangeImpactService({
     db,
     configRules,
@@ -733,6 +841,22 @@ export function getProductionServices(): ProductionServices {
     scanProgress,
     rateLimiter,
     asyncDispatcher,
+    registryDiscovery,
+    driftProbe,
+    notifications: {
+      async scanCompleted({ cloudId, correlationId, changeId, ownerId }) {
+        if (!ownerId) {
+          return;
+        }
+        await notificationService.notifyEvent({
+          cloudId,
+          correlationId,
+          notificationType: 'scan_complete',
+          recipientIds: [ownerId],
+          changeId,
+        });
+      },
+    },
     rateLimitConfig: {
       perUserLimit: 20,
       perSiteLimit: 100,
@@ -801,11 +925,60 @@ export function getProductionServices(): ProductionServices {
           },
         };
       },
+      async getApprovalPolicy(params) {
+        const cfg = await configService.getConfig(params);
+        if (!cfg.ok) return cfg;
+        return { ok: true, value: cfg.value?.approvalPolicy };
+      },
+    },
+    registryCoveragePort: createRegistryCoveragePort(registryService),
+    certificationExpiryPort: createRegistryCertificationExpiryPort(registryService),
+    notifications: {
+      async approvalRequested({ cloudId, correlationId, changeId, packetId, recipientIds }) {
+        const recipients =
+          recipientIds.length > 0
+            ? recipientIds
+            : await resolveNotificationRecipients(cloudId, correlationId);
+        if (recipients.length === 0) {
+          return;
+        }
+        await notificationService.notifyEvent({
+          cloudId,
+          correlationId,
+          notificationType: 'approval_request',
+          recipientIds: recipients,
+          changeId,
+          packetId,
+        });
+      },
     },
   });
 
   const approvalAuditService = createApprovalAuditService({
     db,
+    notifications: {
+      async approvalDecisionRecorded({
+        cloudId,
+        correlationId,
+        changeId,
+        approvalId,
+        packetId,
+      }) {
+        const context = await notificationRepository.getChangeContext(cloudId, changeId);
+        if (!context?.ownerId) {
+          return;
+        }
+        await notificationService.notifyEvent({
+          cloudId,
+          correlationId,
+          notificationType: 'approval_decision',
+          recipientIds: [context.ownerId],
+          changeId,
+          approvalId,
+          ...(packetId ? { packetId } : {}),
+        });
+      },
+    },
   });
 
   const agentService = createImpactAgentService({
@@ -868,6 +1041,8 @@ export function getProductionServices(): ProductionServices {
     changeImpactService,
     coveragePacketService,
     approvalAuditService,
+    registryService,
+    notificationService,
     agentService,
   };
 
@@ -932,6 +1107,26 @@ export function initializeProductionResolvers(): void {
     idempotencyStore: idempotency,
   });
 
+  const registryResolvers = createRegistryResolvers({
+    registryService: services.registryService,
+    auth: {
+      async canAccessRegistry() {
+        return true;
+      },
+    },
+    idempotencyStore: idempotency,
+  });
+
+  const notificationResolvers = createNotificationResolvers({
+    notificationService: services.notificationService,
+    auth: {
+      async canUseNotifications() {
+        return true;
+      },
+    },
+    idempotencyStore: idempotency,
+  });
+
   const agentResolvers = createAgentResolvers({
     agentService: services.agentService,
     changeImpactService: services.changeImpactService,
@@ -947,6 +1142,8 @@ export function initializeProductionResolvers(): void {
     ...changeResolvers,
     ...coverageResolvers,
     ...auditResolvers,
+    ...registryResolvers,
+    ...notificationResolvers,
     ...agentResolvers,
   });
 

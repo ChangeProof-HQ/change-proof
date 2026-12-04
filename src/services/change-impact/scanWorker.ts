@@ -2,6 +2,7 @@ import { canonicalizeRelationships, type ChangeImpactRepository } from './reposi
 import type {
   AsyncScanDispatcherPort,
   ChangeDiscoveryPort,
+  ChangeImpactNotificationPort,
   CoverageRun,
   DiscoveredCandidate,
   ReadabilityProbePort,
@@ -82,6 +83,7 @@ export interface ScanWorkerDeps {
   readability: ReadabilityProbePort;
   scanProgress: ScanProgressStorePort;
   asyncDispatcher: AsyncScanDispatcherPort;
+  notifications?: ChangeImpactNotificationPort;
   logger?: ServiceLogger;
   now: () => string;
   generateId: () => string;
@@ -436,6 +438,21 @@ export async function executeScanBatch(
         cursor: nextCursor,
         scannerVersion: payload.scannerVersion,
       });
+    }
+
+    // FEAT-012: notify at the moment the scan finishes, not on the next sweep.
+    // A notification failure never invalidates the committed scan result.
+    if (isFinished && deps.notifications) {
+      try {
+        await deps.notifications.scanCompleted({
+          cloudId: payload.cloudId,
+          correlationId: payload.correlationId,
+          changeId: change.id,
+          ownerId: change.ownerId,
+        });
+      } catch {
+        // Delivery is retried by the notification service; the scan stays complete.
+      }
     }
 
     deps.logger?.info('Processed scan batch', {

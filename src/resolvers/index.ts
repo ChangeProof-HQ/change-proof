@@ -75,6 +75,36 @@ export interface RegisteredResolvers {
   draftAssessment?: ResolverFn;
   askAgent?: ResolverFn;
   explainGap?: ResolverFn;
+  // Phase 3: registry and certification watchlist (FEAT-009, FEAT-010).
+  listParts?: ResolverFn;
+  getPart?: ResolverFn;
+  createPart?: ResolverFn;
+  updatePart?: ResolverFn;
+  deletePart?: ResolverFn;
+  linkPartBacking?: ResolverFn;
+  listSuppliers?: ResolverFn;
+  getSupplier?: ResolverFn;
+  createSupplier?: ResolverFn;
+  updateSupplier?: ResolverFn;
+  deleteSupplier?: ResolverFn;
+  linkSupplier?: ResolverFn;
+  unlinkSupplier?: ResolverFn;
+  listCertifications?: ResolverFn;
+  getCertification?: ResolverFn;
+  createCertification?: ResolverFn;
+  updateCertification?: ResolverFn;
+  deleteCertification?: ResolverFn;
+  renewCertification?: ResolverFn;
+  revokeCertification?: ResolverFn;
+  verifyCertification?: ResolverFn;
+  getCertificationWatchlist?: ResolverFn;
+  startCsvImport?: ResolverFn;
+  getCsvImportStatus?: ResolverFn;
+  // Phase 3: notification preference, feed, and acknowledgement (FEAT-012).
+  getNotificationPreference?: ResolverFn;
+  saveNotificationPreference?: ResolverFn;
+  listNotifications?: ResolverFn;
+  markNotificationsRead?: ResolverFn;
 }
 
 let activeResolvers: RegisteredResolvers = {};
@@ -194,5 +224,80 @@ resolver.define(
 );
 resolver.define('askAgent', withErrorBoundary('askAgent', dispatch('askAgent')));
 resolver.define('explainGap', withErrorBoundary('explainGap', dispatch('explainGap')));
+
+resolver.define('listParts', withErrorBoundary('listParts', dispatch('listParts')));
+resolver.define('getPart', withErrorBoundary('getPart', dispatch('getPart')));
+resolver.define('createPart', withErrorBoundary('createPart', dispatch('createPart')));
+resolver.define('updatePart', withErrorBoundary('updatePart', dispatch('updatePart')));
+resolver.define('deletePart', withErrorBoundary('deletePart', dispatch('deletePart')));
+resolver.define(
+  'linkPartBacking',
+  withErrorBoundary('linkPartBacking', dispatch('linkPartBacking')),
+);
+resolver.define('listSuppliers', withErrorBoundary('listSuppliers', dispatch('listSuppliers')));
+resolver.define('getSupplier', withErrorBoundary('getSupplier', dispatch('getSupplier')));
+resolver.define('createSupplier', withErrorBoundary('createSupplier', dispatch('createSupplier')));
+resolver.define('updateSupplier', withErrorBoundary('updateSupplier', dispatch('updateSupplier')));
+resolver.define('deleteSupplier', withErrorBoundary('deleteSupplier', dispatch('deleteSupplier')));
+resolver.define('linkSupplier', withErrorBoundary('linkSupplier', dispatch('linkSupplier')));
+resolver.define('unlinkSupplier', withErrorBoundary('unlinkSupplier', dispatch('unlinkSupplier')));
+resolver.define(
+  'listCertifications',
+  withErrorBoundary('listCertifications', dispatch('listCertifications')),
+);
+resolver.define(
+  'getCertification',
+  withErrorBoundary('getCertification', dispatch('getCertification')),
+);
+resolver.define(
+  'createCertification',
+  withErrorBoundary('createCertification', dispatch('createCertification')),
+);
+resolver.define(
+  'updateCertification',
+  withErrorBoundary('updateCertification', dispatch('updateCertification')),
+);
+resolver.define(
+  'deleteCertification',
+  withErrorBoundary('deleteCertification', dispatch('deleteCertification')),
+);
+resolver.define(
+  'renewCertification',
+  withErrorBoundary('renewCertification', dispatch('renewCertification')),
+);
+resolver.define(
+  'revokeCertification',
+  withErrorBoundary('revokeCertification', dispatch('revokeCertification')),
+);
+resolver.define(
+  'verifyCertification',
+  withErrorBoundary('verifyCertification', dispatch('verifyCertification')),
+);
+resolver.define(
+  'getCertificationWatchlist',
+  withErrorBoundary('getCertificationWatchlist', dispatch('getCertificationWatchlist')),
+);
+resolver.define('startCsvImport', withErrorBoundary('startCsvImport', dispatch('startCsvImport')));
+resolver.define(
+  'getCsvImportStatus',
+  withErrorBoundary('getCsvImportStatus', dispatch('getCsvImportStatus')),
+);
+
+resolver.define(
+  'getNotificationPreference',
+  withErrorBoundary('getNotificationPreference', dispatch('getNotificationPreference')),
+);
+resolver.define(
+  'saveNotificationPreference',
+  withErrorBoundary('saveNotificationPreference', dispatch('saveNotificationPreference')),
+);
+resolver.define(
+  'listNotifications',
+  withErrorBoundary('listNotifications', dispatch('listNotifications')),
+);
+resolver.define(
+  'markNotificationsRead',
+  withErrorBoundary('markNotificationsRead', dispatch('markNotificationsRead')),
+);
 
 export const handler = resolver.getDefinitions();

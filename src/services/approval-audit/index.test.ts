@@ -179,6 +179,49 @@ describe('ApprovalAuditService (FEAT-005)', () => {
     expect(auditRes.value.items[0]?.actorId).toBe('user-darius');
   });
 
+  it('notifies at decision time without blocking the audited record (FEAT-012)', async () => {
+    const notifications: Array<{
+      cloudId: string;
+      changeId: string;
+      approvalId: string;
+      packetId?: string;
+    }> = [];
+    const service = makeService({
+      notifications: {
+        async approvalDecisionRecorded(params) {
+          notifications.push({
+            cloudId: params.cloudId,
+            changeId: params.changeId,
+            approvalId: params.approvalId,
+            ...(params.packetId ? { packetId: params.packetId } : {}),
+          });
+        },
+      },
+    });
+
+    const res = await service.recordApproval({
+      cloudId: 'cloud-1',
+      actorId: 'user-darius',
+      correlationId: 'corr-1',
+      changeId: 'chg-1',
+      packetId: 'pkt-1',
+      packetVersion: 1,
+      role: 'quality',
+      decision: 'approved',
+    });
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(notifications).toEqual([
+      {
+        cloudId: 'cloud-1',
+        changeId: 'chg-1',
+        approvalId: res.value.approval.id,
+        packetId: 'pkt-1',
+      },
+    ]);
+  });
+
   it('deduplicates identical approval submissions and writes only one audit event', async () => {
     const service = makeService();
     const payload = {
