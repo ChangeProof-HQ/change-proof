@@ -98,7 +98,6 @@ export interface CertificationExpiryRecord {
  */
 export interface RegistryCoverageSnapshot {
   missingSupplier: boolean;
-  missingCertification: boolean;
   certifications: CertificationExpiryRecord[];
 }
 
@@ -109,7 +108,7 @@ export interface GapDetectionInput {
   referenceTime: string;
   latestRunPartialReasons?: readonly string[];
   certificationExpiries?: readonly CertificationExpiryRecord[];
-  registryCoverage?: Pick<RegistryCoverageSnapshot, 'missingSupplier' | 'missingCertification'>;
+  registryCoverage?: Pick<RegistryCoverageSnapshot, 'missingSupplier'>;
 }
 
 export interface CoverageCalculationInput {

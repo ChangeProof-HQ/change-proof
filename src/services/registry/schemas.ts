@@ -394,6 +394,10 @@ export const ClearCertificationDocumentInputSchema = MutationScopeSchema.extend(
 export const GetWatchlistInputSchema = CloudScopedInputSchema.extend({
   status: WatchlistStatusSchema.optional(),
   documentStatus: DocumentStatusSchema.optional(),
+  certificationType: CertificationTypeSchema.optional(),
+  scope: CertificationScopeSchema.optional(),
+  expiresFrom: DateOnlySchema.optional(),
+  expiresTo: DateOnlySchema.optional(),
   limit: z.number().int().min(1).max(500).default(200),
 }).strict();
 

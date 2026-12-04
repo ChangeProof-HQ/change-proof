@@ -686,16 +686,183 @@ describe('RegistryService', () => {
     }
   });
 
-  it('marks a supplier as Missing on the watchlist when it holds no certificates (FEAT-010)', async () => {
-    await createSupplier({ supplierCode: 'SUP-EMPTY' });
+  it('derives one Missing row per eligible supplier with no current supplier certificate (FEAT-010)', async () => {
+    await createSupplier({ supplierCode: 'SUP-APPROVED' });
+    await createSupplier({ supplierCode: 'SUP-CONDITIONAL', status: 'conditional' });
+    await createSupplier({ supplierCode: 'SUP-SUSPENDED', status: 'suspended' });
+    await createSupplier({ supplierCode: 'SUP-DISQUALIFIED', status: 'disqualified' });
+    const part = await createPart();
+    // A part-scoped certificate is not the supplier's scope target and cannot clear Missing.
+    const partCertificate = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iatf_16949',
+      certificateNumber: 'PART-ONLY-1',
+      scope: 'part',
+      partId: part.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(partCertificate.ok).toBe(true);
 
     const watchlist = await service.getWatchlist({ cloudId: CLOUD, status: 'missing' });
     expect(watchlist.ok).toBe(true);
-    if (watchlist.ok) {
-      expect(watchlist.value.items).toHaveLength(1);
-      expect(watchlist.value.items[0]?.status).toBe('missing');
-      expect(watchlist.value.items[0]?.supplierCode).toBe('SUP-EMPTY');
+    if (!watchlist.ok) return;
+
+    const missing = watchlist.value.items.filter((item) => item.status === 'missing');
+    expect(missing.map((item) => item.supplierCode)).toEqual(['SUP-APPROVED', 'SUP-CONDITIONAL']);
+    expect(new Set(missing.map((item) => item.supplierId)).size).toBe(missing.length);
+    expect(missing.every((item) => item.partId === undefined)).toBe(true);
+    expect(missing.every((item) => item.effectiveStatus === null)).toBe(true);
+
+    // Missing is excluded from every certificate status count and document-review filter.
+    for (const status of ['valid', 'expiring', 'expired', 'revoked', 'unverified'] as const) {
+      const filtered = await service.getWatchlist({ cloudId: CLOUD, status });
+      expect(filtered.ok).toBe(true);
+      if (filtered.ok) {
+        expect(filtered.value.items.some((item) => item.status === 'missing')).toBe(false);
+      }
     }
+    const accepted = await service.getWatchlist({ cloudId: CLOUD, documentStatus: 'accepted' });
+    expect(accepted.ok).toBe(true);
+    if (accepted.ok) {
+      expect(accepted.value.items.some((item) => item.status === 'missing')).toBe(false);
+    }
+
+    // Certificate type, scope, and expiry filters never return a Missing row.
+    const filteredQueries = [
+      { certificationType: 'iso_9001' },
+      { scope: 'supplier' },
+      { expiresFrom: '2030-01-01' },
+      { expiresTo: '2030-12-31' },
+    ] as const;
+    for (const filter of filteredQueries) {
+      const filtered = await service.getWatchlist({ cloudId: CLOUD, ...filter });
+      expect(filtered.ok).toBe(true);
+      if (filtered.ok) {
+        expect(filtered.value.items.some((item) => item.status === 'missing')).toBe(false);
+      }
+    }
+  });
+
+  it('clears Missing only for current certificates and restores it when none is current (FEAT-010)', async () => {
+    const supplier = await createSupplier({ supplierCode: 'SUP-LIFECYCLE' });
+
+    async function missingCodes(): Promise<string[]> {
+      const watchlist = await service.getWatchlist({ cloudId: CLOUD, status: 'missing' });
+      expect(watchlist.ok).toBe(true);
+      return watchlist.ok
+        ? watchlist.value.items.map((item) => item.supplierCode ?? '').filter(Boolean)
+        : [];
+    }
+
+    expect(await missingCodes()).toContain('SUP-LIFECYCLE');
+
+    function certificationInput(overrides: Record<string, unknown>) {
+      return {
+        cloudId: CLOUD,
+        accountId: 'acc-sam',
+        certificationType: 'iso_9001' as const,
+        certificateNumber: 'ISO-LIFECYCLE',
+        scope: 'supplier' as const,
+        supplierId: supplier.id,
+        issuedAt: '2025-01-01',
+        expiresAt: '2027-01-01',
+        evidenceUrl: 'https://docs.example/lifecycle.pdf',
+        ...overrides,
+      };
+    }
+
+    // An Unverified certificate is still current and clears Missing.
+    const unverified = await service.createCertification(certificationInput({}));
+    expect(unverified.ok).toBe(true);
+    if (!unverified.ok) return;
+    expect(unverified.value.status).toBe('unverified');
+    expect(await missingCodes()).not.toContain('SUP-LIFECYCLE');
+
+    const deleteUnverified = await service.deleteCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: unverified.value.id,
+    });
+    expect(deleteUnverified.ok).toBe(true);
+    expect(await missingCodes()).toContain('SUP-LIFECYCLE');
+
+    // An Expired certificate is still current and clears Missing.
+    const expired = await service.createCertification(
+      certificationInput({
+        certificateNumber: 'ISO-EXPIRED',
+        expiresAt: '2025-12-01',
+        verifiedBy: 'acc-sam',
+        verifiedAt: FIXED_NOW,
+      }),
+    );
+    expect(expired.ok).toBe(true);
+    if (!expired.ok) return;
+    expect(expired.value.status).toBe('expired');
+    expect(await missingCodes()).not.toContain('SUP-LIFECYCLE');
+
+    // Revoking the last current certificate restores Missing.
+    const revokeExpired = await service.revokeCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: expired.value.id,
+      reason: 'Withdrawn by the certification body.',
+    });
+    expect(revokeExpired.ok).toBe(true);
+    expect(await missingCodes()).toContain('SUP-LIFECYCLE');
+
+    const deleteRevoked = await service.deleteCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: expired.value.id,
+    });
+    expect(deleteRevoked.ok).toBe(true);
+    expect(await missingCodes()).toContain('SUP-LIFECYCLE');
+
+    // An Incorrect document certificate clears Missing because the record exists.
+    const incorrect = await service.createCertification(
+      certificationInput({
+        certificateNumber: 'ISO-INCORRECT',
+        verifiedBy: 'acc-sam',
+        verifiedAt: FIXED_NOW,
+      }),
+    );
+    expect(incorrect.ok).toBe(true);
+    if (!incorrect.ok) return;
+    const flagged = await service.flagCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: incorrect.value.id,
+      documentIssue: 'wrong_supplier',
+    });
+    expect(flagged.ok).toBe(true);
+    expect(await missingCodes()).not.toContain('SUP-LIFECYCLE');
+
+    // A Superseded record does not count; revoking its replacement restores Missing.
+    const renewed = await service.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: incorrect.value.id,
+      certificateNumber: 'ISO-RENEWED',
+      issuedAt: '2026-01-10',
+      expiresAt: '2028-01-10',
+      evidenceUrl: 'https://docs.example/renewed.pdf',
+    });
+    expect(renewed.ok).toBe(true);
+    if (!renewed.ok) return;
+    expect(await missingCodes()).not.toContain('SUP-LIFECYCLE');
+
+    const revokeRenewed = await service.revokeCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: renewed.value.id,
+      reason: 'Withdrawn by the certification body.',
+    });
+    expect(revokeRenewed.ok).toBe(true);
+    expect(await missingCodes()).toContain('SUP-LIFECYCLE');
   });
 
   it('renews a certificate, marks the prior Superseded, and blocks a mismatched document (FEAT-010)', async () => {
