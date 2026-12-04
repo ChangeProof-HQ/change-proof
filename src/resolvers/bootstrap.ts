@@ -957,13 +957,7 @@ export function getProductionServices(): ProductionServices {
   const approvalAuditService = createApprovalAuditService({
     db,
     notifications: {
-      async approvalDecisionRecorded({
-        cloudId,
-        correlationId,
-        changeId,
-        approvalId,
-        packetId,
-      }) {
+      async approvalDecisionRecorded({ cloudId, correlationId, changeId, approvalId, packetId }) {
         const context = await notificationRepository.getChangeContext(cloudId, changeId);
         if (!context?.ownerId) {
           return;
