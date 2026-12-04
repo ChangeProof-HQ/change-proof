@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
@@ -24,11 +24,12 @@ import {
 
 function createMigrationTestDb(): { db: SqlDatabase; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
-  const migrationSql = readFileSync(
-    resolve(process.cwd(), 'migrations/0001_initial_schema.sql'),
-    'utf8',
-  );
-  raw.exec(migrationSql);
+  const migrationDir = resolve(process.cwd(), 'migrations');
+  for (const file of readdirSync(migrationDir)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    raw.exec(readFileSync(resolve(migrationDir, file), 'utf8'));
+  }
 
   const toSqliteParams = (params: readonly SqlParameter[]) =>
     params.map((p) => (typeof p === 'boolean' ? (p ? 1 : 0) : p));
@@ -847,6 +848,51 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
         gap.description.includes('expires before the planned implementation date'),
       ),
     ).toBe(true);
+  });
+
+  it('persists an open incorrect_certificate gap for a flagged linked certificate (FEAT-010)', async () => {
+    const { service } = setupService({
+      artifacts: [
+        makeArtifact({
+          id: 'art-cert-flagged',
+          artifactType: 'certification_record',
+          artifactRef: 'cert-flagged',
+          relationships: ['certifies'],
+          disposition: 'affected',
+        }),
+      ],
+      registryCoverage: {
+        missingSupplier: false,
+        missingCertification: false,
+        certifications: [
+          {
+            artifactRef: 'cert-flagged',
+            expiresAt: '2027-01-01',
+            effectiveStatus: 'valid',
+            documentStatus: 'incorrect',
+          },
+        ],
+      },
+    });
+
+    const calculated = await service.calculateCoverageForChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      correlationId: 'corr-incorrect',
+      changeId: 'chg-1',
+    });
+    expect(calculated.ok).toBe(true);
+    if (!calculated.ok) return;
+
+    const gap = calculated.value.summary.gaps.find(
+      (entry) => entry.gapType === 'incorrect_certificate',
+    );
+    expect(gap).toMatchObject({
+      artifactRef: 'cert-flagged',
+      severity: 'high',
+      status: 'open',
+    });
+    expect(calculated.value.summary.isComplete).toBe(false);
   });
 
   it('marks coverage stale and blocks the packet when drift is detected (FEAT-011)', () => {

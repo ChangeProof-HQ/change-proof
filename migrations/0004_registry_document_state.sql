@@ -15,10 +15,12 @@
 -- supplier-code index already serve every query; no additional index is earned.
 
 ALTER TABLE certification_record
-  ADD COLUMN document_status TEXT NOT NULL DEFAULT 'accepted';
+  ADD COLUMN document_status TEXT NOT NULL DEFAULT 'accepted'
+  CHECK (document_status IN ('accepted', 'incorrect'));
 
 ALTER TABLE certification_record
-  ADD COLUMN document_issue TEXT;
+  ADD COLUMN document_issue TEXT
+  CHECK (document_issue IN ('wrong_supplier', 'wrong_part', 'wrong_facility', 'wrong_certification_type', 'unreadable_evidence', 'other'));
 
 ALTER TABLE certification_record
   ADD COLUMN document_issue_note TEXT;

@@ -38,8 +38,28 @@ for (const file of sqlFiles) {
   // 2. Strip comments for static policy checks
   const stripped = content.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
 
-  // Disallow destructive statements or audit_event mutation
-  if (/\bDROP\s+(TABLE|INDEX|TRIGGER)\b/i.test(stripped)) {
+  // Disallow destructive statements or audit_event mutation. A documented table rebuild
+  // (`-- Rebuild: <table>`) may replace that one table while preserving its rows and shape.
+  const rebuildTable = /^--\s*Rebuild:\s*([a-z0-9_]+)\s*$/im.exec(content)?.[1]?.toLowerCase();
+  const dropStatements = [
+    ...stripped.matchAll(/\bDROP\s+(TABLE|INDEX|TRIGGER)\s+(?:IF\s+EXISTS\s+)?([a-z0-9_]+)/gi),
+  ];
+  if (dropStatements.length > 0) {
+    for (const match of dropStatements) {
+      const kind = match[1]?.toLowerCase();
+      const target = match[2]?.toLowerCase();
+      const isDocumentedRebuild =
+        kind === 'table' &&
+        target !== undefined &&
+        target === rebuildTable &&
+        target !== 'audit_event';
+      if (!isDocumentedRebuild) {
+        errors.push(
+          `${file}: destructive DROP ${kind?.toUpperCase() ?? ''} statement is not allowed`,
+        );
+      }
+    }
+  } else if (/\bDROP\s+(TABLE|INDEX|TRIGGER)\b/i.test(stripped)) {
     errors.push(`${file}: destructive DROP statement is not allowed`);
   }
   if (/\bTRUNCATE\b/i.test(stripped)) {

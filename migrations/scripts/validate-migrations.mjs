@@ -153,6 +153,37 @@ for (const schemaFile of schemaFiles) {
       errors.push(`Index "${idx.name}" on "${tableName}" must be led by "cloud_id"`);
     }
   }
+
+  // Verify CHECK enum membership matches the published schema enum.
+  const tableSql = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?")
+    .get(tableName)?.sql;
+  if (typeof tableSql === 'string') {
+    for (const [propName, property] of Object.entries(schema.properties ?? {})) {
+      if (!Array.isArray(property?.enum)) {
+        continue;
+      }
+      const colName = toSnakeCase(propName);
+      const check = new RegExp(`CHECK\\s*\\(\\s*${colName}\\s+IN\\s*\\(([^)]*)\\)`, 'i').exec(
+        tableSql,
+      );
+      if (!check) {
+        errors.push(
+          `Table "${tableName}" column "${colName}" has no CHECK enum constraint (from ${schemaFile})`,
+        );
+        continue;
+      }
+      const actual = [...check[1].matchAll(/'([^']*)'/g)].map((match) => match[1]);
+      const expected = property.enum;
+      const missing = expected.filter((value) => !actual.includes(value));
+      const extra = actual.filter((value) => !expected.includes(value));
+      if (missing.length > 0 || extra.length > 0) {
+        errors.push(
+          `Table "${tableName}" column "${colName}" enum mismatch (from ${schemaFile}): missing [${missing.join(', ')}], extra [${extra.join(', ')}]`,
+        );
+      }
+    }
+  }
 }
 
 for (const tableName of existingTables) {

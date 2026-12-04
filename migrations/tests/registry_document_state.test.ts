@@ -175,4 +175,74 @@ describe('0004_registry_document_state.sql (FEAT-009, FEAT-010)', () => {
     }>;
     expect(indexes.map((index) => index.name)).toContain('idx_certification_record_cloud_document');
   });
+
+  it('admits incorrect_certificate and rejects an unknown gap type', () => {
+    db.prepare(
+      `INSERT INTO change_record (
+        cloud_id, id, jira_issue_key, project_id, title, description, change_type,
+        reason, disposition, status, owner_id, created_by, risk_level, coverage_status,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'cloud-1',
+      'chg-1',
+      'ENG-1',
+      '10001',
+      'Seal material change',
+      'Replace the seal',
+      'material',
+      'Supplier notice',
+      'pending',
+      'assessing',
+      'owner-1',
+      'owner-1',
+      'medium',
+      'incomplete',
+      NOW,
+      NOW,
+    );
+    db.prepare(
+      `INSERT INTO coverage_run (
+        cloud_id, id, change_id, status, scanner_version, artifact_count, decided_count,
+        gap_count, coverage_percent, triggered_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run('cloud-1', 'run-1', 'chg-1', 'complete', '1.0.0', 1, 1, 1, 100, 'user-1', NOW);
+
+    const insertGap = db.prepare(
+      `INSERT INTO coverage_gap (
+        cloud_id, id, run_id, change_id, gap_type, artifact_ref, description,
+        severity, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+
+    expect(() =>
+      insertGap.run(
+        'cloud-1',
+        'gap-1',
+        'run-1',
+        'chg-1',
+        'incorrect_certificate',
+        'cert-1',
+        'Certificate evidence is flagged as incorrect.',
+        'high',
+        'open',
+        NOW,
+      ),
+    ).not.toThrow();
+
+    expect(() =>
+      insertGap.run(
+        'cloud-1',
+        'gap-2',
+        'run-1',
+        'chg-1',
+        'unknown_gap_type',
+        'cert-1',
+        'Unknown gap type.',
+        'high',
+        'open',
+        NOW,
+      ),
+    ).toThrow();
+  });
 });
