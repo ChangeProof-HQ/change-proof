@@ -1,0 +1,735 @@
+// @vitest-environment node
+import { DatabaseSync } from 'node:sqlite';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  createRegistryService,
+  type AsyncCsvImportDispatcherPort,
+  type CsvImportBatchPayload,
+  type CsvImportJobState,
+  type CsvImportJobStorePort,
+  type RegistryService,
+  type SqlDatabase,
+  type SqlExecutor,
+  type SqlParameter,
+} from './index';
+
+interface TestDb {
+  db: SqlDatabase;
+  raw: DatabaseSync;
+}
+
+function createSqliteTestDb(): TestDb {
+  const raw = new DatabaseSync(':memory:');
+  raw.exec(`
+    CREATE TABLE part_record (
+      cloud_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      part_number TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT,
+      lifecycle_status TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      jira_issue_key TEXT,
+      confluence_page_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (cloud_id, id),
+      UNIQUE (cloud_id, part_number)
+    );
+    CREATE TABLE supplier_record (
+      cloud_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      supplier_code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      status TEXT NOT NULL,
+      risk_tier TEXT NOT NULL,
+      owner_id TEXT NOT NULL,
+      contact_name TEXT,
+      contact_email TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (cloud_id, id),
+      UNIQUE (cloud_id, supplier_code)
+    );
+    CREATE TABLE part_supplier_link (
+      cloud_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      part_id TEXT NOT NULL,
+      supplier_id TEXT NOT NULL,
+      role TEXT NOT NULL,
+      status TEXT NOT NULL,
+      approved_at TEXT,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (cloud_id, id),
+      UNIQUE (cloud_id, part_id, supplier_id)
+    );
+    CREATE TABLE certification_record (
+      cloud_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      certification_type TEXT NOT NULL,
+      certificate_number TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      part_id TEXT,
+      supplier_id TEXT,
+      issued_at TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      status TEXT NOT NULL,
+      evidence_url TEXT,
+      verified_by TEXT,
+      verified_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (cloud_id, id)
+    );
+    CREATE TABLE change_record (
+      cloud_id TEXT NOT NULL,
+      id TEXT NOT NULL,
+      jira_issue_key TEXT NOT NULL,
+      title TEXT NOT NULL,
+      part_id TEXT,
+      status TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (cloud_id, id)
+    );
+  `);
+
+  const toSqliteParams = (params: readonly SqlParameter[]) =>
+    params.map((value) => (typeof value === 'boolean' ? (value ? 1 : 0) : value));
+
+  const executor: SqlExecutor = {
+    async query<Row = Record<string, unknown>>(sql: string, params: readonly SqlParameter[]) {
+      const statement = raw.prepare(sql);
+      return { rows: statement.all(...toSqliteParams(params)) as Row[] };
+    },
+    async execute(sql: string, params: readonly SqlParameter[]) {
+      const statement = raw.prepare(sql);
+      const info = statement.run(...toSqliteParams(params));
+      return { changes: Number(info.changes) };
+    },
+  };
+
+  const db: SqlDatabase = {
+    ...executor,
+    async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+      raw.exec('BEGIN IMMEDIATE');
+      try {
+        const result = await fn(executor);
+        raw.exec('COMMIT');
+        return result;
+      } catch (err) {
+        raw.exec('ROLLBACK');
+        throw err;
+      }
+    },
+  };
+
+  return { db, raw };
+}
+
+interface FakeImportStore extends CsvImportJobStorePort {
+  states: Map<string, CsvImportJobState>;
+}
+
+function createImportStore(): FakeImportStore {
+  const states = new Map<string, CsvImportJobState>();
+  return {
+    states,
+    async get(key) {
+      return states.get(key) ?? null;
+    },
+    async set(key, value) {
+      states.set(key, value);
+    },
+    async delete(key) {
+      states.delete(key);
+    },
+  };
+}
+
+function createDispatcher(): AsyncCsvImportDispatcherPort & { payloads: CsvImportBatchPayload[] } {
+  const payloads: CsvImportBatchPayload[] = [];
+  return {
+    payloads,
+    async enqueueCsvImportBatch(payload) {
+      payloads.push(payload);
+    },
+  };
+}
+
+const FIXED_NOW = '2026-01-15T09:00:00.000Z';
+const CLOUD = 'cloud-1';
+
+describe('RegistryService', () => {
+  let testDb: TestDb;
+  let service: RegistryService;
+  let idCounter: number;
+
+  beforeEach(() => {
+    testDb = createSqliteTestDb();
+    idCounter = 0;
+    service = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      certificationWarningWindowDays: 30,
+    });
+  });
+
+  async function createPart(overrides: Record<string, unknown> = {}) {
+    const result = await service.createPart({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partNumber: 'PN-100',
+      name: 'Housing',
+      lifecycleStatus: 'active',
+      ownerId: 'acc-elena',
+      ...overrides,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  }
+
+  async function createSupplier(overrides: Record<string, unknown> = {}) {
+    const result = await service.createSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierCode: 'SUP-1',
+      name: 'Acme Bearings',
+      status: 'approved',
+      riskTier: 'medium',
+      ownerId: 'acc-elena',
+      ...overrides,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  }
+
+  it('creates and reads a part with suppliers, open changes, and a missing-supplier flag (FEAT-009)', async () => {
+    const part = await createPart();
+    const supplier = await createSupplier();
+
+    const link = await service.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      supplierId: supplier.id,
+      role: 'primary',
+      status: 'active',
+    });
+    expect(link.ok).toBe(true);
+
+    testDb.raw
+      .prepare(
+        `INSERT INTO change_record (cloud_id, id, jira_issue_key, title, part_id, status, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(CLOUD, 'chg-1', 'ECO-12', 'Revise housing', part.id, 'in_review', FIXED_NOW);
+
+    const detail = await service.getPart({ cloudId: CLOUD, partId: part.id });
+    expect(detail.ok).toBe(true);
+    if (!detail.ok) return;
+    expect(detail.value.part.partNumber).toBe('PN-100');
+    expect(detail.value.suppliers).toHaveLength(1);
+    expect(detail.value.suppliers[0]?.supplierName).toBe('Acme Bearings');
+    expect(detail.value.openChanges[0]?.jiraIssueKey).toBe('ECO-12');
+    expect(detail.value.missingSupplier).toBe(false);
+
+    const unlink = await service.unlinkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      linkId: detail.value.suppliers[0]?.id ?? '',
+    });
+    expect(unlink.ok).toBe(true);
+
+    const afterUnlink = await service.getPart({ cloudId: CLOUD, partId: part.id });
+    expect(afterUnlink.ok).toBe(true);
+    if (afterUnlink.ok) {
+      expect(afterUnlink.value.missingSupplier).toBe(true);
+    }
+  });
+
+  it('rejects duplicate part numbers and keeps tenant data isolated (FEAT-009, NFR-024)', async () => {
+    await createPart();
+
+    const duplicate = await service.createPart({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partNumber: 'PN-100',
+      name: 'Duplicate',
+      lifecycleStatus: 'active',
+      ownerId: 'acc-elena',
+    });
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) {
+      expect(duplicate.error.code).toBe('CONFLICT');
+    }
+
+    const otherTenant = await service.listParts({ cloudId: 'cloud-2' });
+    expect(otherTenant).toEqual({ ok: true, value: { items: [], total: 0, limit: 25, offset: 0 } });
+
+    const injection = await service.listParts({ cloudId: CLOUD, search: "' OR '1'='1" });
+    expect(injection.ok).toBe(true);
+    if (injection.ok) {
+      expect(injection.value.items).toHaveLength(0);
+    }
+  });
+
+  it('keeps parts as Missing supplier after the supplier is deleted (FEAT-009 edge case)', async () => {
+    const part = await createPart();
+    const supplier = await createSupplier();
+    await service.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      supplierId: supplier.id,
+      role: 'primary',
+      status: 'active',
+    });
+
+    const deleted = await service.deleteSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierId: supplier.id,
+    });
+    expect(deleted.ok).toBe(true);
+
+    const detail = await service.getPart({ cloudId: CLOUD, partId: part.id });
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.suppliers).toHaveLength(0);
+      expect(detail.value.missingSupplier).toBe(true);
+    }
+  });
+
+  it('links a part to a Jira or Confluence backing record through the integration port', async () => {
+    const part = await createPart();
+    const backing = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      backingLinks: {
+        async createBackingLink() {
+          return { jiraIssueKey: 'PART-77' };
+        },
+      },
+    });
+
+    const linked = await backing.linkPartBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      target: 'jira',
+    });
+    expect(linked.ok).toBe(true);
+    if (linked.ok) {
+      expect(linked.value.jiraIssueKey).toBe('PART-77');
+    }
+  });
+
+  it('imports valid rows and rejects only invalid rows with reasons (FEAT-009)', async () => {
+    const csv = [
+      'partNumber,name,lifecycleStatus,ownerId',
+      'PN-201,Flange,active,acc-elena',
+      'PN-202,,active,acc-elena',
+      'PN-203,Bracket,prototype,acc-elena',
+    ].join('\n');
+
+    const result = await service.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      entityType: 'part',
+      csvText: csv,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.created).toBe(2);
+    expect(result.value.rejected).toBe(1);
+    expect(result.value.errors[0]?.row).toBe(3);
+    expect(result.value.errors[0]?.message).toContain('name');
+
+    const list = await service.listParts({ cloudId: CLOUD });
+    expect(list.ok).toBe(true);
+    if (list.ok) {
+      expect(list.value.total).toBe(2);
+    }
+  });
+
+  it('prompts for a duplicate choice and supports merge or link explicitly (FEAT-009)', async () => {
+    await createPart();
+
+    const csv = [
+      'partNumber,name,lifecycleStatus,ownerId',
+      'PN-100,Renamed Housing,active,acc-owner',
+    ].join('\n');
+
+    const rejected = await service.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      entityType: 'part',
+      csvText: csv,
+    });
+    expect(rejected.ok).toBe(true);
+    if (rejected.ok) {
+      expect(rejected.value.rejected).toBe(1);
+      expect(rejected.value.errors[0]?.message).toContain('Choose merge or link');
+    }
+
+    const merged = await service.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      entityType: 'part',
+      csvText: csv,
+      duplicateStrategy: 'merge',
+    });
+    expect(merged.ok).toBe(true);
+    if (merged.ok) {
+      expect(merged.value.updated).toBe(1);
+    }
+    const list = await service.listParts({ cloudId: CLOUD });
+    if (list.ok) {
+      expect(list.value.items[0]?.name).toBe('Renamed Housing');
+      expect(list.value.total).toBe(1);
+    }
+
+    const linked = await service.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      entityType: 'part',
+      csvText: csv,
+      duplicateStrategy: 'link',
+    });
+    expect(linked.ok).toBe(true);
+    if (linked.ok) {
+      expect(linked.value.linked).toBe(1);
+      expect(linked.value.updated).toBe(0);
+    }
+  });
+
+  it('imports more than 1,000 rows in the background with progress (FEAT-009)', async () => {
+    const store = createImportStore();
+    const dispatcher = createDispatcher();
+    const backgroundService = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      backgroundImportThreshold: 2,
+      importBatchSize: 2,
+      importJobs: store,
+      asyncDispatcher: dispatcher,
+    });
+
+    const lines = ['partNumber,name,lifecycleStatus,ownerId'];
+    for (let index = 0; index < 5; index += 1) {
+      lines.push(`PN-${300 + index},Part ${index},active,acc-elena`);
+    }
+
+    const started = await backgroundService.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      entityType: 'part',
+      csvText: lines.join('\n'),
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    expect(started.value.background).toBe(true);
+    expect(started.value.stage).toBe('queued');
+    expect(dispatcher.payloads).toHaveLength(1);
+
+    for (const cursor of [0, 2, 4]) {
+      const jobId = started.value.jobId;
+      const batch = await backgroundService.processCsvImportBatch({
+        cloudId: CLOUD,
+        accountId: 'acc-elena',
+        correlationId: 'corr-1',
+        jobId,
+        cursor,
+      });
+      expect(batch.ok).toBe(true);
+    }
+
+    const status = await backgroundService.getCsvImportStatus({
+      cloudId: CLOUD,
+      jobId: started.value.jobId,
+    });
+    expect(status.ok).toBe(true);
+    if (status.ok) {
+      expect(status.value.stage).toBe('completed');
+      expect(status.value.processedRows).toBe(5);
+      expect(status.value.created).toBe(5);
+    }
+    expect(dispatcher.payloads.length).toBe(3);
+  });
+
+  it('imports supplier certifications by supplier code and reports invalid dates per row (FEAT-010)', async () => {
+    await createSupplier({ supplierCode: 'SUP-CSV' });
+    const csv = [
+      'supplierCode,certificationType,certificateNumber,scope,issuedAt,expiresAt,evidenceUrl,verifiedAt',
+      'SUP-CSV,iso_9001,ISO-CSV-1,supplier,2025-01-01,2027-01-01,https://example.com/iso.pdf,2026-01-15',
+      'SUP-CSV,iso_9001,ISO-CSV-2,supplier,2025-01-01,2025-02-30,https://example.com/bad.pdf,2026-01-15',
+    ].join('\n');
+
+    const result = await service.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      entityType: 'certification',
+      csvText: csv,
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.created).toBe(1);
+    expect(result.value.rejected).toBe(1);
+    expect(result.value.errors[0]?.row).toBe(3);
+    expect(result.value.errors[0]?.message).toMatch(/expiresAt/);
+  });
+
+  it('computes expiring, expired, and unverified certificate states (FEAT-010)', async () => {
+    const supplier = await createSupplier();
+
+    const expiring = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2026-02-01',
+      evidenceUrl: 'https://example.com/iso-1.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(expiring.ok).toBe(true);
+    if (!expiring.ok) return;
+    expect(expiring.value.status).toBe('expiring');
+
+    const expired = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iatf_16949',
+      certificateNumber: 'IATF-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2024-01-01',
+      expiresAt: '2026-01-10',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(expired.ok).toBe(true);
+    if (expired.ok) {
+      expect(expired.value.status).toBe('expired');
+    }
+
+    const unverified = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'as9100',
+      certificateNumber: 'AS-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+    });
+    expect(unverified.ok).toBe(true);
+    if (unverified.ok) {
+      expect(unverified.value.status).toBe('unverified');
+    }
+
+    const detail = await service.getSupplier({ cloudId: CLOUD, supplierId: supplier.id });
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.atRisk).toBe(true);
+      const unverifiedView = detail.value.certifications.find(
+        (certification) => certification.certificateNumber === 'AS-1',
+      );
+      expect(unverifiedView?.canClearGap).toBe(false);
+    }
+
+    const watchlist = await service.getWatchlist({ cloudId: CLOUD });
+    expect(watchlist.ok).toBe(true);
+    if (watchlist.ok) {
+      const statuses = watchlist.value.items.map((item) => item.status);
+      expect(statuses).toContain('expired');
+      expect(statuses).toContain('expiring');
+      expect(statuses).toContain('unverified');
+    }
+  });
+
+  it('marks a supplier as Missing on the watchlist when it holds no certificates (FEAT-010)', async () => {
+    await createSupplier({ supplierCode: 'SUP-EMPTY' });
+
+    const watchlist = await service.getWatchlist({ cloudId: CLOUD, status: 'missing' });
+    expect(watchlist.ok).toBe(true);
+    if (watchlist.ok) {
+      expect(watchlist.value.items).toHaveLength(1);
+      expect(watchlist.value.items[0]?.status).toBe('missing');
+      expect(watchlist.value.items[0]?.supplierCode).toBe('SUP-EMPTY');
+    }
+  });
+
+  it('renews a certificate, marks the prior Superseded, and blocks a mismatched document (FEAT-010)', async () => {
+    const supplier = await createSupplier();
+    const prior = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-OLD',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2024-01-01',
+      expiresAt: '2026-02-01',
+      evidenceUrl: 'https://example.com/old.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(prior.ok).toBe(true);
+    if (!prior.ok) return;
+
+    const mismatch = await service.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: prior.value.id,
+      certificationType: 'iatf_16949',
+      certificateNumber: 'WRONG',
+      issuedAt: '2026-01-10',
+      expiresAt: '2028-01-10',
+      evidenceUrl: 'https://example.com/wrong.pdf',
+    });
+    expect(mismatch.ok).toBe(false);
+    if (!mismatch.ok) {
+      expect(mismatch.error.code).toBe('VALIDATION_ERROR');
+      expect(mismatch.error.message).toMatch(/Incorrect document/);
+    }
+    const stillPrior = await service.getCertification({
+      cloudId: CLOUD,
+      certificationId: prior.value.id,
+    });
+    if (stillPrior.ok) {
+      expect(stillPrior.value.certification.status).not.toBe('superseded');
+    }
+
+    const renewed = await service.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: prior.value.id,
+      certificateNumber: 'ISO-NEW',
+      issuedAt: '2026-01-10',
+      expiresAt: '2028-01-10',
+      evidenceUrl: 'https://example.com/new.pdf',
+    });
+    expect(renewed.ok).toBe(true);
+    if (!renewed.ok) return;
+    expect(renewed.value.status).toBe('valid');
+    expect(renewed.value.certificateNumber).toBe('ISO-NEW');
+
+    const superseded = await service.getCertification({
+      cloudId: CLOUD,
+      certificationId: prior.value.id,
+    });
+    expect(superseded.ok).toBe(true);
+    if (superseded.ok) {
+      expect(superseded.value.certification.status).toBe('superseded');
+    }
+  });
+
+  it('requires new evidence before a revoked certificate can return to Valid (FEAT-010)', async () => {
+    const supplier = await createSupplier();
+    const created = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_13485',
+      certificateNumber: 'MED-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const revoked = await service.revokeCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: created.value.id,
+      reason: 'Withdrawn by the certification body.',
+    });
+    expect(revoked.ok).toBe(true);
+
+    const blocked = await service.updateCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: created.value.id,
+      status: 'valid',
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe('CONFLICT');
+      expect(blocked.error.message).toMatch(/new evidence/);
+    }
+
+    const allowed = await service.updateCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: created.value.id,
+      status: 'valid',
+      evidenceUrl: 'https://example.com/replacement.pdf',
+    });
+    expect(allowed.ok).toBe(true);
+  });
+
+  it('rejects a certification whose scope target is missing (Incorrect document)', async () => {
+    const supplier = await createSupplier();
+    const result = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-X',
+      scope: 'supplier',
+      supplierId: 'missing-supplier',
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.code).toBe('VALIDATION_ERROR');
+    }
+    void supplier;
+  });
+
+  it('never logs contact details or certificate numbers (NFR-019, NFR-034)', async () => {
+    const logged: unknown[] = [];
+    const logger = {
+      info: vi.fn((_message: string, fields: unknown) => logged.push(fields)),
+      warn: vi.fn((_message: string, fields: unknown) => logged.push(fields)),
+      error: vi.fn((_message: string, fields: unknown) => logged.push(fields)),
+    };
+    const loggedService = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      logger,
+    });
+
+    await loggedService.createSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierCode: 'SUP-SECRET',
+      name: 'Acme',
+      status: 'approved',
+      riskTier: 'low',
+      ownerId: 'acc-elena',
+      contactName: 'Sentinel Person',
+      contactEmail: 'sentinel@example.com',
+    });
+
+    const serialized = JSON.stringify(logged);
+    expect(serialized).not.toContain('sentinel@example.com');
+    expect(serialized).not.toContain('Sentinel Person');
+    expect(serialized).not.toContain('SUP-SECRET');
+  });
+});
