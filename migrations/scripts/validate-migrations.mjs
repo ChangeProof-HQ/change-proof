@@ -122,7 +122,13 @@ for (const schemaFile of schemaFiles) {
       );
       continue;
     }
-    const shouldBeNotNull = requiredSet.has(propName) ? 1 : 0;
+    const shouldBeNotNull =
+      !(
+        Array.isArray(schema.properties[propName]?.type) &&
+        schema.properties[propName].type.includes('null')
+      ) && requiredSet.has(propName)
+        ? 1
+        : 0;
     if (col.notnull !== shouldBeNotNull) {
       errors.push(
         `Table "${tableName}" column "${colName}" notnull=${col.notnull}, expected ${shouldBeNotNull} (required=${requiredSet.has(propName)})`,

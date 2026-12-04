@@ -55,6 +55,9 @@ modules:
       handler: resolvers/changes/scanWorker.handler
     - key: mcp-server
       handler: agent/mcp/index.handler
+    - key: notification-scheduler
+      handler: resolvers/notifications/scheduled.handler
+      timeoutSeconds: 300
   rovo:mcp:
     - key: changeproof-mcp
       name: ChangeProof Impact Tools
@@ -100,6 +103,13 @@ modules:
       resolver:
         function: scan-worker
         method: processScanBatch
+  scheduledTrigger:
+    - key: changeproof-notification-sweep
+      function: notification-scheduler
+      interval: fiveMinute
+    - key: changeproof-drift-sweep
+      function: notification-scheduler
+      interval: hour
   sql:
     - key: main
       engine: mysql
@@ -107,6 +117,7 @@ permissions:
   scopes:
     - storage:app
     - read:jira-work
+    - write:jira-work
     - read:jira-user
     - read:page:confluence
     - read:label:confluence
