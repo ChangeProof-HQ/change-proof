@@ -506,7 +506,10 @@ export function createChangeImpactService(
           durationMs: Date.now() - startedMs,
         });
 
-        return { ok: true, value: { run, replayed: false, ...(data.mode ? { mode: data.mode } : {}) } };
+        return {
+          ok: true,
+          value: { run, replayed: false, ...(data.mode ? { mode: data.mode } : {}) },
+        };
       } catch {
         deps.logger?.error('Failed to start impact scan', {
           correlationId: data.correlationId,
@@ -1038,11 +1041,7 @@ export function createChangeImpactService(
                 : Number.NaN;
               const reasons: DriftReason[] = [];
 
-              if (
-                Number.isFinite(modified) &&
-                Number.isFinite(baseline) &&
-                modified > baseline
-              ) {
+              if (Number.isFinite(modified) && Number.isFinite(baseline) && modified > baseline) {
                 reasons.push('content');
                 if (snapshot.contentRevision) {
                   reasons.push('revision');
@@ -1051,11 +1050,7 @@ export function createChangeImpactService(
                   reasons.push('certification');
                 }
               }
-              if (
-                snapshot.ownerId &&
-                artifact.ownerId &&
-                snapshot.ownerId !== artifact.ownerId
-              ) {
+              if (snapshot.ownerId && artifact.ownerId && snapshot.ownerId !== artifact.ownerId) {
                 reasons.push('owner');
               }
 
@@ -1114,10 +1109,15 @@ export function createChangeImpactService(
           }
 
           if (findings.length > 0) {
-            await repo.updateChange(data.cloudId, change.id, {
-              coverageStatus,
-              updatedAt: checkedAt,
-            }, tx);
+            await repo.updateChange(
+              data.cloudId,
+              change.id,
+              {
+                coverageStatus,
+                updatedAt: checkedAt,
+              },
+              tx,
+            );
           }
         });
 

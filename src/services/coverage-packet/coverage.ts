@@ -124,11 +124,7 @@ export function calculateCoverage(input: CoverageCalculationInput): CoverageSumm
 
   const isComplete = meetsThreshold && openGapCount === 0;
   const isStale = input.change.coverageStatus === 'stale';
-  const coverageStatus: CoverageStatus = isStale
-    ? 'stale'
-    : isComplete
-      ? 'complete'
-      : 'incomplete';
+  const coverageStatus: CoverageStatus = isStale ? 'stale' : isComplete ? 'complete' : 'incomplete';
   const packetBlocked = !isComplete || isStale;
   const allNotAffectedWarning =
     artifactCount > 0 && sortedArtifacts.every((a) => a.disposition === 'not_affected');

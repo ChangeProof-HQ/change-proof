@@ -181,9 +181,7 @@ export function createRegistryDiscoveryPort(
 }
 
 function isNotFound(error: unknown): boolean {
-  return (
-    error instanceof IntegrationError && error.code === INTEGRATION_ERROR_CODES.NOT_FOUND
-  );
+  return error instanceof IntegrationError && error.code === INTEGRATION_ERROR_CODES.NOT_FOUND;
 }
 
 /**

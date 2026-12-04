@@ -137,10 +137,7 @@ export async function executeScanBatch(
     const nowIso = deps.now();
 
     if (!progress) {
-      const existingArtifacts = await deps.repo.listAllImpactArtifacts(
-        payload.cloudId,
-        change.id,
-      );
+      const existingArtifacts = await deps.repo.listAllImpactArtifacts(payload.cloudId, change.id);
       const existingByKey = new Map(
         existingArtifacts.map((artifact) => [
           artifactCandidateKey(artifact.artifactType, artifact.artifactRef),
@@ -343,11 +340,7 @@ export async function executeScanBatch(
         // FEAT-011: artifacts no longer discovered by a re-scan are retained with
         // accessStatus missing so they stay in the denominator and create a gap.
         const discovered = new Set(progress.discoveredKeys ?? []);
-        const artifactRows = await deps.repo.listAllImpactArtifacts(
-          payload.cloudId,
-          change.id,
-          tx,
-        );
+        const artifactRows = await deps.repo.listAllImpactArtifacts(payload.cloudId, change.id, tx);
         for (const artifact of artifactRows) {
           if (
             !discovered.has(artifactCandidateKey(artifact.artifactType, artifact.artifactRef)) &&

@@ -997,9 +997,7 @@ export function createChangeImpactRepository(db: SqlDatabase) {
       }
 
       const title =
-        patch.accessStatus === 'available'
-          ? (patch.title ?? existing.title ?? null)
-          : null;
+        patch.accessStatus === 'available' ? (patch.title ?? existing.title ?? null) : null;
 
       await executor.execute(
         `UPDATE impact_artifact

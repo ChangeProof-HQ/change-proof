@@ -788,9 +788,9 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
 
     const gapTypes = calculated.value.summary.gaps.map((gap) => gap.gapType);
     expect(gapTypes).toContain('missing_supplier');
-    expect(gapTypes.filter((type) => type === 'expiring_certification').length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(
+      gapTypes.filter((type) => type === 'expiring_certification').length,
+    ).toBeGreaterThanOrEqual(2);
     expect(
       calculated.value.summary.gaps.some((gap) =>
         gap.description.includes('expires before the planned implementation date'),
@@ -809,8 +809,8 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
 
     expect(summary.coverageStatus).toBe('stale');
     expect(summary.packetBlocked).toBe(true);
-    expect(summary.statementLines.some((line) => line.includes('changed after the assessment'))).toBe(
-      true,
-    );
+    expect(
+      summary.statementLines.some((line) => line.includes('changed after the assessment')),
+    ).toBe(true);
   });
 });
