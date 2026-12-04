@@ -65,6 +65,13 @@
   font-size: var(--text-body-size);
 }
 
+.cp-packet-stale-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  align-items: stretch;
+}
+
 .cp-packet-guide-bar {
   display: flex;
   flex-wrap: wrap;
@@ -600,6 +607,27 @@
   transition:
     border-color 120ms ease,
     background-color 120ms ease;
+}
+
+.cp-packet-override-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-xs) var(--space-sm);
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+  resize: vertical;
+}
+
+.cp-packet-override-textarea:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--border-width);
+  background-color: var(--surface);
+  border-color: var(--theme-color);
 }
 
 .cp-packet-lead-input:hover:not(:disabled) {

@@ -1,0 +1,273 @@
+.cp-notify {
+  position: relative;
+}
+
+.cp-notify-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--button-height);
+  height: var(--button-height);
+  padding: 0;
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.cp-notify-trigger:hover:not(:disabled),
+.cp-notify-trigger[aria-expanded='true'] {
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.cp-notify-trigger:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
+
+.cp-notify-count {
+  position: absolute;
+  top: calc(var(--space-xs) * -1);
+  right: calc(var(--space-xs) * -1);
+  min-width: var(--space-lg);
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-full);
+  background-color: var(--error-700);
+  color: var(--error-100);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--space-lg);
+  text-align: center;
+}
+
+.cp-notify-panel {
+  position: absolute;
+  top: calc(var(--button-height) + var(--space-sm));
+  right: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--space-2xl) * 8);
+  max-height: calc(var(--space-2xl) * 11);
+  overflow: hidden;
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-lg);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.cp-notify-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+.cp-notify-title {
+  margin: 0;
+  font-size: var(--text-h3-size);
+  font-weight: var(--text-h3-weight);
+  line-height: var(--text-h3-line-height);
+  color: var(--text-primary);
+}
+
+.cp-notify-subtitle {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  color: var(--text-muted);
+}
+
+.cp-notify-header-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cp-notify-mark-all {
+  padding: 0 var(--space-sm);
+  height: var(--space-lg);
+  font-size: var(--text-caption-size);
+}
+
+.cp-notify-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-lg);
+  height: var(--space-lg);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.cp-notify-close:hover {
+  background-color: var(--surface-secondary);
+  color: var(--text-primary);
+}
+
+.cp-notify-offline {
+  margin: var(--space-sm) var(--space-md) 0;
+  padding: var(--space-xs) var(--space-sm);
+  border-radius: var(--radius-sm);
+  background-color: var(--warning-100);
+  color: var(--warning-900);
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line-height);
+}
+
+.cp-notify-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  margin: var(--space-md);
+  padding: var(--space-sm);
+  border: var(--border-width) solid var(--error-300);
+  border-radius: var(--radius-md);
+  background-color: var(--error-100);
+  color: var(--error-900);
+  font-size: var(--text-caption-size);
+}
+
+.cp-notify-error p {
+  margin: 0;
+}
+
+.cp-notify-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.cp-notify-skeleton-line {
+  height: var(--space-lg);
+  border-radius: var(--radius-sm);
+  background-color: var(--surface-secondary);
+}
+
+.cp-notify-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-xl) var(--space-lg);
+  text-align: left;
+}
+
+.cp-notify-empty-title {
+  margin: 0;
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-notify-empty-body {
+  margin: 0;
+  font-size: var(--text-body-size);
+  color: var(--text-secondary);
+}
+
+.cp-notify-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.cp-notify-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+  border-bottom: var(--border-width) solid var(--border);
+}
+
+.cp-notify-item:last-child {
+  border-bottom: 0;
+}
+
+.cp-notify-item--unread {
+  background-color: var(--primary-100);
+}
+
+.cp-notify-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-lg);
+  height: var(--space-lg);
+  border-radius: var(--radius-full);
+  background-color: var(--surface);
+  color: var(--text-secondary);
+}
+
+.cp-notify-item-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.cp-notify-item-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+
+.cp-notify-item-title {
+  margin: 0;
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--text-body-strong-line-height);
+  color: var(--text-primary);
+}
+
+.cp-notify-item-text {
+  margin: 0;
+  font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line-height);
+  color: var(--text-secondary);
+}
+
+.cp-notify-item-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--text-caption-size);
+  color: var(--text-muted);
+}
+
+.cp-notify-channel {
+  padding: 0 var(--space-xs);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.cp-notify-item-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-xs);
+}
+
+.cp-notify-open,
+.cp-notify-read {
+  height: var(--space-lg);
+  padding: 0 var(--space-sm);
+  font-size: var(--text-caption-size);
+  white-space: nowrap;
+}

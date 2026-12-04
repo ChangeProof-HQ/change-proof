@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { PHASE_1_NAV_ITEMS, type NavItem } from './app-shell-nav';
 import { SemanticIcon } from './icons';
+import { NotificationBell } from './notifications/NotificationBell';
 import './AppShell.css';
 
 const SIDEBAR_STORAGE_KEY = 'cp_sidebar_collapsed';
@@ -30,6 +31,8 @@ export interface AppShellProps {
   backLink?: AppShellBackLink;
   navItems?: readonly NavItem[];
   actions?: ReactNode;
+  /** Overrides the default notification bell; pass null to omit it entirely. */
+  notificationCenter?: ReactNode;
   settingsTo?: string;
   onSettingsClick?: () => void;
   children: ReactNode;
@@ -46,6 +49,7 @@ export function AppShell({
   backLink,
   navItems = PHASE_1_NAV_ITEMS,
   actions,
+  notificationCenter,
   settingsTo,
   onSettingsClick,
   children,
@@ -146,6 +150,7 @@ export function AppShell({
 
           <div className="cp-shell-header-actions">
             {actions}
+            {notificationCenter === undefined ? <NotificationBell /> : notificationCenter}
             {settingsTo ? (
               <Link to={settingsTo} className="cp-btn cp-btn-ghost">
                 Settings

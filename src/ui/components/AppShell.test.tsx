@@ -18,6 +18,7 @@ describe('AppShell', () => {
             title="Impact Workspace"
             context="Project: ENG-1"
             navItems={FULL_NAV_ITEMS}
+            notificationCenter={null}
             onSettingsClick={onSettingsClick}
           >
             <p>Shell body</p>
@@ -48,7 +49,7 @@ describe('AppShell', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <ThemeProvider initialTheme="light">
-          <AppShell title="Impact Workspace" navItems={FULL_NAV_ITEMS}>
+          <AppShell title="Impact Workspace" navItems={FULL_NAV_ITEMS} notificationCenter={null}>
             <p>Content</p>
           </AppShell>
         </ThemeProvider>
@@ -67,7 +68,7 @@ describe('AppShell', () => {
     render(
       <MemoryRouter initialEntries={['/']}>
         <ThemeProvider initialTheme="light">
-          <AppShell title="Impact Workspace" navItems={FULL_NAV_ITEMS}>
+          <AppShell title="Impact Workspace" navItems={FULL_NAV_ITEMS} notificationCenter={null}>
             <p>Content</p>
           </AppShell>
         </ThemeProvider>

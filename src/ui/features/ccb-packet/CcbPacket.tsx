@@ -39,6 +39,10 @@ import {
   resolveRequiredRolesFromPolicy,
 } from '../../api/schemas';
 import type { PacketDocument, PacketRequiredRole, RiskLevel } from '../../api/schemas';
+import {
+  issuePacketWithOverride as defaultIssuePacketWithOverride,
+  type IssuePacketWithOverrideOptions,
+} from './packet-override-client';
 import './CcbPacket.css';
 
 const RISK_BADGE_VARIANT: Record<RiskLevel, StatusBadgeVariant> = {
@@ -60,6 +64,12 @@ function getInitials(name: string): string {
 export interface CcbPacketProps {
   apiClient?: CcbPacketApiClient;
   issueKeyOverride?: string;
+  /** Injectable stale-override issue call for tests; defaults to the bridge implementation. */
+  issuePacketWithOverride?: (
+    changeId: string,
+    packetId: string | undefined,
+    options: IssuePacketWithOverrideOptions,
+  ) => Promise<PacketDocument>;
 }
 
 function getErrorCode(error: unknown): string | undefined {
@@ -154,7 +164,11 @@ function downloadTextFile(content: string, fileName: string, mimeType: string): 
 /**
  * CCB Packet screen (/changes/:issueKey/packet, FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034).
  */
-export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
+export function CcbPacket({
+  apiClient,
+  issueKeyOverride,
+  issuePacketWithOverride = defaultIssuePacketWithOverride,
+}: CcbPacketProps) {
   const { siteUrl, accountId } = useForgeRuntimeContext();
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
@@ -167,6 +181,8 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const [issueRoleDrafts, setIssueRoleDrafts] = useState<PacketRequiredRole[]>([]);
   const [issueDueDate, setIssueDueDate] = useState('');
   const [issueValidationError, setIssueValidationError] = useState<string | null>(null);
+  const [staleOverrideReason, setStaleOverrideReason] = useState('');
+  const [staleOverrideError, setStaleOverrideError] = useState<string | null>(null);
   const [approvalTarget, setApprovalTarget] = useState<{
     decision: ApprovalDecision;
     role?: ApprovalRole;
@@ -248,8 +264,17 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   });
 
   const issueMutation = useMutation({
-    mutationFn: (options?: { requiredRoles?: PacketRequiredRole[]; approvalDueAt?: string }) =>
-      client.issuePacket(issueKey, packetId, options),
+    mutationFn: (options?: { requiredRoles?: PacketRequiredRole[]; approvalDueAt?: string }) => {
+      // FEAT-011: a stale assessment cannot be issued without a recorded override reason.
+      if (isStaleAssessment) {
+        return issuePacketWithOverride(issueKey, packetId, {
+          ...(options?.requiredRoles ? { requiredRoles: options.requiredRoles } : {}),
+          ...(options?.approvalDueAt ? { approvalDueAt: options.approvalDueAt } : {}),
+          staleOverrideReason: staleOverrideReason.trim(),
+        });
+      }
+      return client.issuePacket(issueKey, packetId, options);
+    },
     onSuccess: async () => {
       setActionError(null);
       setIssueValidationError(null);
@@ -288,6 +313,8 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
       packetDoc.packet.approvalDueAt ? packetDoc.packet.approvalDueAt.slice(0, 10) : defaultDate,
     );
     setIssueValidationError(null);
+    setStaleOverrideReason('');
+    setStaleOverrideError(null);
     setIsIssueOpen(true);
   }
 
@@ -353,9 +380,15 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
   const isSuperseded = Boolean(
     packetDoc?.isSuperseded || packetDoc?.packet.status === 'superseded',
   );
+  // FEAT-011: drift leaves coverage stale. The packet boundary drops the raw flag, so the
+  // coverage summary is the authoritative signal the client receives.
+  const isStaleAssessment = packetDoc?.coverageSummary.coverageStatus === 'stale';
   const isBlocked = Boolean(packetDoc?.coverageSummary.packetBlocked);
   const isIssued = packetDoc?.packet.status === 'issued';
   const isDraft = packetDoc?.packet.status === 'draft';
+  // A stale packet may still be issued through a recorded override; a missing scan or
+  // implementation date blocks issuance entirely.
+  const isDecisionBlocked = (isBlocked && !isStaleAssessment) || !isIssued || Boolean(isSuperseded);
   const isChangeApproved = packetDoc?.change.status === 'approved';
   const isChangeRejected =
     packetDoc?.change.status === 'in_review' && packetDoc?.change.disposition === 'rejected';
@@ -448,17 +481,21 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
         <button
           type="button"
           className="cp-btn cp-btn-primary"
-          disabled={isBlocked || issueMutation.isPending}
+          disabled={(isBlocked && !isStaleAssessment) || issueMutation.isPending}
           onClick={openIssueDialog}
         >
-          {issueMutation.isPending ? 'Issuing…' : 'Issue packet'}
+          {issueMutation.isPending
+            ? 'Issuing…'
+            : isStaleAssessment
+              ? 'Override & issue'
+              : 'Issue packet'}
         </button>
       ) : isEligibleVoter && myAssignedRoles.length === 0 ? (
         <>
           <button
             type="button"
             className="cp-btn cp-btn-primary"
-            disabled={isBlocked || !isIssued || isSuperseded}
+            disabled={isDecisionBlocked}
             onClick={() => {
               setApprovalError(null);
               setApprovalTarget({ decision: 'approved' });
@@ -469,7 +506,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
           <button
             type="button"
             className="cp-btn cp-btn-destructive"
-            disabled={isBlocked || !isIssued || isSuperseded}
+            disabled={isDecisionBlocked}
             onClick={() => {
               setApprovalError(null);
               setApprovalTarget({ decision: 'rejected' });
@@ -573,7 +610,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
           </div>
         ) : packetDoc ? (
           <>
-            {isBlocked ? (
+            {isBlocked && !isStaleAssessment ? (
               <div className="cp-packet-banner cp-packet-banner--error" role="alert">
                 <div className="cp-packet-banner-body">
                   <p className="cp-packet-banner-title">Packet blocked</p>
@@ -581,6 +618,43 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     Decision actions are disabled until the implementation date is set and a
                     coverage scan completes.
                   </p>
+                </div>
+              </div>
+            ) : null}
+
+            {isStaleAssessment ? (
+              <div className="cp-packet-banner cp-packet-banner--warning" role="status">
+                <div className="cp-packet-banner-body">
+                  <p className="cp-packet-banner-title">Stale assessment</p>
+                  <p className="cp-packet-banner-text">
+                    Linked artifacts changed after the assessment. This packet cannot be issued
+                    until the change is re-scanned or the board records a reason to accept the stale
+                    register.
+                  </p>
+                  {isIssued ? (
+                    <p className="cp-packet-banner-text">
+                      Voting is open on the override-issued version. Later drift requires a new scan
+                      or a new version.
+                    </p>
+                  ) : null}
+                </div>
+                <div className="cp-packet-stale-actions">
+                  <Link
+                    to={`/changes/${encodeURIComponent(issueKey)}`}
+                    className="cp-btn cp-btn-secondary"
+                  >
+                    Re-scan in workspace
+                  </Link>
+                  {isDraft ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-primary"
+                      disabled={issueMutation.isPending}
+                      onClick={openIssueDialog}
+                    >
+                      Override &amp; issue
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
@@ -816,7 +890,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                             <button
                               type="button"
                               className="cp-btn cp-btn-secondary"
-                              disabled={isBlocked || approvalMutation.isPending}
+                              disabled={isDecisionBlocked || approvalMutation.isPending}
                               onClick={() => {
                                 setApprovalError(null);
                                 setApprovalTarget({
@@ -833,7 +907,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                             <button
                               type="button"
                               className="cp-btn cp-btn-primary"
-                              disabled={isBlocked || approvalMutation.isPending}
+                              disabled={isDecisionBlocked || approvalMutation.isPending}
                               onClick={() => {
                                 setApprovalError(null);
                                 setApprovalTarget({
@@ -847,7 +921,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                             <button
                               type="button"
                               className="cp-btn cp-btn-destructive"
-                              disabled={isBlocked || approvalMutation.isPending}
+                              disabled={isDecisionBlocked || approvalMutation.isPending}
                               onClick={() => {
                                 setApprovalError(null);
                                 setApprovalTarget({
@@ -861,7 +935,7 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                             <button
                               type="button"
                               className="cp-btn cp-btn-secondary"
-                              disabled={isBlocked || approvalMutation.isPending}
+                              disabled={isDecisionBlocked || approvalMutation.isPending}
                               onClick={() => {
                                 setApprovalError(null);
                                 setApprovalTarget({
@@ -1492,17 +1566,26 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
               aria-labelledby="issue-packet-dialog-title"
             >
               <h2 id="issue-packet-dialog-title" className="cp-dialog-title">
-                Issue CCB packet for board voting
+                {isStaleAssessment
+                  ? 'Override the stale assessment and issue this packet'
+                  : 'Issue CCB packet for board voting'}
               </h2>
               <form
                 className="cp-approval-form"
                 noValidate
                 onSubmit={(event) => {
                   event.preventDefault();
+                  if (isStaleAssessment && staleOverrideReason.trim().length < 10) {
+                    setStaleOverrideError(
+                      'Record why the board accepts the stale register (at least 10 characters).',
+                    );
+                    return;
+                  }
                   if (!/^\d{4}-\d{2}-\d{2}$/.test(issueDueDate.trim())) {
                     setIssueValidationError('Enter a valid voting deadline in YYYY-MM-DD format.');
                     return;
                   }
+                  setStaleOverrideError(null);
                   setIssueValidationError(null);
                   issueMutation.mutate({
                     requiredRoles: issueRoleDrafts,
@@ -1513,6 +1596,45 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                 {issueValidationError ? (
                   <div className="cp-approval-banner-error" role="alert">
                     {issueValidationError}
+                  </div>
+                ) : null}
+
+                {isStaleAssessment ? (
+                  <div className="cp-approval-field">
+                    <p className="cp-packet-banner-text">
+                      Linked artifacts changed after the assessment. The reason below is written to
+                      the audit trail with this issue action.
+                    </p>
+                    <label htmlFor="stale-override-reason" className="cp-approval-label">
+                      Override reason
+                    </label>
+                    <textarea
+                      id="stale-override-reason"
+                      className="cp-packet-override-textarea"
+                      rows={3}
+                      value={staleOverrideReason}
+                      disabled={issueMutation.isPending}
+                      aria-invalid={Boolean(staleOverrideError)}
+                      aria-describedby={
+                        staleOverrideError ? 'stale-override-reason-error' : undefined
+                      }
+                      placeholder="For example: Board accepted the stale register at the 4 December meeting."
+                      onChange={(event) => {
+                        setStaleOverrideReason(event.target.value);
+                        if (staleOverrideError) {
+                          setStaleOverrideError(null);
+                        }
+                      }}
+                    />
+                    {staleOverrideError ? (
+                      <p
+                        id="stale-override-reason-error"
+                        className="cp-approval-error"
+                        role="alert"
+                      >
+                        {staleOverrideError}
+                      </p>
+                    ) : null}
                   </div>
                 ) : null}
 
@@ -1640,7 +1762,11 @@ export function CcbPacket({ apiClient, issueKeyOverride }: CcbPacketProps) {
                     className="cp-btn cp-btn-primary"
                     disabled={issueMutation.isPending}
                   >
-                    {issueMutation.isPending ? 'Issuing…' : 'Confirm & Issue packet'}
+                    {issueMutation.isPending
+                      ? 'Issuing…'
+                      : isStaleAssessment
+                        ? 'Record override & issue'
+                        : 'Confirm & Issue packet'}
                   </button>
                 </div>
               </form>

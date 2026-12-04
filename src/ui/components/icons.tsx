@@ -13,6 +13,7 @@ import FilterIcon from '@atlaskit/icon/core/filter';
 import LinkExternalIcon from '@atlaskit/icon/core/link-external';
 import LinkBrokenIcon from '@atlaskit/icon/core/link-broken';
 import LockLockedIcon from '@atlaskit/icon/core/lock-locked';
+import NotificationIcon from '@atlaskit/icon/core/notification';
 import PersonIcon from '@atlaskit/icon/core/person';
 import PriorityCriticalIcon from '@atlaskit/icon/core/priority-critical';
 import PriorityHighIcon from '@atlaskit/icon/core/priority-high';
@@ -46,6 +47,7 @@ export type SemanticIconName =
   | 'check-mark'
   | 'cross-circle'
   | 'lock'
+  | 'notification'
   | 'question'
   | 'info'
   | 'warning'
@@ -84,6 +86,7 @@ const ICON_GLYPHS: Record<SemanticIconName, ComponentType<NewCoreIconProps>> = {
   'check-mark': CheckMarkIcon,
   'cross-circle': CrossCircleIcon,
   lock: LockLockedIcon,
+  notification: NotificationIcon,
   question: QuestionCircleIcon,
   info: StatusInformationIcon,
   warning: WarningIcon,

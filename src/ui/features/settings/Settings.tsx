@@ -8,6 +8,8 @@ import { StatusBadge } from '../../components/StatusBadge';
 import { Toast } from '../../components/Toast';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { APPROVAL_ROLE_OPTIONS } from '../../components/dialogs/approval-form-model';
+import type { NotificationApiClient } from '../../components/notifications/notification-client';
+import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
 import { createBridgeSettingsClient, type SettingsApiClient } from '../../api/client';
 import { SETTINGS_QUERY_KEY } from '../../api/queries';
 import {
@@ -25,10 +27,12 @@ import {
   type SettingsMetadata,
 } from '../../api/schemas';
 import { formatDisplayError } from '../../lib/format';
+import { NotificationPreferencePanel } from './NotificationPreferencePanel';
 import './Settings.css';
 
 export interface SettingsProps {
   apiClient?: SettingsApiClient;
+  notificationClient?: NotificationApiClient;
   onExportJson?: (json: string) => void;
 }
 
@@ -79,8 +83,9 @@ function triggerJsonDownload(json: string) {
 /**
  * Settings and guided first-run setup screen (/settings, FEAT-008, NFR-031).
  */
-export function Settings({ apiClient, onExportJson }: SettingsProps) {
+export function Settings({ apiClient, notificationClient, onExportJson }: SettingsProps) {
   const client = useMemo(() => apiClient ?? createBridgeSettingsClient(), [apiClient]);
+  const { accountId } = useForgeRuntimeContext();
   const queryClient = useQueryClient();
 
   const [draftEdits, setDraftEdits] = useState<Partial<SettingsDraft> | null>(null);
@@ -664,6 +669,13 @@ export function Settings({ apiClient, onExportJson }: SettingsProps) {
                           ))}
                         </div>
                       </fieldset>
+
+                      <NotificationPreferencePanel
+                        client={notificationClient}
+                        accountId={accountId}
+                        isOffline={isOffline}
+                        onAnnounce={setAnnouncement}
+                      />
 
                       <fieldset className="cp-settings-fieldset" disabled={isReadOnly || isSaving}>
                         <legend className="cp-settings-legend">CCB Approval Policy</legend>
