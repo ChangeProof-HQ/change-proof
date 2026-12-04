@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { createBridgeRegistryClient, type RegistryApiClient } from '../../api/client';
@@ -5,13 +6,14 @@ import { registryPartQueryKey } from '../../api/queries';
 import { formatDisplayError, formatLabel } from '../../lib/format';
 import type { PartRecord } from '../../api/schemas';
 import { StatusBadge } from '../../components/StatusBadge';
-import { useMemo } from 'react';
+import { useAppContext } from '../../hooks/useAppContext';
 import {
   certificationTypeLabel,
   formatDateOnly,
   partLifecycleBadgeStatus,
   supplierStatusBadgeStatus,
 } from './registry-model';
+import { BackingRecordPanel } from './BackingRecordPanel';
 import { RegistryDrawer } from './RegistryDrawer';
 
 export interface PartDetailDrawerProps {
@@ -37,6 +39,7 @@ export function PartDetailDrawer({
   onOpenCertification,
 }: PartDetailDrawerProps) {
   const client = useMemo(() => apiClient ?? createBridgeRegistryClient(), [apiClient]);
+  const host = useAppContext();
   const query = useQuery({
     queryKey: registryPartQueryKey(partId),
     queryFn: () => client.getPart(partId),
@@ -91,20 +94,10 @@ export function PartDetailDrawer({
                 <dt>Owner</dt>
                 <dd>{ownerNames[detail.part.ownerId] ?? detail.part.ownerId}</dd>
               </div>
-              {detail.part.jiraIssueKey ? (
-                <div>
-                  <dt>Jira issue</dt>
-                  <dd className="cp-registry-mono">{detail.part.jiraIssueKey}</dd>
-                </div>
-              ) : null}
-              {detail.part.confluencePageId ? (
-                <div>
-                  <dt>Confluence page</dt>
-                  <dd className="cp-registry-mono">{detail.part.confluencePageId}</dd>
-                </div>
-              ) : null}
             </dl>
           </section>
+
+          <BackingRecordPanel backing={detail.backing} siteUrl={host.siteUrl} />
 
           <section className="cp-registry-detail-section" aria-labelledby="part-suppliers-heading">
             <div className="cp-registry-section-heading-row">

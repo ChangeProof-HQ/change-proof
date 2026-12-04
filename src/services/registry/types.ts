@@ -38,6 +38,9 @@ export type WatchlistStatus = CertificationStatus | 'missing';
 
 export type RegistryEntityType = 'part' | 'supplier' | 'certification';
 
+/** Reachability of an optional Jira/Confluence backing item (FEAT-009). */
+export type BackingReachability = 'available' | 'missing' | 'restricted' | 'unknown';
+
 export type DuplicateStrategy = 'merge' | 'link' | 'reject';
 
 export type CsvImportStage = 'queued' | 'running' | 'completed' | 'failed';
@@ -62,6 +65,8 @@ export interface SupplierRecord {
   status: SupplierStatus;
   riskTier: SupplierRiskTier;
   ownerId: string;
+  jiraIssueKey?: string;
+  confluencePageId?: string;
   contactName?: string;
   contactEmail?: string;
   createdAt: string;
@@ -132,6 +137,8 @@ export interface PartDetail {
   openChanges: OpenChangeView[];
   certifications: CertificationView[];
   missingSupplier: boolean;
+  /** Jira/Confluence backing references and their reachability (FEAT-009). */
+  backing: BackingView;
 }
 
 export interface SupplierDetail {
@@ -139,6 +146,8 @@ export interface SupplierDetail {
   parts: LinkedPartView[];
   certifications: CertificationView[];
   atRisk: boolean;
+  /** Jira/Confluence backing references and their reachability (FEAT-009). */
+  backing: BackingView;
 }
 
 export interface CertificationDetail {
@@ -264,17 +273,42 @@ export interface RegistryNotificationPort {
   }): Promise<void>;
 }
 
+export interface BackingReferenceView {
+  target: 'jira' | 'confluence';
+  reference: string;
+  /**
+   * Reachability of the backing item as resolved by the integration port. `unknown` means
+   * the probe could not classify it; the record and its links remain usable either way.
+   */
+  reachability: BackingReachability;
+}
+
+export interface BackingView {
+  references: BackingReferenceView[];
+}
+
 export interface BackingLinkPort {
   createBackingLink(input: {
     cloudId: string;
     accountId: string;
     correlationId: string;
     target: 'jira' | 'confluence';
-    recordType: 'part';
+    recordType: 'part' | 'supplier';
     recordId: string;
     displayName: string;
     description?: string;
   }): Promise<{ jiraIssueKey?: string; confluencePageId?: string }>;
+  /**
+   * Resolves an entered Jira issue key or Confluence page identifier and classifies whether
+   * the viewer can reach it (FEAT-009). A missing classification rejects the attachment;
+   * restricted or available references are stored as entered.
+   */
+  resolveBackingReference(input: {
+    cloudId: string;
+    correlationId: string;
+    target: 'jira' | 'confluence';
+    reference: string;
+  }): Promise<{ reachability: BackingReachability }>;
 }
 
 export type ServiceErrorCode =
@@ -318,6 +352,7 @@ export interface ServiceLogFields {
     | 'listSuppliers'
     | 'updateSupplier'
     | 'deleteSupplier'
+    | 'linkSupplierBacking'
     | 'linkSupplier'
     | 'unlinkSupplier'
     | 'createCertification'
@@ -392,6 +427,7 @@ export interface RegistryService {
   listSuppliers(input: unknown): Promise<Result<SupplierListResult>>;
   updateSupplier(input: unknown): Promise<Result<SupplierRecord>>;
   deleteSupplier(input: unknown): Promise<Result<{ deleted: boolean; supplierId: string }>>;
+  linkSupplierBacking(input: unknown): Promise<Result<SupplierRecord>>;
 
   linkSupplier(input: unknown): Promise<Result<PartSupplierLink>>;
   unlinkSupplier(input: unknown): Promise<Result<{ deleted: boolean; linkId: string }>>;

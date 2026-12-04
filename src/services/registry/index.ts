@@ -17,6 +17,7 @@ import {
   GetSupplierInputSchema,
   GetWatchlistInputSchema,
   LinkPartBackingInputSchema,
+  LinkSupplierBackingInputSchema,
   LinkSupplierInputSchema,
   ListCertificationsInputSchema,
   ListPartsInputSchema,
@@ -38,6 +39,9 @@ import {
   isIncorrectDocument,
 } from './status';
 import type {
+  BackingReferenceView,
+  BackingReachability,
+  BackingView,
   CertificationRecord,
   CertificationView,
   CertificationStatus,
@@ -243,6 +247,50 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
       views.push(certificationView(certification, today, target));
     }
     return views;
+  }
+
+  /**
+   * Resolves one backing reference through the integration port (FEAT-009). A probe failure
+   * never fails the record read: the reference keeps its stored value and reports Unknown.
+   */
+  async function backingReference(
+    target: 'jira' | 'confluence',
+    reference: string,
+    cloudId: string,
+    correlationId: string,
+  ): Promise<BackingReferenceView> {
+    if (!deps.backingLinks) {
+      return { target, reference, reachability: 'unknown' };
+    }
+    try {
+      const resolved = await deps.backingLinks.resolveBackingReference({
+        cloudId,
+        correlationId,
+        target,
+        reference,
+      });
+      return { target, reference, reachability: resolved.reachability };
+    } catch {
+      return { target, reference, reachability: 'unknown' };
+    }
+  }
+
+  /** Builds the backing panel view for a part or supplier record (FEAT-009, 04-registry.md). */
+  async function buildBackingView(
+    record: { jiraIssueKey?: string; confluencePageId?: string },
+    cloudId: string,
+    correlationId: string,
+  ): Promise<BackingView> {
+    const references: BackingReferenceView[] = [];
+    if (record.jiraIssueKey) {
+      references.push(await backingReference('jira', record.jiraIssueKey, cloudId, correlationId));
+    }
+    if (record.confluencePageId) {
+      references.push(
+        await backingReference('confluence', record.confluencePageId, cloudId, correlationId),
+      );
+    }
+    return { references };
   }
 
   function importSummary(state: CsvImportJobState): CsvImportSummary {
@@ -689,7 +737,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
     async getPart(rawInput): Promise<Result<PartDetail>> {
       const parsed = GetPartInputSchema.safeParse(rawInput);
       if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
-      const { cloudId, partId } = parsed.data;
+      const { cloudId, partId, correlationId } = parsed.data;
 
       try {
         const part = await repo.findPartById(cloudId, partId);
@@ -704,6 +752,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           certifications,
           todayOf(now()),
         );
+        const backing = await buildBackingView(part, cloudId, correlationId ?? generateId());
         return {
           ok: true,
           value: {
@@ -712,6 +761,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             openChanges,
             certifications: certificationViews,
             missingSupplier: !suppliers.some((link) => link.status === 'active'),
+            backing,
           },
         };
       } catch {
@@ -877,6 +927,10 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           status: data.status,
           riskTier: data.riskTier,
           ownerId: data.ownerId,
+          ...(data.jiraIssueKey !== undefined ? { jiraIssueKey: data.jiraIssueKey } : {}),
+          ...(data.confluencePageId !== undefined
+            ? { confluencePageId: data.confluencePageId }
+            : {}),
           ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
           ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail } : {}),
           createdAt: timestamp,
@@ -894,7 +948,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
     async getSupplier(rawInput): Promise<Result<SupplierDetail>> {
       const parsed = GetSupplierInputSchema.safeParse(rawInput);
       if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
-      const { cloudId, supplierId } = parsed.data;
+      const { cloudId, supplierId, correlationId } = parsed.data;
       try {
         const supplier = await repo.findSupplierById(cloudId, supplierId);
         if (!supplier) return errorResult('NOT_FOUND', 'Supplier record not found.');
@@ -904,6 +958,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         ]);
         const today = todayOf(now());
         const certificationViews = await buildCertificationViews(cloudId, certifications, today);
+        const backing = await buildBackingView(supplier, cloudId, correlationId ?? generateId());
         return {
           ok: true,
           value: {
@@ -913,6 +968,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             atRisk: certificationViews.some(
               (certification) => certification.effectiveStatus === 'expired',
             ),
+            backing,
           },
         };
       } catch {
@@ -966,6 +1022,10 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
               ...(data.status !== undefined ? { status: data.status } : {}),
               ...(data.riskTier !== undefined ? { riskTier: data.riskTier } : {}),
               ...(data.ownerId !== undefined ? { ownerId: data.ownerId } : {}),
+              ...(data.jiraIssueKey !== undefined ? { jiraIssueKey: data.jiraIssueKey } : {}),
+              ...(data.confluencePageId !== undefined
+                ? { confluencePageId: data.confluencePageId }
+                : {}),
               ...(data.contactName !== undefined ? { contactName: data.contactName } : {}),
               ...(data.contactEmail !== undefined ? { contactEmail: data.contactEmail } : {}),
               updatedAt: timestamp,
@@ -1001,6 +1061,123 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         return { ok: true, value: { deleted: true, supplierId: data.supplierId } };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to delete the supplier record.');
+      }
+    },
+
+    async linkSupplierBacking(rawInput) {
+      const started = Date.now();
+      const parsed = LinkSupplierBackingInputSchema.safeParse(rawInput);
+      if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      if (!deps.backingLinks) {
+        return errorResult(
+          'DEPENDENCY_UNAVAILABLE',
+          'Jira and Confluence backing records are not available right now.',
+        );
+      }
+      try {
+        const existing = await repo.findSupplierById(data.cloudId, data.supplierId);
+        if (!existing) return errorResult('NOT_FOUND', 'Supplier record not found.');
+
+        const details: Array<{ path: string; message: string }> = [];
+        const patch: {
+          jiraIssueKey?: string | null;
+          confluencePageId?: string | null;
+          updatedAt: string;
+        } = { updatedAt: now() };
+
+        // FEAT-009: an entered reference must resolve; a deleted backing item is rejected
+        // instead of being stored as if it existed.
+        if (data.jiraIssueKey !== undefined) {
+          if (data.jiraIssueKey === null) {
+            patch.jiraIssueKey = null;
+          } else {
+            let reachability: BackingReachability;
+            try {
+              ({ reachability } = await deps.backingLinks.resolveBackingReference({
+                cloudId: data.cloudId,
+                correlationId,
+                target: 'jira',
+                reference: data.jiraIssueKey,
+              }));
+            } catch {
+              return errorResult(
+                'DEPENDENCY_UNAVAILABLE',
+                'Unable to verify the Jira issue right now.',
+              );
+            }
+            if (reachability === 'missing') {
+              details.push({
+                path: 'jiraIssueKey',
+                message: 'That Jira issue could not be found. Check the key and try again.',
+              });
+            } else {
+              patch.jiraIssueKey = data.jiraIssueKey;
+            }
+          }
+        }
+
+        if (data.confluencePageId !== undefined) {
+          if (data.confluencePageId === null) {
+            patch.confluencePageId = null;
+          } else {
+            let reachability: BackingReachability;
+            try {
+              ({ reachability } = await deps.backingLinks.resolveBackingReference({
+                cloudId: data.cloudId,
+                correlationId,
+                target: 'confluence',
+                reference: data.confluencePageId,
+              }));
+            } catch {
+              return errorResult(
+                'DEPENDENCY_UNAVAILABLE',
+                'Unable to verify the Confluence page right now.',
+              );
+            }
+            if (reachability === 'missing') {
+              details.push({
+                path: 'confluencePageId',
+                message:
+                  'That Confluence page could not be found. Check the identifier and try again.',
+              });
+            } else {
+              patch.confluencePageId = data.confluencePageId;
+            }
+          }
+        }
+
+        if (details.length > 0) {
+          return errorResult('VALIDATION_ERROR', 'The backing record could not be resolved.', {
+            details,
+          });
+        }
+
+        const updated = await deps.db.withTransaction(async (tx) =>
+          repo.updateSupplier(data.cloudId, data.supplierId, patch, tx),
+        );
+        if (!updated) return errorResult('NOT_FOUND', 'Supplier record not found.');
+        logSafely(deps.logger, 'info', 'Supplier backing record attached.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'registry',
+          operation: 'linkSupplierBacking',
+          outcome: 'success',
+          durationMs: Date.now() - started,
+        });
+        return { ok: true, value: updated };
+      } catch {
+        logSafely(deps.logger, 'error', 'Supplier backing record attachment failed.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'registry',
+          operation: 'linkSupplierBacking',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - started,
+        });
+        return errorResult('INTERNAL_ERROR', 'Unable to attach the backing record.');
       }
     },
 

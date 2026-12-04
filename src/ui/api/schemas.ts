@@ -1220,10 +1220,25 @@ export const SupplierRecordSchema = z.object({
   status: SupplierStatusSchema,
   riskTier: SupplierRiskTierSchema,
   ownerId: z.string().min(1),
+  jiraIssueKey: z.string().optional(),
+  confluencePageId: z.string().optional(),
   contactName: z.string().optional(),
   contactEmail: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+/** Whether the viewer can reach a record's optional backing item (FEAT-009). */
+export const BackingReachabilitySchema = z.enum(['available', 'missing', 'restricted', 'unknown']);
+
+export const BackingReferenceSchema = z.object({
+  target: z.enum(['jira', 'confluence']),
+  reference: z.string().min(1),
+  reachability: BackingReachabilitySchema,
+});
+
+export const BackingSchema = z.object({
+  references: z.array(BackingReferenceSchema),
 });
 
 export const PartSupplierLinkSchema = z.object({
@@ -1284,6 +1299,7 @@ export const PartDetailSchema = z.object({
   openChanges: z.array(RegistryOpenChangeSchema),
   certifications: z.array(CertificationRecordSchema),
   missingSupplier: z.boolean(),
+  backing: BackingSchema,
 });
 
 export const SupplierDetailSchema = z.object({
@@ -1291,6 +1307,7 @@ export const SupplierDetailSchema = z.object({
   parts: z.array(LinkedPartSchema),
   certifications: z.array(CertificationRecordSchema),
   atRisk: z.boolean(),
+  backing: BackingSchema,
 });
 
 export const CertificationDetailSchema = z.object({
@@ -1390,10 +1407,36 @@ export const CreateSupplierInputSchema = z
     status: SupplierStatusSchema.default('approved'),
     riskTier: SupplierRiskTierSchema.default('medium'),
     ownerId: z.string().trim().min(1, 'Owner is required.').max(128),
+    jiraIssueKey: JiraIssueKeySchema.optional(),
+    confluencePageId: z.string().trim().max(100).optional(),
     contactName: z.string().trim().max(200).optional(),
     contactEmail: z.string().trim().email('Enter a valid email address.').max(254).optional(),
   })
   .strict();
+
+/** Attaches or replaces a supplier's optional Jira/Confluence backing record (FEAT-009). */
+export const AttachSupplierBackingInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    supplierId: z.string().min(1).max(64),
+    jiraIssueKey: JiraIssueKeySchema.nullable().optional(),
+    confluencePageId: z
+      .string()
+      .trim()
+      .max(100, 'Use 100 characters or fewer.')
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!value.jiraIssueKey && !value.confluencePageId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jiraIssueKey'],
+        message: 'Enter a Jira issue key, a Confluence page identifier, or both.',
+      });
+    }
+  });
 
 export const LinkSupplierInputSchema = z
   .object({
@@ -1491,6 +1534,9 @@ export type RegistryEntityType = z.infer<typeof RegistryEntityTypeSchema>;
 export type DuplicateStrategy = z.infer<typeof DuplicateStrategySchema>;
 export type PartRecord = z.infer<typeof PartRecordSchema>;
 export type SupplierRecord = z.infer<typeof SupplierRecordSchema>;
+export type BackingReachability = z.infer<typeof BackingReachabilitySchema>;
+export type BackingReference = z.infer<typeof BackingReferenceSchema>;
+export type Backing = z.infer<typeof BackingSchema>;
 export type PartSupplierLink = z.infer<typeof PartSupplierLinkSchema>;
 export type LinkedSupplier = z.infer<typeof LinkedSupplierSchema>;
 export type LinkedPart = z.infer<typeof LinkedPartSchema>;
@@ -1508,6 +1554,7 @@ export type ListSuppliersParams = z.infer<typeof ListSuppliersParamsSchema>;
 export type ListSuppliersResponse = z.infer<typeof ListSuppliersResponseSchema>;
 export type CreatePartInput = z.infer<typeof CreatePartInputSchema>;
 export type CreateSupplierInput = z.infer<typeof CreateSupplierInputSchema>;
+export type AttachSupplierBackingInput = z.infer<typeof AttachSupplierBackingInputSchema>;
 export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
 export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
 export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSchema>;

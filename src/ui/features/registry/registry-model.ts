@@ -12,6 +12,10 @@ import {
   RenewCertificationInputSchema,
   SupplierRiskTierSchema,
   SupplierStatusSchema,
+  AttachSupplierBackingInputSchema,
+  type Backing,
+  type BackingReachability,
+  type BackingReference,
   type CertificationRecord,
   type CertificationScope,
   type CertificationStatus,
@@ -200,6 +204,69 @@ export function validateSupplierDraft(draft: SupplierDraft): Record<string, stri
       contactEmail: draft.contactEmail.trim() || undefined,
     }),
   );
+}
+
+/** Editable Jira/Confluence references for the attach-backing modal (FEAT-009). */
+export interface SupplierBackingDraft {
+  jiraIssueKey: string;
+  confluencePageId: string;
+}
+
+export function createSupplierBackingDraft(backing?: Backing | null): SupplierBackingDraft {
+  const references = backing?.references ?? [];
+  return {
+    jiraIssueKey: references.find((reference) => reference.target === 'jira')?.reference ?? '',
+    confluencePageId:
+      references.find((reference) => reference.target === 'confluence')?.reference ?? '',
+  };
+}
+
+/**
+ * Validates the attach form with the same boundary schema the client sends. An emptied
+ * field clears that reference; leaving both empty is a validation error.
+ */
+export function validateSupplierBackingDraft(draft: SupplierBackingDraft): Record<string, string> {
+  const jiraIssueKey = draft.jiraIssueKey.trim();
+  const confluencePageId = draft.confluencePageId.trim();
+  return fieldErrors(
+    AttachSupplierBackingInputSchema.safeParse({
+      supplierId: 'draft',
+      jiraIssueKey: jiraIssueKey || null,
+      confluencePageId: confluencePageId || null,
+    }),
+  );
+}
+
+export function backingTargetLabel(target: BackingReference['target']): string {
+  return target === 'jira' ? 'Jira issue' : 'Confluence page';
+}
+
+export function backingReachabilityBadge(reachability: BackingReachability): StatusBadgeVariant {
+  switch (reachability) {
+    case 'available':
+      return 'complete';
+    case 'missing':
+      return 'missing';
+    case 'restricted':
+      return 'restricted';
+    case 'unknown':
+    default:
+      return 'access-unknown';
+  }
+}
+
+export function backingReachabilityLabel(reachability: BackingReachability): string {
+  switch (reachability) {
+    case 'available':
+      return 'Available';
+    case 'missing':
+      return 'Missing';
+    case 'restricted':
+      return 'Restricted';
+    case 'unknown':
+    default:
+      return 'Access unknown';
+  }
 }
 
 export interface CertificationDraft {

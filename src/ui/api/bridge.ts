@@ -1,6 +1,15 @@
 import { isForgeHost } from '../bootstrap/forge';
 
 /**
+ * Backing references attached while the UI runs standalone, so the drawer refetch after a
+ * save shows what was stored instead of the seed fixture (FEAT-009).
+ */
+const standaloneSupplierBacking = new Map<
+  string,
+  { jiraIssueKey?: string; confluencePageId?: string }
+>();
+
+/**
  * Invokes a Forge bridge resolver function, or returns safe mock data in standalone mode.
  *
  * This is the only module in the Custom UI allowed to call `@forge/bridge` `invoke`
@@ -54,6 +63,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       status: 'approved',
       riskTier: 'medium',
       ownerId: 'acc-maya',
+      jiraIssueKey: 'ACME-12',
       contactName: 'Dana Holt',
       contactEmail: 'dana@acme.example',
       createdAt: now,
@@ -66,6 +76,18 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       status: 'conditional',
       riskTier: 'high',
       ownerId: 'acc-maya',
+      createdAt: now,
+      updatedAt: now,
+    },
+    {
+      id: 'sup-3',
+      supplierCode: 'NOV-03',
+      name: 'Nova Fasteners',
+      status: 'approved',
+      riskTier: 'low',
+      ownerId: 'acc-maya',
+      jiraIssueKey: 'NOVA-9',
+      confluencePageId: '98412',
       createdAt: now,
       updatedAt: now,
     },
@@ -260,6 +282,11 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         ],
         certifications: mockCertifications.filter((cert) => cert.partId === part?.id),
         missingSupplier: partSuppliers.length === 0,
+        backing: {
+          references: part?.jiraIssueKey
+            ? [{ target: 'jira', reference: part.jiraIssueKey, reachability: 'available' }]
+            : [],
+        },
       } as unknown as T;
     }
 
@@ -293,10 +320,32 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
 
     case 'getSupplier': {
       const supplier = mockSuppliers.find((item) => item.id === p.supplierId) ?? mockSuppliers[0];
+      const override = supplier ? standaloneSupplierBacking.get(supplier.id) : undefined;
+      const resolvedSupplier = supplier && override ? { ...supplier, ...override } : supplier;
+      const backingReferences = [
+        ...(resolvedSupplier?.jiraIssueKey
+          ? [
+              {
+                target: 'jira',
+                reference: resolvedSupplier.jiraIssueKey,
+                reachability: resolvedSupplier.id === 'sup-3' ? 'missing' : 'available',
+              },
+            ]
+          : []),
+        ...(resolvedSupplier?.confluencePageId
+          ? [
+              {
+                target: 'confluence',
+                reference: resolvedSupplier.confluencePageId,
+                reachability: resolvedSupplier.id === 'sup-3' ? 'restricted' : 'available',
+              },
+            ]
+          : []),
+      ];
       return {
-        supplier,
+        supplier: resolvedSupplier,
         parts:
-          supplier?.id === 'sup-1'
+          resolvedSupplier?.id === 'sup-1'
             ? [
                 {
                   ...links[0],
@@ -306,8 +355,38 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
                 },
               ]
             : [],
-        certifications: mockCertifications.filter((cert) => cert.supplierId === supplier?.id),
-        atRisk: supplier?.id === 'sup-2',
+        certifications: mockCertifications.filter(
+          (cert) => cert.supplierId === resolvedSupplier?.id,
+        ),
+        atRisk: resolvedSupplier?.id === 'sup-2',
+        backing: { references: backingReferences },
+      } as unknown as T;
+    }
+
+    case 'linkSupplierBacking': {
+      const supplier = mockSuppliers.find((item) => item.id === p.supplierId) ?? mockSuppliers[0];
+      const current = (supplier && standaloneSupplierBacking.get(supplier.id)) ?? {
+        jiraIssueKey: supplier?.jiraIssueKey,
+        confluencePageId: supplier?.confluencePageId,
+      };
+      const next = {
+        jiraIssueKey:
+          p.jiraIssueKey === null
+            ? undefined
+            : ((p.jiraIssueKey as string | undefined) ?? current.jiraIssueKey),
+        confluencePageId:
+          p.confluencePageId === null
+            ? undefined
+            : ((p.confluencePageId as string | undefined) ?? current.confluencePageId),
+      };
+      if (supplier) {
+        standaloneSupplierBacking.set(supplier.id, next);
+      }
+      return {
+        ...supplier,
+        ...(next.jiraIssueKey ? { jiraIssueKey: next.jiraIssueKey } : {}),
+        ...(next.confluencePageId ? { confluencePageId: next.confluencePageId } : {}),
+        updatedAt: now,
       } as unknown as T;
     }
 

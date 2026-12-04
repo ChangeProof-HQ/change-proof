@@ -4,6 +4,7 @@ import {
   AgentResponseSchema,
   AppConfigInputSchema,
   AppConfigSchema,
+  AttachSupplierBackingInputSchema,
   CalculateCoverageResponseSchema,
   CertificationDetailSchema,
   CertificationRecordSchema,
@@ -53,6 +54,7 @@ import {
   type AppConfig,
   type AppConfigInput,
   type ArtifactDisposition,
+  type AttachSupplierBackingInput,
   type AuditAction,
   type AuditTargetType,
   type CalculateCoverageResponse,
@@ -469,6 +471,7 @@ export interface RegistryApiClient {
   listSuppliers: (params: Partial<ListSuppliersParams>) => Promise<ListSuppliersResponse>;
   getSupplier: (supplierId: string) => Promise<SupplierDetail>;
   createSupplier: (input: CreateSupplierInput) => Promise<SupplierRecord>;
+  attachSupplierBacking: (input: AttachSupplierBackingInput) => Promise<SupplierRecord>;
   linkSupplier: (input: LinkSupplierInput) => Promise<{ id: string }>;
   getCertification: (certificationId: string) => Promise<CertificationDetail>;
   createCertification: (input: CreateCertificationInput) => Promise<CertificationRecord>;
@@ -508,6 +511,11 @@ export function createBridgeRegistryClient(): RegistryApiClient {
     async createSupplier(input: CreateSupplierInput): Promise<SupplierRecord> {
       const validated = CreateSupplierInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('createSupplier', validated);
+      return SupplierRecordSchema.parse(raw);
+    },
+    async attachSupplierBacking(input: AttachSupplierBackingInput): Promise<SupplierRecord> {
+      const validated = AttachSupplierBackingInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('linkSupplierBacking', validated);
       return SupplierRecordSchema.parse(raw);
     },
     async linkSupplier(input: LinkSupplierInput): Promise<{ id: string }> {

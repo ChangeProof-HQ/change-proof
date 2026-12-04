@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createRegistryService,
   type AsyncCsvImportDispatcherPort,
+  type BackingReachability,
   type CsvImportBatchPayload,
   type CsvImportJobState,
   type CsvImportJobStorePort,
@@ -44,6 +45,8 @@ function createSqliteTestDb(): TestDb {
       status TEXT NOT NULL,
       risk_tier TEXT NOT NULL,
       owner_id TEXT NOT NULL,
+      jira_issue_key TEXT,
+      confluence_page_id TEXT,
       contact_name TEXT,
       contact_email TEXT,
       created_at TEXT NOT NULL,
@@ -313,6 +316,9 @@ describe('RegistryService', () => {
         async createBackingLink() {
           return { jiraIssueKey: 'PART-77' };
         },
+        async resolveBackingReference() {
+          return { reachability: 'available' };
+        },
       },
     });
 
@@ -325,6 +331,125 @@ describe('RegistryService', () => {
     expect(linked.ok).toBe(true);
     if (linked.ok) {
       expect(linked.value.jiraIssueKey).toBe('PART-77');
+    }
+  });
+
+  it('stores, resolves, and clears supplier backing references (FEAT-009)', async () => {
+    const backing = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      backingLinks: {
+        async createBackingLink() {
+          return {};
+        },
+        async resolveBackingReference({ target }) {
+          return { reachability: target === 'jira' ? 'available' : 'restricted' };
+        },
+      },
+    });
+
+    const created = await backing.createSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierCode: 'SUP-BACKED',
+      name: 'Backed Bearings',
+      riskTier: 'medium',
+      ownerId: 'acc-elena',
+      jiraIssueKey: 'SUP-12',
+      confluencePageId: '998877',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    expect(created.value.jiraIssueKey).toBe('SUP-12');
+    expect(created.value.confluencePageId).toBe('998877');
+
+    const detail = await backing.getSupplier({ cloudId: CLOUD, supplierId: created.value.id });
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.backing.references).toEqual([
+        { target: 'jira', reference: 'SUP-12', reachability: 'available' },
+        { target: 'confluence', reference: '998877', reachability: 'restricted' },
+      ]);
+    }
+
+    const cleared = await backing.updateSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierId: created.value.id,
+      jiraIssueKey: null,
+      confluencePageId: null,
+    });
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) {
+      expect(cleared.value.jiraIssueKey).toBeUndefined();
+      expect(cleared.value.confluencePageId).toBeUndefined();
+    }
+
+    const afterClear = await backing.getSupplier({ cloudId: CLOUD, supplierId: created.value.id });
+    expect(afterClear.ok).toBe(true);
+    if (afterClear.ok) {
+      expect(afterClear.value.backing.references).toHaveLength(0);
+    }
+  });
+
+  it('attaches supplier backing only when the reference resolves and keeps links when it goes missing (FEAT-009)', async () => {
+    let reachability: BackingReachability = 'available';
+    const backing = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      backingLinks: {
+        async createBackingLink() {
+          return {};
+        },
+        async resolveBackingReference() {
+          return { reachability };
+        },
+      },
+    });
+
+    const part = await createPart();
+    const supplier = await createSupplier();
+    const link = await backing.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      supplierId: supplier.id,
+      role: 'primary',
+      status: 'active',
+    });
+    expect(link.ok).toBe(true);
+
+    const attached = await backing.linkSupplierBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierId: supplier.id,
+      jiraIssueKey: 'SUP-77',
+    });
+    expect(attached.ok).toBe(true);
+    if (!attached.ok) return;
+    expect(attached.value.jiraIssueKey).toBe('SUP-77');
+
+    reachability = 'missing';
+    const detail = await backing.getSupplier({ cloudId: CLOUD, supplierId: supplier.id });
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.supplier.jiraIssueKey).toBe('SUP-77');
+      expect(detail.value.backing.references[0]?.reachability).toBe('missing');
+      expect(detail.value.parts).toHaveLength(1);
+    }
+
+    const rejected = await backing.linkSupplierBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierId: supplier.id,
+      confluencePageId: '404404',
+    });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe('VALIDATION_ERROR');
+      expect(rejected.error.details?.[0]?.path).toBe('confluencePageId');
     }
   });
 
