@@ -12,6 +12,7 @@ import {
   GetSupplierInputSchema,
   GetWatchlistInputSchema,
   LinkPartBackingInputSchema,
+  LinkSupplierBackingBaseSchema,
   LinkSupplierBaseSchema,
   ListCertificationsInputSchema,
   ListPartsInputSchema,
@@ -69,6 +70,19 @@ export const UpdateSupplierRequestSchema = UpdateSupplierInputSchema.omit(Contex
 export const DeleteSupplierRequestSchema = DeleteSupplierInputSchema.omit(ContextFields)
   .extend(Idempotency)
   .strict();
+
+export const LinkSupplierBackingRequestSchema = LinkSupplierBackingBaseSchema.omit(ContextFields)
+  .extend(Idempotency)
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!value.jiraIssueKey && !value.confluencePageId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jiraIssueKey'],
+        message: 'Enter a Jira issue key, a Confluence page identifier, or both.',
+      });
+    }
+  });
 
 export const LinkSupplierRequestSchema = LinkSupplierBaseSchema.omit(ContextFields)
   .extend(Idempotency)
@@ -128,10 +142,23 @@ export const SupplierRecordOutputSchema = z.object({
   status: z.enum(['approved', 'conditional', 'suspended', 'disqualified']),
   riskTier: z.enum(['low', 'medium', 'high']),
   ownerId: z.string().min(1),
+  jiraIssueKey: z.string().optional(),
+  confluencePageId: z.string().optional(),
   contactName: z.string().optional(),
   contactEmail: z.string().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+/** One Jira/Confluence backing reference and whether the viewer can reach it (FEAT-009). */
+export const BackingReferenceOutputSchema = z.object({
+  target: z.enum(['jira', 'confluence']),
+  reference: z.string().min(1),
+  reachability: z.enum(['available', 'missing', 'restricted', 'unknown']),
+});
+
+export const BackingOutputSchema = z.object({
+  references: z.array(BackingReferenceOutputSchema),
 });
 
 export const PartSupplierLinkOutputSchema = z.object({
@@ -204,6 +231,7 @@ export const PartDetailOutputSchema = z.object({
   openChanges: z.array(OpenChangeOutputSchema),
   certifications: z.array(CertificationOutputSchema),
   missingSupplier: z.boolean(),
+  backing: BackingOutputSchema,
 });
 
 export const SupplierDetailOutputSchema = z.object({
@@ -211,6 +239,7 @@ export const SupplierDetailOutputSchema = z.object({
   parts: z.array(LinkedPartOutputSchema),
   certifications: z.array(CertificationOutputSchema),
   atRisk: z.boolean(),
+  backing: BackingOutputSchema,
 });
 
 export const CertificationDetailOutputSchema = z.object({
@@ -270,6 +299,7 @@ export const DeleteOutputSchema = z.object({
 
 export type PartRecordOutput = z.infer<typeof PartRecordOutputSchema>;
 export type PartDetailOutput = z.infer<typeof PartDetailOutputSchema>;
+export type SupplierRecordOutput = z.infer<typeof SupplierRecordOutputSchema>;
 export type SupplierDetailOutput = z.infer<typeof SupplierDetailOutputSchema>;
 export type PartSupplierLinkOutput = z.infer<typeof PartSupplierLinkOutputSchema>;
 export type CertificationDetailOutput = z.infer<typeof CertificationDetailOutputSchema>;

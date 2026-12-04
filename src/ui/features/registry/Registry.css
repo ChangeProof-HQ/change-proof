@@ -576,6 +576,47 @@
   font-weight: var(--text-body-strong-weight);
 }
 
+/* Backing record references (FEAT-009): reachability travels with tone, label, and icon. */
+
+.cp-registry-backing-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--surface-secondary);
+  border-radius: var(--radius-md);
+}
+
+.cp-registry-backing-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.cp-registry-backing-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  margin: 0;
+  flex-wrap: wrap;
+}
+
+.cp-registry-backing-target {
+  color: var(--text-muted);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-caption-weight);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.cp-registry-backing-copy {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--text-caption-size);
+}
+
 .cp-registry-link-meta {
   display: flex;
   align-items: center;

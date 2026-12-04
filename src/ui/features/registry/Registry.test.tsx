@@ -4,8 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../../theme/ThemeProvider';
+import { ForgeRuntimeProvider } from '../../bootstrap/forgeContext';
 import type { RegistryApiClient } from '../../api/client';
-import type { CertificationRecord, PartDetail, SupplierDetail, Watchlist } from '../../api/schemas';
+import type {
+  CertificationRecord,
+  PartDetail,
+  SupplierDetail,
+  SupplierRecord,
+  Watchlist,
+} from '../../api/schemas';
 import { Registry } from './Registry';
 
 const PART = {
@@ -38,6 +45,7 @@ const PART_DETAIL: PartDetail = {
   openChanges: [],
   certifications: [],
   missingSupplier: true,
+  backing: { references: [] },
 };
 
 const SUPPLIER_DETAIL: SupplierDetail = {
@@ -45,6 +53,7 @@ const SUPPLIER_DETAIL: SupplierDetail = {
   parts: [],
   certifications: [],
   atRisk: false,
+  backing: { references: [] },
 };
 
 function certification(overrides: Partial<CertificationRecord> = {}): CertificationRecord {
@@ -128,14 +137,18 @@ function renderRegistry(apiClient: RegistryApiClient, initialEntry = '/registry'
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider initialTheme="light">
-        <MemoryRouter initialEntries={[initialEntry]}>
-          <Routes>
-            <Route path="/registry" element={<Registry apiClient={apiClient} />} />
-            <Route path="/changes/:issueKey" element={<div>Change route</div>} />
-          </Routes>
-        </MemoryRouter>
-      </ThemeProvider>
+      <ForgeRuntimeProvider
+        value={{ siteUrl: 'https://example.atlassian.net', accountId: 'acc-elena' }}
+      >
+        <ThemeProvider initialTheme="light">
+          <MemoryRouter initialEntries={[initialEntry]}>
+            <Routes>
+              <Route path="/registry" element={<Registry apiClient={apiClient} />} />
+              <Route path="/changes/:issueKey" element={<div>Change route</div>} />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
+      </ForgeRuntimeProvider>
     </QueryClientProvider>,
   );
 }
@@ -148,6 +161,7 @@ function baseClient(overrides: Partial<RegistryApiClient> = {}): RegistryApiClie
     listSuppliers: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
     getSupplier: vi.fn().mockResolvedValue(SUPPLIER_DETAIL),
     createSupplier: vi.fn().mockResolvedValue(SUPPLIER),
+    attachSupplierBacking: vi.fn().mockResolvedValue(SUPPLIER),
     linkSupplier: vi.fn().mockResolvedValue({ id: 'link-1' }),
     getCertification: vi.fn().mockResolvedValue({
       certification: EXPIRING_CERT,
@@ -229,6 +243,121 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
       );
     });
     expect(await screen.findByText('Supplier linked to the part.')).toBeInTheDocument();
+  });
+
+  it('shows the supplier backing panel and attaches a reference after inline validation (FEAT-009)', async () => {
+    const user = userEvent.setup();
+    let resolveAttach: (value: SupplierRecord) => void = () => {};
+    const attachSupplierBacking = vi.fn(
+      () =>
+        new Promise<SupplierRecord>((resolve) => {
+          resolveAttach = resolve;
+        }),
+    );
+    const apiClient = baseClient({
+      listSuppliers: vi
+        .fn()
+        .mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 25, offset: 0 }),
+      getSupplier: vi.fn().mockResolvedValue(SUPPLIER_DETAIL),
+      attachSupplierBacking,
+    });
+
+    renderRegistry(apiClient, '/registry?tab=suppliers');
+    await user.click(await screen.findByRole('button', { name: 'ACM-01' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Supplier detail' });
+    expect(within(drawer).getByText('No backing')).toBeInTheDocument();
+
+    await user.click(within(drawer).getAllByRole('button', { name: 'Attach backing' })[0]!);
+    const modal = await screen.findByRole('dialog', { name: 'Attach backing' });
+    await user.click(within(modal).getByRole('button', { name: 'Attach backing' }));
+    expect(
+      await within(modal).findByText(
+        'Enter a Jira issue key, a Confluence page identifier, or both.',
+      ),
+    ).toBeInTheDocument();
+
+    const jiraField = within(modal).getByLabelText('Jira issue key');
+    await user.type(jiraField, 'not a key');
+    await user.click(within(modal).getByRole('button', { name: 'Attach backing' }));
+    expect(
+      await within(modal).findByText('Enter a valid Jira issue key (for example, ENG-101).'),
+    ).toBeInTheDocument();
+
+    await user.clear(jiraField);
+    await user.type(jiraField, 'ACME-12');
+    await user.click(within(modal).getByRole('button', { name: 'Attach backing' }));
+
+    expect(await within(modal).findByRole('button', { name: 'Attaching…' })).toBeDisabled();
+    expect(within(modal).getByLabelText('Jira issue key')).toBeDisabled();
+    expect(within(modal).getByLabelText('Confluence page identifier')).toBeDisabled();
+
+    resolveAttach({ ...SUPPLIER, jiraIssueKey: 'ACME-12' });
+    await waitFor(() => {
+      expect(attachSupplierBacking).toHaveBeenCalledWith(
+        expect.objectContaining({ supplierId: 'sup-1', jiraIssueKey: 'ACME-12' }),
+      );
+    });
+    expect(await screen.findByText('Backing record attached.')).toBeInTheDocument();
+  });
+
+  it('renders missing and restricted supplier backing without leaking a link (FEAT-009)', async () => {
+    const user = userEvent.setup();
+    const apiClient = baseClient({
+      listSuppliers: vi
+        .fn()
+        .mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 25, offset: 0 }),
+      getSupplier: vi.fn().mockResolvedValue({
+        ...SUPPLIER_DETAIL,
+        backing: {
+          references: [
+            { target: 'jira', reference: 'NOVA-9', reachability: 'missing' },
+            { target: 'confluence', reference: '98412', reachability: 'restricted' },
+          ],
+        },
+      }),
+    });
+
+    renderRegistry(apiClient, '/registry?tab=suppliers');
+    await user.click(await screen.findByRole('button', { name: 'ACM-01' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Supplier detail' });
+    const panel = within(drawer).getByRole('region', { name: 'Backing record' });
+    expect(within(panel).getByText('NOVA-9')).toBeInTheDocument();
+    expect(within(panel).getByText('98412')).toBeInTheDocument();
+    expect(within(panel).getByText('Missing')).toBeInTheDocument();
+    expect(within(panel).getByText('Restricted')).toBeInTheDocument();
+    expect(
+      within(panel).getByText(/This backing item was deleted. The record and its part-supplier/),
+    ).toBeInTheDocument();
+    expect(within(panel).getByText(/You do not have access to read this item/)).toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: /NOVA-9/ })).not.toBeInTheDocument();
+    expect(within(panel).queryByRole('link', { name: /98412/ })).not.toBeInTheDocument();
+  });
+
+  it('shows a part backing record in its detail drawer (FEAT-009)', async () => {
+    const user = userEvent.setup();
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({ items: [PART], total: 1, limit: 25, offset: 0 }),
+      getPart: vi.fn().mockResolvedValue({
+        ...PART_DETAIL,
+        backing: {
+          references: [{ target: 'jira', reference: 'PART-100', reachability: 'available' }],
+        },
+      }),
+    });
+
+    renderRegistry(apiClient);
+    await user.click(await screen.findByRole('button', { name: 'PN-100' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Part detail' });
+    expect(within(drawer).getByText('PART-100')).toBeInTheDocument();
+    expect(within(drawer).getByText('Available')).toBeInTheDocument();
+    expect(within(drawer).getByText('Jira issue')).toBeInTheDocument();
+    expect(within(drawer).getByRole('link', { name: /PART-100/ })).toHaveAttribute(
+      'href',
+      'https://example.atlassian.net/browse/PART-100',
+    );
   });
 
   it('shows the expiring-certificate warning, filters the watchlist, and records a renewal', async () => {

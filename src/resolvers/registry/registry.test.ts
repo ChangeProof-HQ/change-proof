@@ -35,6 +35,7 @@ function createFakeService(overrides: Record<string, unknown> = {}): RegistrySer
           openChanges: [],
           certifications: [],
           missingSupplier: true,
+          backing: { references: [] },
         },
       };
     },
@@ -145,11 +146,70 @@ describe('registry resolvers', () => {
     const detail = await resolvers.getPart({ payload: { partId: 'part-1' }, context: CONTEXT });
     expect(detail.part.partNumber).toBe('PN-100');
     expect(detail.missingSupplier).toBe(true);
+    expect(detail.backing).toEqual({ references: [] });
 
     const watchlist = await resolvers.getCertificationWatchlist({
       payload: {},
       context: CONTEXT,
     });
     expect(watchlist).toEqual({ items: [], total: 0 });
+  });
+
+  it('attaches supplier backing through the resolver and rejects an empty reference set', async () => {
+    const linkSupplierBacking = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        id: 'sup-1',
+        supplierCode: 'SUP-1',
+        name: 'Acme Bearings',
+        status: 'approved' as const,
+        riskTier: 'medium' as const,
+        ownerId: 'acc-elena',
+        jiraIssueKey: 'SUP-12',
+        createdAt: '2026-01-15T09:00:00.000Z',
+        updatedAt: '2026-01-15T09:00:00.000Z',
+      },
+    }));
+    const resolvers = createRegistryResolvers({
+      registryService: createFakeService({ linkSupplierBacking }),
+      auth: {
+        async canAccessRegistry() {
+          return true;
+        },
+      },
+    });
+
+    await expect(
+      resolvers.linkSupplierBacking({ payload: { supplierId: 'sup-1' }, context: CONTEXT }),
+    ).rejects.toBeInstanceOf(ZodError);
+
+    const attached = await resolvers.linkSupplierBacking({
+      payload: { supplierId: 'sup-1', jiraIssueKey: 'SUP-12' },
+      context: CONTEXT,
+    });
+    expect(attached.jiraIssueKey).toBe('SUP-12');
+    expect(linkSupplierBacking).toHaveBeenCalledWith(
+      expect.objectContaining({ cloudId: 'cloud-1', supplierId: 'sup-1', jiraIssueKey: 'SUP-12' }),
+    );
+  });
+
+  it('rejects a malformed Jira backing key before the service is reached', async () => {
+    const linkSupplierBacking = vi.fn();
+    const resolvers = createRegistryResolvers({
+      registryService: createFakeService({ linkSupplierBacking }),
+      auth: {
+        async canAccessRegistry() {
+          return true;
+        },
+      },
+    });
+
+    await expect(
+      resolvers.linkSupplierBacking({
+        payload: { supplierId: 'sup-1', jiraIssueKey: 'not a key' },
+        context: CONTEXT,
+      }),
+    ).rejects.toBeInstanceOf(ZodError);
+    expect(linkSupplierBacking).not.toHaveBeenCalled();
   });
 });

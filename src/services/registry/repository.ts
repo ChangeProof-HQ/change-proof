@@ -46,6 +46,8 @@ const SUPPLIER_COLUMNS = [
   'status',
   'risk_tier',
   'owner_id',
+  'jira_issue_key',
+  'confluence_page_id',
   'contact_name',
   'contact_email',
   'created_at',
@@ -99,6 +101,8 @@ interface SupplierRow {
   status: SupplierStatus;
   risk_tier: SupplierRiskTier;
   owner_id: string;
+  jira_issue_key: string | null;
+  confluence_page_id: string | null;
   contact_name: string | null;
   contact_email: string | null;
   created_at: string;
@@ -175,6 +179,8 @@ function mapSupplierRow(row: SupplierRow): SupplierRecord {
     status: row.status,
     riskTier: row.risk_tier,
     ownerId: row.owner_id,
+    ...(row.jira_issue_key !== null ? { jiraIssueKey: row.jira_issue_key } : {}),
+    ...(row.confluence_page_id !== null ? { confluencePageId: row.confluence_page_id } : {}),
     ...(row.contact_name !== null ? { contactName: row.contact_name } : {}),
     ...(row.contact_email !== null ? { contactEmail: row.contact_email } : {}),
     createdAt: row.created_at,
@@ -273,6 +279,8 @@ export interface SupplierPatch {
   status?: SupplierStatus;
   riskTier?: SupplierRiskTier;
   ownerId?: string;
+  jiraIssueKey?: string | null;
+  confluencePageId?: string | null;
   contactName?: string | null;
   contactEmail?: string | null;
   updatedAt: string;
@@ -314,6 +322,8 @@ const SUPPLIER_UPDATE_COLUMNS: Record<Exclude<keyof SupplierPatch, 'updatedAt'>,
   status: 'status',
   riskTier: 'risk_tier',
   ownerId: 'owner_id',
+  jiraIssueKey: 'jira_issue_key',
+  confluencePageId: 'confluence_page_id',
   contactName: 'contact_name',
   contactEmail: 'contact_email',
 };
@@ -663,8 +673,8 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
       await executor.execute(
         `INSERT INTO supplier_record (
           cloud_id, id, supplier_code, name, status, risk_tier, owner_id,
-          contact_name, contact_email, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          jira_issue_key, confluence_page_id, contact_name, contact_email, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           cloudId,
           supplier.id,
@@ -673,6 +683,8 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
           supplier.status,
           supplier.riskTier,
           supplier.ownerId,
+          supplier.jiraIssueKey ?? null,
+          supplier.confluencePageId ?? null,
           supplier.contactName ?? null,
           supplier.contactEmail ?? null,
           supplier.createdAt,

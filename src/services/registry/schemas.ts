@@ -79,6 +79,16 @@ const MutationScopeSchema = z
   })
   .strict();
 
+/** Jira issue key stored as a supplier backing reference (schema.md, FEAT-009). */
+export const SupplierJiraIssueKeySchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(50)
+  .regex(/^[A-Z][A-Z0-9_]*-[0-9]+$/, 'Use a Jira issue key such as ECO-104.');
+
+export const SupplierConfluencePageIdSchema = z.string().trim().min(1).max(100);
+
 export const CreatePartInputSchema = MutationScopeSchema.extend({
   partNumber: z.string().trim().min(1).max(100),
   name: z.string().trim().min(1).max(200),
@@ -127,6 +137,8 @@ export const CreateSupplierInputSchema = MutationScopeSchema.extend({
   status: SupplierStatusSchema.default('approved'),
   riskTier: SupplierRiskTierSchema.default('medium'),
   ownerId: z.string().trim().min(1).max(128),
+  jiraIssueKey: SupplierJiraIssueKeySchema.optional(),
+  confluencePageId: SupplierConfluencePageIdSchema.optional(),
   contactName: z.string().trim().max(200).optional(),
   contactEmail: z.string().trim().email().max(254).optional(),
 }).strict();
@@ -151,6 +163,8 @@ export const UpdateSupplierInputSchema = MutationScopeSchema.extend({
   status: SupplierStatusSchema.optional(),
   riskTier: SupplierRiskTierSchema.optional(),
   ownerId: z.string().trim().min(1).max(128).optional(),
+  jiraIssueKey: SupplierJiraIssueKeySchema.nullable().optional(),
+  confluencePageId: SupplierConfluencePageIdSchema.nullable().optional(),
   contactName: z.string().trim().max(200).nullable().optional(),
   contactEmail: z.string().trim().email().max(254).nullable().optional(),
 }).strict();
@@ -158,6 +172,29 @@ export const UpdateSupplierInputSchema = MutationScopeSchema.extend({
 export const DeleteSupplierInputSchema = MutationScopeSchema.extend({
   supplierId: z.string().min(1).max(64),
 }).strict();
+
+/**
+ * Attaches an existing Jira issue, Confluence page, or both to a supplier (FEAT-009).
+ * A null clears that reference; at least one reference must remain.
+ */
+export const LinkSupplierBackingBaseSchema = MutationScopeSchema.extend({
+  supplierId: z.string().min(1).max(64),
+  jiraIssueKey: SupplierJiraIssueKeySchema.nullable().optional(),
+  confluencePageId: SupplierConfluencePageIdSchema.nullable().optional(),
+}).strict();
+
+export const LinkSupplierBackingInputSchema = LinkSupplierBackingBaseSchema.superRefine(
+  (value, ctx) => {
+    const references = [value.jiraIssueKey, value.confluencePageId];
+    if (references.every((reference) => reference === undefined || reference === null)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jiraIssueKey'],
+        message: 'Enter a Jira issue key, a Confluence page identifier, or both.',
+      });
+    }
+  },
+);
 
 const InlineSupplierSchema = z
   .object({
@@ -368,6 +405,7 @@ export const ServiceLogFieldsSchema = z
       'listSuppliers',
       'updateSupplier',
       'deleteSupplier',
+      'linkSupplierBacking',
       'linkSupplier',
       'unlinkSupplier',
       'createCertification',
@@ -405,6 +443,7 @@ export type UpdatePartInput = z.infer<typeof UpdatePartInputSchema>;
 export type CreateSupplierInput = z.infer<typeof CreateSupplierInputSchema>;
 export type ListSuppliersInput = z.infer<typeof ListSuppliersInputSchema>;
 export type UpdateSupplierInput = z.infer<typeof UpdateSupplierInputSchema>;
+export type LinkSupplierBackingInput = z.infer<typeof LinkSupplierBackingInputSchema>;
 export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
 export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
 export type ListCertificationsInput = z.infer<typeof ListCertificationsInputSchema>;

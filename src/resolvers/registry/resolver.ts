@@ -21,6 +21,7 @@ import {
   GetSupplierRequestSchema,
   GetWatchlistRequestSchema,
   LinkPartBackingRequestSchema,
+  LinkSupplierBackingRequestSchema,
   LinkSupplierRequestSchema,
   ListCertificationsRequestSchema,
   ListPartsRequestSchema,
@@ -43,6 +44,7 @@ import {
   type PartRecordOutput,
   type PartSupplierLinkOutput,
   type SupplierDetailOutput,
+  type SupplierRecordOutput,
   type WatchlistOutput,
 } from './schema';
 
@@ -313,6 +315,29 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
         ),
       );
       return { deleted: result.deleted, entityId: result.supplierId };
+    },
+
+    async linkSupplierBacking(req: ResolverRequest): Promise<SupplierRecordOutput> {
+      const parsed = LinkSupplierBackingRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      await authorize(ctx);
+      const { idempotencyKey, ...input } = parsed;
+      const result = await withIdempotency(
+        ctx,
+        idempotencyKey,
+        'linkSupplierBacking',
+        input,
+        async () =>
+          unwrap(
+            await deps.registryService.linkSupplierBacking({
+              cloudId: ctx.cloudId,
+              accountId: ctx.accountId,
+              correlationId: ctx.correlationId,
+              ...input,
+            }),
+          ),
+      );
+      return SupplierRecordOutputSchema.parse(result);
     },
 
     async linkSupplier(req: ResolverRequest): Promise<PartSupplierLinkOutput> {

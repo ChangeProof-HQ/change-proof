@@ -888,6 +888,7 @@ export function Registry({ apiClient }: RegistryProps) {
           ownerNames={ownerNames}
           onClose={() => setSelectedSupplierId(null)}
           onOpenCertification={(certificationId) => setSelectedCertificationId(certificationId)}
+          onBackingAttached={(message) => notify(message)}
         />
       ) : null}
 
