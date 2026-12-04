@@ -4,6 +4,7 @@ import { CcbPacket } from './features/ccb-packet/CcbPacket';
 import { ChangeWorkspace } from './features/change-workspace/ChangeWorkspace';
 import { ImpactWorkspace } from './features/impact-workspace/ImpactWorkspace';
 import { NotFound } from './features/not-found/NotFound';
+import { Registry } from './features/registry/Registry';
 import { Settings } from './features/settings/Settings';
 
 /**
@@ -21,6 +22,10 @@ export const appRoutes: RouteObject[] = [
   {
     path: '/changes/:issueKey/packet',
     element: <CcbPacket />,
+  },
+  {
+    path: '/registry',
+    element: <Registry />,
   },
   {
     path: '/audit',

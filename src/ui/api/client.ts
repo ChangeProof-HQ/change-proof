@@ -5,9 +5,16 @@ import {
   AppConfigInputSchema,
   AppConfigSchema,
   CalculateCoverageResponseSchema,
+  CertificationDetailSchema,
+  CertificationRecordSchema,
   ChangeRecordSchema,
   CoverageSummarySchema,
+  CreateCertificationInputSchema,
   CreateChangeInputSchema,
+  CreatePartInputSchema,
+  CreateSupplierInputSchema,
+  CsvImportSummarySchema,
+  GetWatchlistParamsSchema,
   ExportAuditCsvResponseSchema,
   ExportPacketPdfResponseSchema,
   GetScanStatusResponseSchema,
@@ -18,16 +25,28 @@ import {
   ListChangesResponseSchema,
   ListImpactArtifactsResponseSchema,
   ListPacketsResponseSchema,
+  ListPartsParamsSchema,
+  ListPartsResponseSchema,
+  ListSuppliersParamsSchema,
+  ListSuppliersResponseSchema,
+  LinkSupplierInputSchema,
   LookupJiraIssueResponseSchema,
   PacketDocumentSchema,
+  PartDetailSchema,
+  PartRecordSchema,
   RecordApprovalInputSchema,
   RecordApprovalResponseSchema,
+  RenewCertificationInputSchema,
   ResolveCoverageGapInputSchema,
   ResolveCoverageGapResponseSchema,
   SettingsLoadResultSchema,
+  StartCsvImportInputSchema,
   StartScanResponseSchema,
+  SupplierDetailSchema,
+  SupplierRecordSchema,
   UpdateArtifactDispositionInputSchema,
   UpdateChangeInputSchema,
+  WatchlistSchema,
   type AccessStatus,
   type AddManualArtifactInput,
   type AgentResponse,
@@ -37,29 +56,47 @@ import {
   type AuditAction,
   type AuditTargetType,
   type CalculateCoverageResponse,
+  type CertificationDetail,
+  type CertificationRecord,
   type ChangeRecord,
   type CoverageSummary,
+  type CreateCertificationInput,
   type CreateChangeInput,
+  type CreatePartInput,
+  type CreateSupplierInput,
+  type CsvImportSummary,
   type ExportAuditCsvResponse,
   type ExportPacketPdfResponse,
   type GetScanStatusResponse,
   type ImpactArtifact,
+  type LinkSupplierInput,
   type ListApprovalsResponse,
   type ListAuditEventsResponse,
   type ListChangesParams,
   type ListChangesResponse,
   type ListImpactArtifactsResponse,
+  type ListPartsParams,
+  type ListPartsResponse,
+  type ListSuppliersParams,
+  type ListSuppliersResponse,
   type LookupJiraIssueResponse,
   type Packet,
   type PacketDocument,
+  type PartDetail,
+  type PartRecord,
   type RecordApprovalInput,
   type RecordApprovalResponse,
+  type RenewCertificationInput,
   type ResolveCoverageGapInput,
   type ResolveCoverageGapResponse,
   type SettingsLoadResult,
+  type StartCsvImportInput,
   type StartScanResponse,
+  type SupplierDetail,
+  type SupplierRecord,
   type UpdateArtifactDispositionInput,
   type UpdateChangeInput,
+  type Watchlist,
 } from './schemas';
 
 /*
@@ -415,6 +452,101 @@ export function createBridgeAuditTrailClient(): AuditTrailApiClient {
     async exportAuditCsv(params: ExportAuditCsvParams): Promise<ExportAuditCsvResponse> {
       const raw = await invokeBridge<unknown>('exportAuditCsv', params);
       return ExportAuditCsvResponseSchema.parse(raw);
+    },
+    async resolveUsers(accountIds: string[]): Promise<Record<string, string>> {
+      const raw = await invokeBridge<{ users?: Record<string, string> }>('resolveUsers', {
+        accountIds,
+      });
+      return raw?.users ?? {};
+    },
+  };
+}
+
+export interface RegistryApiClient {
+  listParts: (params: Partial<ListPartsParams>) => Promise<ListPartsResponse>;
+  getPart: (partId: string) => Promise<PartDetail>;
+  createPart: (input: CreatePartInput) => Promise<PartRecord>;
+  listSuppliers: (params: Partial<ListSuppliersParams>) => Promise<ListSuppliersResponse>;
+  getSupplier: (supplierId: string) => Promise<SupplierDetail>;
+  createSupplier: (input: CreateSupplierInput) => Promise<SupplierRecord>;
+  linkSupplier: (input: LinkSupplierInput) => Promise<{ id: string }>;
+  getCertification: (certificationId: string) => Promise<CertificationDetail>;
+  createCertification: (input: CreateCertificationInput) => Promise<CertificationRecord>;
+  renewCertification: (input: RenewCertificationInput) => Promise<CertificationRecord>;
+  getCertificationWatchlist: (params?: { status?: string; limit?: number }) => Promise<Watchlist>;
+  startCsvImport: (input: StartCsvImportInput) => Promise<CsvImportSummary>;
+  getCsvImportStatus: (jobId: string) => Promise<CsvImportSummary>;
+  resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
+}
+
+/** Default Forge bridge client for the Registry; parses every response with Zod. */
+export function createBridgeRegistryClient(): RegistryApiClient {
+  return {
+    async listParts(params: Partial<ListPartsParams>): Promise<ListPartsResponse> {
+      const validated = ListPartsParamsSchema.parse(params);
+      const raw = await invokeBridge<unknown>('listParts', validated);
+      return ListPartsResponseSchema.parse(raw);
+    },
+    async getPart(partId: string): Promise<PartDetail> {
+      const raw = await invokeBridge<unknown>('getPart', { partId });
+      return PartDetailSchema.parse(raw);
+    },
+    async createPart(input: CreatePartInput): Promise<PartRecord> {
+      const validated = CreatePartInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('createPart', validated);
+      return PartRecordSchema.parse(raw);
+    },
+    async listSuppliers(params: Partial<ListSuppliersParams>): Promise<ListSuppliersResponse> {
+      const validated = ListSuppliersParamsSchema.parse(params);
+      const raw = await invokeBridge<unknown>('listSuppliers', validated);
+      return ListSuppliersResponseSchema.parse(raw);
+    },
+    async getSupplier(supplierId: string): Promise<SupplierDetail> {
+      const raw = await invokeBridge<unknown>('getSupplier', { supplierId });
+      return SupplierDetailSchema.parse(raw);
+    },
+    async createSupplier(input: CreateSupplierInput): Promise<SupplierRecord> {
+      const validated = CreateSupplierInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('createSupplier', validated);
+      return SupplierRecordSchema.parse(raw);
+    },
+    async linkSupplier(input: LinkSupplierInput): Promise<{ id: string }> {
+      const validated = LinkSupplierInputSchema.parse(input);
+      const raw = await invokeBridge<{ id?: string }>('linkSupplier', validated);
+      return { id: raw?.id ?? '' };
+    },
+    async getCertification(certificationId: string): Promise<CertificationDetail> {
+      const raw = await invokeBridge<unknown>('getCertification', { certificationId });
+      return CertificationDetailSchema.parse(raw);
+    },
+    async createCertification(input: CreateCertificationInput): Promise<CertificationRecord> {
+      const validated = CreateCertificationInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('createCertification', validated);
+      return CertificationRecordSchema.parse(raw);
+    },
+    async renewCertification(input: RenewCertificationInput): Promise<CertificationRecord> {
+      const validated = RenewCertificationInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('renewCertification', validated);
+      return CertificationRecordSchema.parse(raw);
+    },
+    async getCertificationWatchlist(
+      params: {
+        status?: string;
+        limit?: number;
+      } = {},
+    ): Promise<Watchlist> {
+      const validated = GetWatchlistParamsSchema.parse(params);
+      const raw = await invokeBridge<unknown>('getCertificationWatchlist', validated);
+      return WatchlistSchema.parse(raw);
+    },
+    async startCsvImport(input: StartCsvImportInput): Promise<CsvImportSummary> {
+      const validated = StartCsvImportInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('startCsvImport', validated);
+      return CsvImportSummarySchema.parse(raw);
+    },
+    async getCsvImportStatus(jobId: string): Promise<CsvImportSummary> {
+      const raw = await invokeBridge<unknown>('getCsvImportStatus', { jobId });
+      return CsvImportSummarySchema.parse(raw);
     },
     async resolveUsers(accountIds: string[]): Promise<Record<string, string>> {
       const raw = await invokeBridge<{ users?: Record<string, string> }>('resolveUsers', {
