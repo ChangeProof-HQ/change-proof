@@ -1,0 +1,119 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/notification.schema.json",
+  "title": "Notification",
+  "description": "A persisted in-app or email notification for one recipient and one delivery channel. Each notification references at least one of the change, artifact, certification, packet, or approval it concerns.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the notification."
+    },
+    "recipientId": {
+      "type": "string",
+      "description": "Atlassian account ID of the recipient. Personal data."
+    },
+    "notificationType": {
+      "type": "string",
+      "enum": [
+        "disposition_reminder",
+        "disposition_overdue",
+        "certification_expiring",
+        "certification_renewed",
+        "approval_request",
+        "approval_decision",
+        "drift_detected",
+        "scan_complete"
+      ],
+      "description": "Event that produced the notification."
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "in_app",
+        "email"
+      ],
+      "description": "Delivery channel this record tracks."
+    },
+    "changeId": {
+      "type": "string",
+      "description": "References the ChangeRecord the notification is about, when the notification concerns a change."
+    },
+    "artifactId": {
+      "type": "string",
+      "description": "References the ImpactArtifact the notification is about, when the notification concerns an artifact."
+    },
+    "certificationId": {
+      "type": "string",
+      "description": "References the CertificationRecord the notification is about, when the notification concerns a certification."
+    },
+    "packetId": {
+      "type": "string",
+      "description": "References the Packet the notification is about, when the notification concerns a packet."
+    },
+    "approvalId": {
+      "type": "string",
+      "description": "References the ApprovalRecord the notification is about, when the notification concerns an approval."
+    },
+    "deduplicationKey": {
+      "type": "string",
+      "description": "Key that groups notifications for the same recipient, item, and channel. A notification with the same key is suppressed when another exists within the preceding 24 hours.",
+      "maxLength": 500
+    },
+    "deliveryStatus": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "delivered",
+        "failed"
+      ],
+      "description": "Current delivery state. In-app notifications are delivered when stored; email notifications start queued."
+    },
+    "attemptCount": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of delivery attempts made for this channel."
+    },
+    "lastAttemptAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time of the most recent delivery attempt in UTC."
+    },
+    "nextRetryAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the next email retry is due in UTC. Absent when no retry is scheduled."
+    },
+    "failureReason": {
+      "type": "string",
+      "description": "Reason the most recent delivery attempt failed.",
+      "maxLength": 500
+    },
+    "readAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Time the recipient read or acknowledged an in-app notification in UTC. Absent until read and for email notifications."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "recipientId",
+    "notificationType",
+    "channel",
+    "deduplicationKey",
+    "deliveryStatus",
+    "attemptCount",
+    "createdAt",
+    "updatedAt"
+  ]
+}

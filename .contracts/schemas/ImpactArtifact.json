@@ -117,6 +117,14 @@
       "description": "Action required to close the artifact.",
       "maxLength": 2000
     },
+    "dispositionDueAt": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "Deadline for the required action, stored in UTC and displayed in the recipient's locale. Null when no due date is set. The two-day reminder and the three-day overdue escalation are measured from this value."
+    },
     "evidenceUrl": {
       "type": "string",
       "format": "uri",
@@ -176,6 +184,7 @@
     "disposition",
     "severity",
     "source",
+    "dispositionDueAt",
     "createdAt",
     "updatedAt"
   ]

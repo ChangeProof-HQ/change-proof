@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://changeproof.example/schema/notification-preference.schema.json",
+  "title": "NotificationPreference",
+  "description": "A user's chosen notification channel. One row per user.",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable identifier for the preference."
+    },
+    "userId": {
+      "type": "string",
+      "description": "Atlassian account ID of the user who owns the preference. Personal data."
+    },
+    "channel": {
+      "type": "string",
+      "enum": [
+        "email",
+        "in_app",
+        "both"
+      ],
+      "description": "Channel the user chooses. Email sends email only, in_app sends in-app only, and both sends both."
+    },
+    "createdAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Creation time in UTC."
+    },
+    "updatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Last update time in UTC."
+    }
+  },
+  "required": [
+    "id",
+    "userId",
+    "channel",
+    "createdAt",
+    "updatedAt"
+  ]
+}

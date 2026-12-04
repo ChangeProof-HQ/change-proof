@@ -24,7 +24,7 @@ function toSnakeCase(name: string): string {
 
 interface SchemaDefinition {
   title: string;
-  properties: Record<string, { type: string; enum?: string[]; format?: string }>;
+  properties: Record<string, { type: string | string[]; enum?: string[]; format?: string }>;
   required?: string[];
 }
 
@@ -62,7 +62,7 @@ describe('0001_initial_schema.sql (NFR-021, NFR-033)', () => {
 
   it('creates a table for every entity in .contracts/schemas with cloud_id tenant scope', () => {
     const schemas = loadSchemas();
-    expect(schemas).toHaveLength(13);
+    expect(schemas).toHaveLength(15);
 
     const tables = new Set(
       (
@@ -93,8 +93,10 @@ describe('0001_initial_schema.sql (NFR-021, NFR-033)', () => {
         const colName = toSnakeCase(propName);
         const col = colMap.get(colName);
         expect(col, `Missing column ${tableName}.${colName}`).toBeDefined();
+        const property = schema.properties[propName];
+        const nullable = Array.isArray(property?.type) && property.type.includes('null');
         expect(col?.notnull, `Nullability mismatch on ${tableName}.${colName}`).toBe(
-          requiredSet.has(propName) ? 1 : 0,
+          !nullable && requiredSet.has(propName) ? 1 : 0,
         );
       }
 
@@ -254,6 +256,186 @@ describe('0001_initial_schema.sql (NFR-021, NFR-033)', () => {
           'unknown',
           'medium',
           'graph_scan',
+          now,
+          now,
+        ),
+    ).toThrow();
+  });
+});
+
+describe('0003_notifications_and_disposition_due.sql (FEAT-012, NFR-011, NFR-024)', () => {
+  let db: DatabaseSync;
+  const now = '2026-12-04T09:00:00.000Z';
+
+  beforeEach(() => {
+    db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA foreign_keys = ON;');
+    applyAllMigrations(db);
+  });
+
+  afterEach(() => {
+    db.close();
+  });
+
+  function seedChange(): void {
+    db.prepare(
+      `INSERT INTO change_record (cloud_id, id, jira_issue_key, project_id, title, description, change_type, reason, disposition, status, owner_id, created_by, risk_level, coverage_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'cloud-1',
+      'chg-1',
+      'ENG-1',
+      '10001',
+      'Seal material change',
+      'Replace the seal',
+      'material',
+      'Supplier notice',
+      'pending',
+      'assessing',
+      'owner-1',
+      'owner-1',
+      'medium',
+      'incomplete',
+      now,
+      now,
+    );
+  }
+
+  it('stores dispositionDueAt as a nullable UTC timestamp on impact_artifact', () => {
+    seedChange();
+    db.prepare(
+      `INSERT INTO impact_artifact (cloud_id, id, change_id, artifact_type, artifact_ref, relationships, access_status, access_status_checked_at, access_status_source, access_status_context, disposition, severity, source, disposition_due_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'cloud-1',
+      'art-1',
+      'chg-1',
+      'confluence_page',
+      '12345',
+      JSON.stringify(['documents']),
+      'available',
+      now,
+      'scan',
+      'user',
+      'unknown',
+      'medium',
+      'graph_scan',
+      '2026-12-06T17:00:00.000Z',
+      now,
+      now,
+    );
+
+    const row = db
+      .prepare(`SELECT disposition_due_at FROM impact_artifact WHERE cloud_id = ? AND id = ?`)
+      .get('cloud-1', 'art-1') as { disposition_due_at: string | null };
+    expect(row.disposition_due_at).toBe('2026-12-06T17:00:00.000Z');
+
+    db.prepare(
+      `INSERT INTO impact_artifact (cloud_id, id, change_id, artifact_type, artifact_ref, relationships, access_status, access_status_checked_at, access_status_source, access_status_context, disposition, severity, source, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'cloud-1',
+      'art-2',
+      'chg-1',
+      'jira_work_item',
+      'ENG-2',
+      JSON.stringify(['implements']),
+      'available',
+      now,
+      'scan',
+      'user',
+      'unknown',
+      'low',
+      'link_scan',
+      now,
+      now,
+    );
+
+    const nullRow = db
+      .prepare(`SELECT disposition_due_at FROM impact_artifact WHERE cloud_id = ? AND id = ?`)
+      .get('cloud-1', 'art-2') as { disposition_due_at: string | null };
+    expect(nullRow.disposition_due_at).toBeNull();
+  });
+
+  it('enforces one channel preference per user and the channel enum', () => {
+    db.prepare(
+      `INSERT INTO notification_preference (cloud_id, id, user_id, channel, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).run('cloud-1', 'pref-1', 'user-1', 'both', now, now);
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO notification_preference (cloud_id, id, user_id, channel, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run('cloud-1', 'pref-2', 'user-1', 'email', now, now),
+    ).toThrow();
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO notification_preference (cloud_id, id, user_id, channel, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        )
+        .run('cloud-1', 'pref-3', 'user-2', 'sms', now, now),
+    ).toThrow();
+  });
+
+  it('enforces notification delivery enums, attempt counts, and tenant-scoped references', () => {
+    seedChange();
+    db.prepare(
+      `INSERT INTO notification (cloud_id, id, recipient_id, notification_type, channel, change_id, deduplication_key, delivery_status, attempt_count, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      'cloud-1',
+      'ntf-1',
+      'owner-1',
+      'drift_detected',
+      'in_app',
+      'chg-1',
+      'chg-1',
+      'delivered',
+      0,
+      now,
+      now,
+    );
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO notification (cloud_id, id, recipient_id, notification_type, channel, deduplication_key, delivery_status, attempt_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('cloud-1', 'ntf-2', 'owner-1', 'drift_detected', 'sms', 'k', 'queued', 0, now, now),
+    ).toThrow();
+
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO notification (cloud_id, id, recipient_id, notification_type, channel, deduplication_key, delivery_status, attempt_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run('cloud-1', 'ntf-3', 'owner-1', 'drift_detected', 'email', 'k', 'queued', -1, now, now),
+    ).toThrow();
+
+    // A notification cannot reference a change in another installation.
+    expect(() =>
+      db
+        .prepare(
+          `INSERT INTO notification (cloud_id, id, recipient_id, notification_type, channel, change_id, deduplication_key, delivery_status, attempt_count, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(
+          'cloud-2',
+          'ntf-4',
+          'owner-1',
+          'drift_detected',
+          'in_app',
+          'chg-1',
+          'chg-1',
+          'delivered',
+          0,
           now,
           now,
         ),
