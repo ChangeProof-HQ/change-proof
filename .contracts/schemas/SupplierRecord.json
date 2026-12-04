@@ -42,6 +42,16 @@
       "type": "string",
       "description": "Atlassian account ID of the supplier owner. Personal data."
     },
+    "jiraIssueKey": {
+      "type": "string",
+      "description": "Jira issue key for the supplier record, when one exists.",
+      "maxLength": 50
+    },
+    "confluencePageId": {
+      "type": "string",
+      "description": "Confluence page identifier for the supplier record, when one exists.",
+      "maxLength": 100
+    },
     "contactName": {
       "type": "string",
       "description": "Supplier contact name. Personal data.",

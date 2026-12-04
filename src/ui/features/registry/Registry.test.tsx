@@ -73,7 +73,7 @@ function certification(overrides: Partial<CertificationRecord> = {}): Certificat
     updatedAt: '2025-01-03T10:00:00Z',
     effectiveStatus: 'valid',
     canClearGap: true,
-    documentStatus: 'ok',
+    documentStatus: 'accepted',
     supplierName: 'Acme Precision',
     ...overrides,
   };
@@ -103,7 +103,7 @@ const EXPIRED_CERT = certification({
 const EXPIRING_ITEM = {
   status: 'expiring' as const,
   effectiveStatus: 'expiring' as const,
-  documentStatus: 'ok' as const,
+  documentStatus: 'accepted' as const,
   certification: EXPIRING_CERT,
   supplierId: 'sup-1',
   supplierName: 'Acme Precision',
@@ -114,7 +114,7 @@ const EXPIRING_ITEM = {
 const EXPIRED_ITEM = {
   status: 'expired' as const,
   effectiveStatus: 'expired' as const,
-  documentStatus: 'ok' as const,
+  documentStatus: 'accepted' as const,
   certification: EXPIRED_CERT,
   supplierId: 'sup-1',
   supplierName: 'Acme Precision',
@@ -125,10 +125,33 @@ const EXPIRED_ITEM = {
 const MISSING_ITEM = {
   status: 'missing' as const,
   effectiveStatus: null,
-  documentStatus: 'ok' as const,
+  documentStatus: 'accepted' as const,
   supplierId: 'sup-2',
   supplierName: 'Orbit Castings',
   daysUntilExpiry: undefined,
+};
+
+const INCORRECT_CERT = certification({
+  id: 'cert-incorrect',
+  certificateNumber: 'ISO-BAD-03',
+  expiresAt: '2027-06-01',
+  documentStatus: 'incorrect',
+  documentIssue: 'wrong_supplier',
+  documentIssueNote: 'The evidence names Orbit Castings.',
+  documentFlaggedBy: 'acc-sam',
+  documentFlaggedAt: '2026-12-02T10:00:00Z',
+  canClearGap: false,
+});
+
+const INCORRECT_ITEM = {
+  status: 'valid' as const,
+  effectiveStatus: 'valid' as const,
+  documentStatus: 'incorrect' as const,
+  certification: INCORRECT_CERT,
+  supplierId: 'sup-1',
+  supplierName: 'Acme Precision',
+  expiresAt: '2027-06-01',
+  daysUntilExpiry: 180,
 };
 
 function renderRegistry(apiClient: RegistryApiClient, initialEntry = '/registry') {
@@ -169,6 +192,10 @@ function baseClient(overrides: Partial<RegistryApiClient> = {}): RegistryApiClie
       linkedChanges: [],
     }),
     createCertification: vi.fn().mockResolvedValue(EXPIRING_CERT),
+    flagCertificationDocument: vi.fn().mockResolvedValue(INCORRECT_CERT),
+    clearCertificationDocument: vi
+      .fn()
+      .mockResolvedValue(certification({ id: 'cert-incorrect', documentStatus: 'accepted' })),
     renewCertification: vi.fn().mockResolvedValue(
       certification({
         id: 'cert-renewed',
@@ -608,5 +635,61 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
       );
     });
     expect(await screen.findByText('Part added.')).toBeInTheDocument();
+  });
+
+  it('shows the Incorrect document badge, filters by it, and clears the flag with replacement evidence (FEAT-010)', async () => {
+    const user = userEvent.setup();
+    const clearCertificationDocument = vi
+      .fn()
+      .mockResolvedValue(certification({ id: 'cert-incorrect', documentStatus: 'accepted' }));
+    const apiClient = baseClient({
+      getCertificationWatchlist: vi
+        .fn()
+        .mockResolvedValue(watchlist([EXPIRING_ITEM, INCORRECT_ITEM])),
+      getCertification: vi.fn().mockResolvedValue({
+        certification: INCORRECT_CERT,
+        supplier: SUPPLIER,
+        linkedChanges: [],
+      }),
+      clearCertificationDocument,
+    });
+
+    renderRegistry(apiClient, '/registry?tab=certifications&status=incorrect');
+
+    expect(await screen.findByText('ISO-BAD-03')).toBeInTheDocument();
+    expect(screen.queryByText('ISO-EXP-01')).not.toBeInTheDocument();
+    expect(screen.getAllByText('Incorrect document').length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'ISO-BAD-03' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Certificate detail' });
+    expect(within(drawer).getByText(/Wrong supplier/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/The evidence names Orbit Castings/)).toBeInTheDocument();
+    expect(within(drawer).getByText(/Flagged.*acc-sam/)).toBeInTheDocument();
+    expect(within(drawer).getByText('No')).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('button', { name: 'Clear incorrect document' }));
+    const modal = await screen.findByRole('dialog', { name: 'Clear incorrect document' });
+    const evidence = within(modal).getByLabelText('Replacement evidence link');
+    await user.type(evidence, 'https://docs.example/cert-1.pdf');
+    await user.click(within(modal).getByRole('button', { name: 'Clear flag' }));
+    expect(
+      await within(modal).findByText(
+        'The replacement evidence must differ from the flagged evidence.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.clear(evidence);
+    await user.type(evidence, 'https://docs.example/replacement.pdf');
+    await user.click(within(modal).getByRole('button', { name: 'Clear flag' }));
+
+    await waitFor(() => {
+      expect(clearCertificationDocument).toHaveBeenCalledWith(
+        expect.objectContaining({
+          certificationId: 'cert-incorrect',
+          evidenceUrl: 'https://docs.example/replacement.pdf',
+        }),
+      );
+    });
+    expect(await screen.findByText('Incorrect document flag cleared.')).toBeInTheDocument();
   });
 });

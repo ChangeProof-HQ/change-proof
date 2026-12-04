@@ -20,6 +20,7 @@ import type {
   RiskLevel,
 } from '../change-impact';
 import type { AppConfig } from '../config';
+import type { DocumentStatus } from '../registry';
 
 export type {
   AccessStatus,
@@ -43,6 +44,7 @@ export type CoverageGapType =
   | 'missing_owner'
   | 'missing_evidence'
   | 'expiring_certification'
+  | 'incorrect_certificate'
   | 'stale_document'
   | 'orphan_page'
   | 'ambiguous_link'
@@ -84,6 +86,8 @@ export interface CertificationExpiryRecord {
   expiresAt: string;
   effectiveStatus?: string;
   verifiedAt?: string;
+  /** FEAT-010: a persisted Incorrect document flag raises an incorrect_certificate gap. */
+  documentStatus?: DocumentStatus;
   supplierId?: string;
   partId?: string;
 }

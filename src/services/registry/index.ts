@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { normalizeHeader, parseCsv, readMappedValue } from './csv';
 import { createRegistryRepository } from './repository';
 import {
+  ClearCertificationDocumentInputSchema,
   CreateCertificationInputSchema,
   CreatePartInputSchema,
   CreateSupplierInputSchema,
@@ -11,6 +12,7 @@ import {
   DeletePartInputSchema,
   DeleteSupplierInputSchema,
   DuplicateStrategySchema,
+  FlagCertificationDocumentInputSchema,
   GetCertificationInputSchema,
   GetCsvImportStatusInputSchema,
   GetPartInputSchema,
@@ -36,7 +38,6 @@ import {
   canClearCertificationGap,
   computeEffectiveCertificationStatus,
   daysBetween,
-  isIncorrectDocument,
 } from './status';
 import type {
   BackingReferenceView,
@@ -203,11 +204,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
   const backgroundThreshold = deps.backgroundImportThreshold ?? DEFAULT_IMPORT_THRESHOLD;
   const importBatchSize = deps.importBatchSize ?? DEFAULT_IMPORT_BATCH_SIZE;
 
-  function certificationView(
-    certification: CertificationRecord,
-    today: string,
-    target: { partExists: boolean; supplierExists: boolean },
-  ): CertificationView {
+  function certificationView(certification: CertificationRecord, today: string): CertificationView {
     const effectiveStatus = computeEffectiveCertificationStatus(
       certification,
       today,
@@ -216,37 +213,16 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
     return {
       ...certification,
       effectiveStatus,
-      canClearGap: canClearCertificationGap(effectiveStatus),
-      documentStatus: isIncorrectDocument(certification, target) ? 'incorrect' : 'ok',
+      canClearGap:
+        certification.documentStatus === 'accepted' && canClearCertificationGap(effectiveStatus),
     };
   }
 
-  async function targetExistence(
-    cloudId: string,
-    certification: Pick<CertificationRecord, 'partId' | 'supplierId'>,
-    executor?: SqlExecutor,
-  ): Promise<{ partExists: boolean; supplierExists: boolean }> {
-    const partExists = certification.partId
-      ? Boolean(await repo.findPartById(cloudId, certification.partId, executor))
-      : false;
-    const supplierExists = certification.supplierId
-      ? Boolean(await repo.findSupplierById(cloudId, certification.supplierId, executor))
-      : false;
-    return { partExists, supplierExists };
-  }
-
   async function buildCertificationViews(
-    cloudId: string,
     certifications: CertificationRecord[],
     today: string,
-    executor?: SqlExecutor,
   ): Promise<CertificationView[]> {
-    const views: CertificationView[] = [];
-    for (const certification of certifications) {
-      const target = await targetExistence(cloudId, certification, executor);
-      views.push(certificationView(certification, today, target));
-    }
-    return views;
+    return certifications.map((certification) => certificationView(certification, today));
   }
 
   /**
@@ -605,6 +581,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         issuedAt: data.issuedAt,
         expiresAt: data.expiresAt,
         status,
+        documentStatus: 'accepted',
         ...(data.evidenceUrl !== undefined ? { evidenceUrl: data.evidenceUrl } : {}),
         ...(data.verifiedBy !== undefined ? { verifiedBy: data.verifiedBy } : {}),
         ...(data.verifiedAt !== undefined ? { verifiedAt: data.verifiedAt } : {}),
@@ -747,11 +724,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           repo.listOpenChangesForPart(cloudId, partId),
           repo.listCertificationsForPart(cloudId, partId),
         ]);
-        const certificationViews = await buildCertificationViews(
-          cloudId,
-          certifications,
-          todayOf(now()),
-        );
+        const certificationViews = await buildCertificationViews(certifications, todayOf(now()));
         const backing = await buildBackingView(part, cloudId, correlationId ?? generateId());
         return {
           ok: true,
@@ -957,7 +930,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           repo.listCertificationsForSupplier(cloudId, supplierId),
         ]);
         const today = todayOf(now());
-        const certificationViews = await buildCertificationViews(cloudId, certifications, today);
+        const certificationViews = await buildCertificationViews(certifications, today);
         const backing = await buildBackingView(supplier, cloudId, correlationId ?? generateId());
         return {
           ok: true,
@@ -1343,6 +1316,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           issuedAt: data.issuedAt,
           expiresAt: data.expiresAt,
           status,
+          documentStatus: 'accepted',
           ...(data.evidenceUrl !== undefined ? { evidenceUrl: data.evidenceUrl } : {}),
           ...(data.verifiedBy !== undefined ? { verifiedBy: data.verifiedBy } : {}),
           ...(data.verifiedAt !== undefined ? { verifiedAt: data.verifiedAt } : {}),
@@ -1381,10 +1355,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         return {
           ok: true,
           value: {
-            certification: certificationView(certification, todayOf(now()), {
-              partExists: Boolean(part),
-              supplierExists: Boolean(supplier),
-            }),
+            certification: certificationView(certification, todayOf(now())),
             ...(supplier ? { supplier } : {}),
             ...(part ? { part } : {}),
             linkedChanges,
@@ -1422,7 +1393,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
               }
             : {}),
         });
-        const views = await buildCertificationViews(data.cloudId, result.items, today);
+        const views = await buildCertificationViews(result.items, today);
         return {
           ok: true,
           value: { items: views, total: result.total, limit: data.limit, offset: data.offset },
@@ -1627,6 +1598,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           issuedAt: data.issuedAt,
           expiresAt: data.expiresAt,
           status,
+          documentStatus: 'accepted',
           evidenceUrl: data.evidenceUrl,
           verifiedBy,
           verifiedAt,
@@ -1724,6 +1696,113 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
       }
     },
 
+    async flagCertificationDocument(rawInput) {
+      const parsed = FlagCertificationDocumentInputSchema.safeParse(rawInput);
+      if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
+      const data = parsed.data;
+      try {
+        const existing = await repo.findCertificationById(data.cloudId, data.certificationId);
+        if (!existing) return errorResult('NOT_FOUND', 'Certificate record not found.');
+        if (existing.status === 'superseded') {
+          return errorResult(
+            'CONFLICT',
+            'A superseded certificate is read-only. Flag the current certificate instead.',
+          );
+        }
+        if (
+          deps.certificationAccess &&
+          !(await deps.certificationAccess.canEditCertification({
+            cloudId: data.cloudId,
+            accountId: data.accountId,
+            certificationId: data.certificationId,
+          }))
+        ) {
+          return errorResult('FORBIDDEN', 'You do not have permission to review this certificate.');
+        }
+        const timestamp = now();
+        const updated = await deps.db.withTransaction(async (tx) =>
+          repo.updateCertification(
+            data.cloudId,
+            data.certificationId,
+            {
+              documentStatus: 'incorrect',
+              documentIssue: data.documentIssue,
+              documentIssueNote: data.documentIssueNote ?? null,
+              documentFlaggedBy: data.accountId,
+              documentFlaggedAt: timestamp,
+              updatedAt: timestamp,
+            },
+            tx,
+          ),
+        );
+        if (!updated) return errorResult('NOT_FOUND', 'Certificate record not found.');
+        return { ok: true, value: updated };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to flag the certificate document.');
+      }
+    },
+
+    async clearCertificationDocument(rawInput) {
+      const parsed = ClearCertificationDocumentInputSchema.safeParse(rawInput);
+      if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
+      const data = parsed.data;
+      try {
+        const existing = await repo.findCertificationById(data.cloudId, data.certificationId);
+        if (!existing) return errorResult('NOT_FOUND', 'Certificate record not found.');
+        if (existing.documentStatus !== 'incorrect') {
+          return errorResult(
+            'CONFLICT',
+            'This certificate is not flagged as an incorrect document.',
+          );
+        }
+        if (
+          deps.certificationAccess &&
+          !(await deps.certificationAccess.canEditCertification({
+            cloudId: data.cloudId,
+            accountId: data.accountId,
+            certificationId: data.certificationId,
+          }))
+        ) {
+          return errorResult('FORBIDDEN', 'You do not have permission to review this certificate.');
+        }
+        // FEAT-010: clearing needs replacement evidence plus a new verification; editing the
+        // reason or removing evidence never clears the flag.
+        if (existing.evidenceUrl && existing.evidenceUrl === data.evidenceUrl) {
+          return errorResult('VALIDATION_ERROR', 'Attach replacement evidence to clear the flag.', {
+            details: [
+              {
+                path: 'evidenceUrl',
+                message: 'The replacement evidence must differ from the flagged evidence.',
+              },
+            ],
+          });
+        }
+        const timestamp = now();
+        const updated = await deps.db.withTransaction(async (tx) =>
+          repo.updateCertification(
+            data.cloudId,
+            data.certificationId,
+            {
+              evidenceUrl: data.evidenceUrl,
+              verifiedBy: data.accountId,
+              verifiedAt: timestamp,
+              documentStatus: 'accepted',
+              documentIssue: null,
+              documentIssueNote: null,
+              documentFlaggedBy: null,
+              documentFlaggedAt: null,
+              updatedAt: timestamp,
+            },
+            tx,
+          ),
+        );
+        if (!updated) return errorResult('NOT_FOUND', 'Certificate record not found.');
+        return { ok: true, value: updated };
+      } catch {
+        return errorResult('INTERNAL_ERROR', 'Unable to clear the incorrect-document flag.');
+      }
+    },
+
     async getWatchlist(rawInput) {
       const parsed = GetWatchlistInputSchema.safeParse(rawInput);
       if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
@@ -1734,13 +1813,20 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           limit: 5000,
           offset: 0,
         });
-        const views = await buildCertificationViews(data.cloudId, listed.items, today);
+        const views = await buildCertificationViews(listed.items, today);
         const supplierCache = new Map<string, SupplierRecord | null>();
         const partCache = new Map<string, PartRecord | null>();
 
         const items: WatchlistItem[] = [];
         for (const certification of views) {
           if (data.status && data.status !== certification.effectiveStatus) {
+            continue;
+          }
+          // FEAT-010: an incorrect certificate keeps its expiry state but never counts as Valid.
+          if (data.status === 'valid' && certification.documentStatus === 'incorrect') {
+            continue;
+          }
+          if (data.documentStatus && data.documentStatus !== certification.documentStatus) {
             continue;
           }
           let supplierName: string | undefined;
@@ -1787,7 +1873,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             items.push({
               status: 'missing' satisfies WatchlistStatus,
               effectiveStatus: null,
-              documentStatus: 'ok',
+              documentStatus: 'accepted',
               supplierId: supplier.id,
               supplierCode: supplier.supplierCode,
               supplierName: supplier.name,

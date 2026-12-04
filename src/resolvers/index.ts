@@ -88,6 +88,7 @@ export interface RegisteredResolvers {
   updateSupplier?: ResolverFn;
   deleteSupplier?: ResolverFn;
   linkSupplier?: ResolverFn;
+  linkSupplierBacking?: ResolverFn;
   unlinkSupplier?: ResolverFn;
   listCertifications?: ResolverFn;
   getCertification?: ResolverFn;
@@ -97,6 +98,8 @@ export interface RegisteredResolvers {
   renewCertification?: ResolverFn;
   revokeCertification?: ResolverFn;
   verifyCertification?: ResolverFn;
+  flagCertificationDocument?: ResolverFn;
+  clearCertificationDocument?: ResolverFn;
   getCertificationWatchlist?: ResolverFn;
   startCsvImport?: ResolverFn;
   getCsvImportStatus?: ResolverFn;
@@ -240,6 +243,10 @@ resolver.define('createSupplier', withErrorBoundary('createSupplier', dispatch('
 resolver.define('updateSupplier', withErrorBoundary('updateSupplier', dispatch('updateSupplier')));
 resolver.define('deleteSupplier', withErrorBoundary('deleteSupplier', dispatch('deleteSupplier')));
 resolver.define('linkSupplier', withErrorBoundary('linkSupplier', dispatch('linkSupplier')));
+resolver.define(
+  'linkSupplierBacking',
+  withErrorBoundary('linkSupplierBacking', dispatch('linkSupplierBacking')),
+);
 resolver.define('unlinkSupplier', withErrorBoundary('unlinkSupplier', dispatch('unlinkSupplier')));
 resolver.define(
   'listCertifications',
@@ -272,6 +279,14 @@ resolver.define(
 resolver.define(
   'verifyCertification',
   withErrorBoundary('verifyCertification', dispatch('verifyCertification')),
+);
+resolver.define(
+  'flagCertificationDocument',
+  withErrorBoundary('flagCertificationDocument', dispatch('flagCertificationDocument')),
+);
+resolver.define(
+  'clearCertificationDocument',
+  withErrorBoundary('clearCertificationDocument', dispatch('clearCertificationDocument')),
 );
 resolver.define(
   'getCertificationWatchlist',

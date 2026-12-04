@@ -2,10 +2,13 @@ import type { StatusBadgeVariant } from '../../components/StatusBadge';
 import type { SelectOption } from '../../components/Select';
 import {
   CertificationTypeSchema,
+  ClearCertificationDocumentInputSchema,
   CreateCertificationInputSchema,
   CreatePartInputSchema,
   CreateSupplierInputSchema,
+  DocumentIssueSchema,
   DuplicateStrategySchema,
+  FlagCertificationDocumentInputSchema,
   LinkSupplierInputSchema,
   PartLifecycleStatusSchema,
   PartSupplierRoleSchema,
@@ -21,6 +24,7 @@ import {
   type CertificationStatus,
   type CertificationType,
   type CsvImportSummary,
+  type DocumentIssue,
   type DuplicateStrategy,
   type PartLifecycleStatus,
   type PartSupplierRole,
@@ -93,7 +97,25 @@ export const CERTIFICATION_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: 'unverified', label: 'Unverified' },
   { value: 'revoked', label: 'Revoked' },
   { value: 'missing', label: 'Missing' },
+  { value: 'incorrect', label: 'Incorrect document' },
 ];
+
+const DOCUMENT_ISSUE_LABELS: Record<DocumentIssue, string> = {
+  wrong_supplier: 'Wrong supplier',
+  wrong_part: 'Wrong part',
+  wrong_facility: 'Wrong facility',
+  wrong_certification_type: 'Wrong certification type',
+  unreadable_evidence: 'Unreadable evidence',
+  other: 'Other',
+};
+
+export const DOCUMENT_ISSUE_OPTIONS: readonly SelectOption[] = DocumentIssueSchema.options.map(
+  (value) => ({ value, label: DOCUMENT_ISSUE_LABELS[value] ?? formatLabel(value) }),
+);
+
+export function documentIssueLabel(issue: DocumentIssue): string {
+  return DOCUMENT_ISSUE_LABELS[issue] ?? formatLabel(issue);
+}
 
 export const PART_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: '', label: 'All lifecycle states' },
@@ -334,6 +356,56 @@ export function validateRenewalDraft(draft: RenewalDraft): Record<string, string
       evidenceUrl: draft.evidenceUrl,
     }),
   );
+}
+
+export interface FlagDocumentDraft {
+  documentIssue: DocumentIssue;
+  documentIssueNote: string;
+}
+
+export function createFlagDocumentDraft(): FlagDocumentDraft {
+  return { documentIssue: 'wrong_supplier', documentIssueNote: '' };
+}
+
+export function validateFlagDocumentDraft(draft: FlagDocumentDraft): Record<string, string> {
+  return fieldErrors(
+    FlagCertificationDocumentInputSchema.safeParse({
+      certificationId: 'draft',
+      documentIssue: draft.documentIssue,
+      ...(draft.documentIssueNote.trim()
+        ? { documentIssueNote: draft.documentIssueNote.trim() }
+        : {}),
+    }),
+  );
+}
+
+export interface ClearDocumentDraft {
+  evidenceUrl: string;
+}
+
+export function createClearDocumentDraft(): ClearDocumentDraft {
+  return { evidenceUrl: '' };
+}
+
+/** Clearing keeps the flag set unless replacement evidence differs from what was flagged. */
+export function validateClearDocumentDraft(
+  draft: ClearDocumentDraft,
+  currentEvidenceUrl?: string,
+): Record<string, string> {
+  const errors = fieldErrors(
+    ClearCertificationDocumentInputSchema.safeParse({
+      certificationId: 'draft',
+      evidenceUrl: draft.evidenceUrl.trim(),
+    }),
+  );
+  if (
+    !errors.evidenceUrl &&
+    currentEvidenceUrl &&
+    draft.evidenceUrl.trim() === currentEvidenceUrl
+  ) {
+    errors.evidenceUrl = 'The replacement evidence must differ from the flagged evidence.';
+  }
+  return errors;
 }
 
 export interface LinkSupplierDraft {
@@ -619,7 +691,16 @@ export function suppliersToCsv(
 
 export function watchlistToCsv(items: readonly WatchlistItem[]): string {
   return toCsv(
-    ['Certificate type', 'Certificate number', 'Scope', 'Target', 'Expires', 'Status', 'Evidence'],
+    [
+      'Certificate type',
+      'Certificate number',
+      'Scope',
+      'Target',
+      'Expires',
+      'Status',
+      'Document review',
+      'Evidence',
+    ],
     items.map((item) => [
       item.certification ? certificationTypeLabel(item.certification.certificationType) : '',
       item.certification?.certificateNumber ?? '',
@@ -627,6 +708,7 @@ export function watchlistToCsv(items: readonly WatchlistItem[]): string {
       watchlistTarget(item),
       item.expiresAt ?? '',
       certificationStatusLabel(item.status),
+      item.documentStatus === 'incorrect' ? 'Incorrect document' : 'Accepted',
       item.certification?.evidenceUrl ?? '',
     ]),
   );

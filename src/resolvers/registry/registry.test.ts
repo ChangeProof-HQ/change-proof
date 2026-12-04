@@ -2,6 +2,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ZodError } from 'zod';
 import type { RegistryService } from '../../services/registry';
+import { clearRegisteredResolvers, handler, registerResolvers } from '../index';
+import { ERROR_CODES } from '../lib/errors';
 import { createInMemoryIdempotencyStore } from '../lib/idempotency';
 import { createRegistryResolvers } from './resolver';
 
@@ -211,5 +213,125 @@ describe('registry resolvers', () => {
       }),
     ).rejects.toBeInstanceOf(ZodError);
     expect(linkSupplierBacking).not.toHaveBeenCalled();
+  });
+
+  it('flags and clears a certificate document through the resolver with edit authorization (FEAT-010)', async () => {
+    const certification = {
+      id: 'cert-1',
+      certificationType: 'iso_9001' as const,
+      certificateNumber: 'ISO-1',
+      scope: 'supplier' as const,
+      supplierId: 'sup-1',
+      issuedAt: '2025-01-01',
+      expiresAt: '2027-01-01',
+      status: 'valid' as const,
+      documentStatus: 'incorrect' as const,
+      documentIssue: 'wrong_supplier' as const,
+      documentIssueNote: 'Names another supplier.',
+      documentFlaggedBy: 'acc-sam',
+      documentFlaggedAt: '2026-01-15T09:00:00.000Z',
+      evidenceUrl: 'https://docs.example/original.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: '2025-01-03T10:00:00.000Z',
+      createdAt: '2025-01-03T10:00:00.000Z',
+      updatedAt: '2026-01-15T09:00:00.000Z',
+    };
+    const flagCertificationDocument = vi.fn(async () => ({
+      ok: true as const,
+      value: certification,
+    }));
+    const clearCertificationDocument = vi.fn(async () => ({
+      ok: true as const,
+      value: { ...certification, documentStatus: 'accepted' as const },
+    }));
+    const canEditCertification = vi.fn(async () => true);
+    const resolvers = createRegistryResolvers({
+      registryService: createFakeService({ flagCertificationDocument, clearCertificationDocument }),
+      auth: {
+        async canAccessRegistry() {
+          return true;
+        },
+        canEditCertification,
+      },
+    });
+
+    const flagged = await resolvers.flagCertificationDocument({
+      payload: {
+        certificationId: 'cert-1',
+        documentIssue: 'wrong_supplier',
+        documentIssueNote: 'Names another supplier.',
+      },
+      context: CONTEXT,
+    });
+    expect(flagged.documentStatus).toBe('incorrect');
+    expect(flagged.canClearGap).toBe(false);
+    expect(flagCertificationDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cloudId: 'cloud-1',
+        accountId: 'acc-elena',
+        certificationId: 'cert-1',
+        documentIssue: 'wrong_supplier',
+      }),
+    );
+
+    const cleared = await resolvers.clearCertificationDocument({
+      payload: {
+        certificationId: 'cert-1',
+        evidenceUrl: 'https://docs.example/replacement.pdf',
+      },
+      context: CONTEXT,
+    });
+    expect(cleared.documentStatus).toBe('accepted');
+    expect(canEditCertification).toHaveBeenCalledWith(
+      expect.objectContaining({ accountId: 'acc-elena' }),
+      'cert-1',
+    );
+  });
+
+  it('denies a flag when the user cannot edit the certificate (FEAT-010, NFR-017)', async () => {
+    const flagCertificationDocument = vi.fn();
+    const resolvers = createRegistryResolvers({
+      registryService: createFakeService({ flagCertificationDocument }),
+      auth: {
+        async canAccessRegistry() {
+          return true;
+        },
+        async canEditCertification() {
+          return false;
+        },
+      },
+    });
+
+    await expect(
+      resolvers.flagCertificationDocument({
+        payload: { certificationId: 'cert-1', documentIssue: 'wrong_part' },
+        context: CONTEXT,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(flagCertificationDocument).not.toHaveBeenCalled();
+  });
+
+  it('registers supplier backing and document review resolvers in the bridge surface (FEAT-009, FEAT-010)', async () => {
+    registerResolvers({
+      linkSupplierBacking: async () => ({ id: 'sup-1' }),
+      flagCertificationDocument: async () => ({ id: 'cert-1', documentStatus: 'incorrect' }),
+      clearCertificationDocument: async () => ({ id: 'cert-1', documentStatus: 'accepted' }),
+    });
+
+    try {
+      for (const functionKey of [
+        'linkSupplierBacking',
+        'flagCertificationDocument',
+        'clearCertificationDocument',
+      ]) {
+        const response = await handler(
+          { call: { functionKey, payload: {} }, context: { correlationId: `corr-${functionKey}` } },
+          {} as never,
+        );
+        expect(response).not.toMatchObject({ error: { code: ERROR_CODES.INTERNAL_ERROR } });
+      }
+    } finally {
+      clearRegisteredResolvers();
+    }
   });
 });

@@ -8,6 +8,7 @@ import { createLogger } from '../lib/logger';
 import {
   CertificationDetailOutputSchema,
   CertificationOutputSchema,
+  ClearCertificationDocumentRequestSchema,
   CsvImportSummaryOutputSchema,
   CreateCertificationRequestSchema,
   CreatePartRequestSchema,
@@ -15,6 +16,7 @@ import {
   DeleteCertificationRequestSchema,
   DeletePartRequestSchema,
   DeleteSupplierRequestSchema,
+  FlagCertificationDocumentRequestSchema,
   GetCertificationRequestSchema,
   GetCsvImportStatusRequestSchema,
   GetPartRequestSchema,
@@ -50,6 +52,8 @@ import {
 
 export interface RegistryAuthorizationPort {
   canAccessRegistry(ctx: RequestContext): Promise<boolean>;
+  /** True when the user may flag or clear a certificate's document review (FEAT-010). */
+  canEditCertification?(ctx: RequestContext, certificationId: string): Promise<boolean>;
 }
 
 export interface RegistryResolverDependencies {
@@ -85,6 +89,19 @@ function unwrap<T>(result: Result<T>): T {
   return result.value;
 }
 
+/** Adds the derived view fields the client schema expects to a persisted record (FEAT-010). */
+function toCertificationOutput<
+  T extends { status: string; documentStatus: 'accepted' | 'incorrect' },
+>(record: T): T & { effectiveStatus: string; canClearGap: boolean } {
+  return {
+    ...record,
+    effectiveStatus: record.status,
+    canClearGap:
+      record.documentStatus === 'accepted' &&
+      (record.status === 'valid' || record.status === 'expiring'),
+  };
+}
+
 /**
  * Resolvers for parts, suppliers, certifications, supplier links, and CSV import.
  * Handlers parse, authorize, call one registry service entry, and map the result.
@@ -98,6 +115,22 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
         ERROR_CODES.FORBIDDEN,
         'You do not have permission to use the ChangeProof registry.',
       );
+    }
+  }
+
+  async function authorizeCertificationEdit(
+    ctx: RequestContext,
+    certificationId: string,
+  ): Promise<void> {
+    await authorize(ctx);
+    if (deps.auth.canEditCertification) {
+      const allowed = await deps.auth.canEditCertification(ctx, certificationId);
+      if (!allowed) {
+        throw new AppError(
+          ERROR_CODES.FORBIDDEN,
+          'You do not have permission to review this certificate.',
+        );
+      }
     }
   }
 
@@ -427,12 +460,7 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
             }),
           ),
       );
-      return CertificationOutputSchema.parse({
-        ...result,
-        effectiveStatus: result.status,
-        canClearGap: result.status === 'valid' || result.status === 'expiring',
-        documentStatus: 'ok',
-      });
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
     },
 
     async updateCertification(req: ResolverRequest) {
@@ -455,12 +483,7 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
             }),
           ),
       );
-      return CertificationOutputSchema.parse({
-        ...result,
-        effectiveStatus: result.status,
-        canClearGap: result.status === 'valid' || result.status === 'expiring',
-        documentStatus: 'ok',
-      });
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
     },
 
     async deleteCertification(req: ResolverRequest) {
@@ -506,12 +529,7 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
             }),
           ),
       );
-      return CertificationOutputSchema.parse({
-        ...result,
-        effectiveStatus: result.status,
-        canClearGap: result.status === 'valid' || result.status === 'expiring',
-        documentStatus: 'ok',
-      });
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
     },
 
     async revokeCertification(req: ResolverRequest) {
@@ -534,12 +552,7 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
             }),
           ),
       );
-      return CertificationOutputSchema.parse({
-        ...result,
-        effectiveStatus: 'revoked',
-        canClearGap: false,
-        documentStatus: 'ok',
-      });
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
     },
 
     async verifyCertification(req: ResolverRequest) {
@@ -562,12 +575,53 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
             }),
           ),
       );
-      return CertificationOutputSchema.parse({
-        ...result,
-        effectiveStatus: result.status,
-        canClearGap: result.status === 'valid' || result.status === 'expiring',
-        documentStatus: 'ok',
-      });
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
+    },
+
+    async flagCertificationDocument(req: ResolverRequest) {
+      const parsed = FlagCertificationDocumentRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      await authorizeCertificationEdit(ctx, parsed.certificationId);
+      const { idempotencyKey, ...input } = parsed;
+      const result = await withIdempotency(
+        ctx,
+        idempotencyKey,
+        'flagCertificationDocument',
+        input,
+        async () =>
+          unwrap(
+            await deps.registryService.flagCertificationDocument({
+              cloudId: ctx.cloudId,
+              accountId: ctx.accountId,
+              correlationId: ctx.correlationId,
+              ...input,
+            }),
+          ),
+      );
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
+    },
+
+    async clearCertificationDocument(req: ResolverRequest) {
+      const parsed = ClearCertificationDocumentRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      await authorizeCertificationEdit(ctx, parsed.certificationId);
+      const { idempotencyKey, ...input } = parsed;
+      const result = await withIdempotency(
+        ctx,
+        idempotencyKey,
+        'clearCertificationDocument',
+        input,
+        async () =>
+          unwrap(
+            await deps.registryService.clearCertificationDocument({
+              cloudId: ctx.cloudId,
+              accountId: ctx.accountId,
+              correlationId: ctx.correlationId,
+              ...input,
+            }),
+          ),
+      );
+      return CertificationOutputSchema.parse(toCertificationOutput(result));
     },
 
     async getCertificationWatchlist(req: ResolverRequest): Promise<WatchlistOutput> {

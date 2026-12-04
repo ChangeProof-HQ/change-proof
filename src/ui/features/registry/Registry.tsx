@@ -233,7 +233,19 @@ export function Registry({ apiClient }: RegistryProps) {
   };
   const certificationTerm = search.trim().toLowerCase();
   const certificationRows = watchlist
-    .filter((item) => (rawStatus ? item.status === rawStatus : true))
+    .filter((item) => {
+      if (!rawStatus) {
+        return true;
+      }
+      if (rawStatus === 'incorrect') {
+        return item.documentStatus === 'incorrect';
+      }
+      // FEAT-010: an incorrect certificate keeps its expiry state but never counts as Valid.
+      if (rawStatus === 'valid') {
+        return item.status === 'valid' && item.documentStatus === 'accepted';
+      }
+      return item.status === rawStatus;
+    })
     .filter((item) => {
       if (!certificationTerm) {
         return true;
@@ -440,10 +452,15 @@ export function Registry({ apiClient }: RegistryProps) {
           )}
         </td>
         <td>
-          <StatusBadge
-            status={certificationBadgeStatus(item.status)}
-            label={certificationStatusLabel(item.status)}
-          />
+          <span className="cp-registry-badge-row">
+            <StatusBadge
+              status={certificationBadgeStatus(item.status)}
+              label={certificationStatusLabel(item.status)}
+            />
+            {item.documentStatus === 'incorrect' ? (
+              <StatusBadge status="stale" label="Incorrect document" />
+            ) : null}
+          </span>
         </td>
         <td>
           {certification?.evidenceUrl ? (
@@ -898,6 +915,7 @@ export function Registry({ apiClient }: RegistryProps) {
           apiClient={client}
           onClose={() => setSelectedCertificationId(null)}
           onRenew={(certification) => setRenewTarget(certification)}
+          onNotify={(message) => notify(message)}
         />
       ) : null}
 

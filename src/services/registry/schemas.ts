@@ -49,6 +49,18 @@ export const CertificationStatusSchema = z.enum([
 
 export const WatchlistStatusSchema = CertificationStatusSchema.or(z.literal('missing'));
 
+/** Persisted evidence review state, independent of the expiry state (FEAT-010). */
+export const DocumentStatusSchema = z.enum(['accepted', 'incorrect']);
+
+export const DocumentIssueSchema = z.enum([
+  'wrong_supplier',
+  'wrong_part',
+  'wrong_facility',
+  'wrong_certification_type',
+  'unreadable_evidence',
+  'other',
+]);
+
 export const RegistryEntityTypeSchema = z.enum(['part', 'supplier', 'certification']);
 
 export const DuplicateStrategySchema = z.enum(['merge', 'link', 'reject']);
@@ -302,6 +314,7 @@ export const ListCertificationsInputSchema = CloudScopedInputSchema.extend({
   scope: CertificationScopeSchema.optional(),
   partId: z.string().min(1).max(64).optional(),
   supplierId: z.string().min(1).max(64).optional(),
+  documentStatus: DocumentStatusSchema.optional(),
   expiringWithinDays: z.number().int().min(0).max(3650).optional(),
   limit: z.number().int().min(1).max(500).default(100),
   offset: z.number().int().min(0).default(0),
@@ -362,8 +375,25 @@ export const VerifyCertificationInputSchema = MutationScopeSchema.extend({
   evidenceUrl: z.string().trim().url().max(2048).optional(),
 }).strict();
 
+/** Flags the evidence attached to a certificate as not covering its recorded target (FEAT-010). */
+export const FlagCertificationDocumentInputSchema = MutationScopeSchema.extend({
+  certificationId: z.string().min(1).max(64),
+  documentIssue: DocumentIssueSchema,
+  documentIssueNote: z.string().trim().max(1000).optional(),
+}).strict();
+
+/**
+ * Clears an Incorrect document flag only with replacement evidence and a fresh
+ * verification (FEAT-010). The server records the verifier and verification time.
+ */
+export const ClearCertificationDocumentInputSchema = MutationScopeSchema.extend({
+  certificationId: z.string().min(1).max(64),
+  evidenceUrl: z.string().trim().url().max(2048),
+}).strict();
+
 export const GetWatchlistInputSchema = CloudScopedInputSchema.extend({
   status: WatchlistStatusSchema.optional(),
+  documentStatus: DocumentStatusSchema.optional(),
   limit: z.number().int().min(1).max(500).default(200),
 }).strict();
 
@@ -416,6 +446,8 @@ export const ServiceLogFieldsSchema = z
       'renewCertification',
       'revokeCertification',
       'verifyCertification',
+      'flagCertificationDocument',
+      'clearCertificationDocument',
       'getWatchlist',
       'startCsvImport',
       'getCsvImportStatus',
@@ -449,4 +481,6 @@ export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSc
 export type ListCertificationsInput = z.infer<typeof ListCertificationsInputSchema>;
 export type UpdateCertificationInput = z.infer<typeof UpdateCertificationInputSchema>;
 export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSchema>;
+export type FlagCertificationDocumentInput = z.infer<typeof FlagCertificationDocumentInputSchema>;
+export type ClearCertificationDocumentInput = z.infer<typeof ClearCertificationDocumentInputSchema>;
 export type StartCsvImportInput = z.infer<typeof StartCsvImportInputSchema>;

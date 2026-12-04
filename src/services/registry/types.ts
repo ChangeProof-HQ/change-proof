@@ -33,6 +33,17 @@ export type CertificationScope = 'part' | 'supplier' | 'process';
 export type CertificationStatus =
   'valid' | 'expiring' | 'expired' | 'revoked' | 'unverified' | 'superseded';
 
+/** Persisted review state of the evidence attached to a certificate (FEAT-010). */
+export type DocumentStatus = 'accepted' | 'incorrect';
+
+export type DocumentIssue =
+  | 'wrong_supplier'
+  | 'wrong_part'
+  | 'wrong_facility'
+  | 'wrong_certification_type'
+  | 'unreadable_evidence'
+  | 'other';
+
 /** Watchlist rows add the "missing" state for a supplier that holds no certificate. */
 export type WatchlistStatus = CertificationStatus | 'missing';
 
@@ -93,6 +104,12 @@ export interface CertificationRecord {
   issuedAt: string;
   expiresAt: string;
   status: CertificationStatus;
+  /** Persisted document review state; independent of the expiry state (FEAT-010). */
+  documentStatus: DocumentStatus;
+  documentIssue?: DocumentIssue;
+  documentIssueNote?: string;
+  documentFlaggedBy?: string;
+  documentFlaggedAt?: string;
   evidenceUrl?: string;
   verifiedBy?: string;
   verifiedAt?: string;
@@ -123,10 +140,14 @@ export interface OpenChangeView {
 export interface CertificationView extends CertificationRecord {
   /** Effective state for today, derived from expiry and verification (FEAT-010). */
   effectiveStatus: CertificationStatus;
-  /** True only for a verified certificate inside its validity window. */
+  /** True only for a verified certificate inside its validity window that is not flagged. */
   canClearGap: boolean;
-  /** "incorrect" when the certificate's scope target is missing or mismatched. */
-  documentStatus: 'ok' | 'incorrect';
+  /** Persisted review state of the attached evidence (FEAT-010). */
+  documentStatus: DocumentStatus;
+  documentIssue?: DocumentIssue;
+  documentIssueNote?: string;
+  documentFlaggedBy?: string;
+  documentFlaggedAt?: string;
   supplierName?: string;
   partNumber?: string;
 }
@@ -160,7 +181,7 @@ export interface CertificationDetail {
 export interface WatchlistItem {
   status: WatchlistStatus;
   effectiveStatus: CertificationStatus | null;
-  documentStatus: 'ok' | 'incorrect';
+  documentStatus: DocumentStatus;
   certification?: CertificationView;
   supplierId: string;
   supplierCode?: string;
@@ -273,6 +294,15 @@ export interface RegistryNotificationPort {
   }): Promise<void>;
 }
 
+export interface CertificationEditAccessPort {
+  /** True when the acting user may edit the certification record (FEAT-010). */
+  canEditCertification(params: {
+    cloudId: string;
+    accountId: string;
+    certificationId: string;
+  }): Promise<boolean>;
+}
+
 export interface BackingReferenceView {
   target: 'jira' | 'confluence';
   reference: string;
@@ -363,6 +393,8 @@ export interface ServiceLogFields {
     | 'renewCertification'
     | 'revokeCertification'
     | 'verifyCertification'
+    | 'flagCertificationDocument'
+    | 'clearCertificationDocument'
     | 'getWatchlist'
     | 'startCsvImport'
     | 'getCsvImportStatus'
@@ -409,6 +441,7 @@ export interface RegistryServiceDependencies {
   /** Rows processed per background import invocation. */
   importBatchSize?: number;
   backingLinks?: BackingLinkPort;
+  certificationAccess?: CertificationEditAccessPort;
   importJobs?: CsvImportJobStorePort;
   asyncDispatcher?: AsyncCsvImportDispatcherPort;
   notifications?: RegistryNotificationPort;
@@ -442,6 +475,8 @@ export interface RegistryService {
   renewCertification(input: unknown): Promise<Result<CertificationRecord>>;
   revokeCertification(input: unknown): Promise<Result<CertificationRecord>>;
   verifyCertification(input: unknown): Promise<Result<CertificationRecord>>;
+  flagCertificationDocument(input: unknown): Promise<Result<CertificationRecord>>;
+  clearCertificationDocument(input: unknown): Promise<Result<CertificationRecord>>;
 
   getWatchlist(input: unknown): Promise<Result<WatchlistResult>>;
 

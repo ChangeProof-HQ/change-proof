@@ -11,6 +11,8 @@ import type {
   CertificationScope,
   CertificationStatus,
   CertificationType,
+  DocumentIssue,
+  DocumentStatus,
   LinkedPartView,
   LinkedSupplierView,
   OpenChangeView,
@@ -74,6 +76,11 @@ const CERTIFICATION_COLUMNS = [
   'issued_at',
   'expires_at',
   'status',
+  'document_status',
+  'document_issue',
+  'document_issue_note',
+  'document_flagged_by',
+  'document_flagged_at',
   'evidence_url',
   'verified_by',
   'verified_at',
@@ -129,6 +136,11 @@ interface CertificationRow {
   issued_at: string;
   expires_at: string;
   status: CertificationStatus;
+  document_status: DocumentStatus;
+  document_issue: DocumentIssue | null;
+  document_issue_note: string | null;
+  document_flagged_by: string | null;
+  document_flagged_at: string | null;
   evidence_url: string | null;
   verified_by: string | null;
   verified_at: string | null;
@@ -211,6 +223,11 @@ function mapCertificationRow(row: CertificationRow): CertificationRecord {
     issuedAt: row.issued_at,
     expiresAt: row.expires_at,
     status: row.status,
+    documentStatus: row.document_status,
+    ...(row.document_issue !== null ? { documentIssue: row.document_issue } : {}),
+    ...(row.document_issue_note !== null ? { documentIssueNote: row.document_issue_note } : {}),
+    ...(row.document_flagged_by !== null ? { documentFlaggedBy: row.document_flagged_by } : {}),
+    ...(row.document_flagged_at !== null ? { documentFlaggedAt: row.document_flagged_at } : {}),
     ...(row.evidence_url !== null ? { evidenceUrl: row.evidence_url } : {}),
     ...(row.verified_by !== null ? { verifiedBy: row.verified_by } : {}),
     ...(row.verified_at !== null ? { verifiedAt: row.verified_at } : {}),
@@ -251,6 +268,7 @@ export interface ListCertificationsFilter {
   scope?: CertificationScope;
   partId?: string;
   supplierId?: string;
+  documentStatus?: DocumentStatus;
   /** Inclusive lower bound for expiry-date filtering (YYYY-MM-DD). */
   expiresFrom?: string;
   /** Inclusive upper bound for expiry-date filtering (YYYY-MM-DD). */
@@ -295,6 +313,11 @@ export interface CertificationPatch {
   issuedAt?: string;
   expiresAt?: string;
   status?: CertificationStatus;
+  documentStatus?: DocumentStatus;
+  documentIssue?: DocumentIssue | null;
+  documentIssueNote?: string | null;
+  documentFlaggedBy?: string | null;
+  documentFlaggedAt?: string | null;
   evidenceUrl?: string | null;
   verifiedBy?: string | null;
   verifiedAt?: string | null;
@@ -340,6 +363,11 @@ const CERTIFICATION_UPDATE_COLUMNS: Record<
   issuedAt: 'issued_at',
   expiresAt: 'expires_at',
   status: 'status',
+  documentStatus: 'document_status',
+  documentIssue: 'document_issue',
+  documentIssueNote: 'document_issue_note',
+  documentFlaggedBy: 'document_flagged_by',
+  documentFlaggedAt: 'document_flagged_at',
   evidenceUrl: 'evidence_url',
   verifiedBy: 'verified_by',
   verifiedAt: 'verified_at',
@@ -853,6 +881,10 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
         where.push('supplier_id = ?');
         params.push(filter.supplierId);
       }
+      if (filter.documentStatus) {
+        where.push('document_status = ?');
+        params.push(filter.documentStatus);
+      }
       if (filter.expiresFrom) {
         where.push('expires_at >= ?');
         params.push(filter.expiresFrom);
@@ -867,6 +899,8 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
         if (filter.status === 'valid' && filter.today && filter.warningUntil) {
           where.push(`${terminal} AND verified_at IS NOT NULL AND expires_at > ?`);
           params.push(filter.warningUntil);
+          // FEAT-010: an incorrect certificate keeps its expiry state but never counts as Valid.
+          where.push("document_status = 'accepted'");
         } else if (filter.status === 'expiring' && filter.today && filter.warningUntil) {
           where.push(
             `${terminal} AND verified_at IS NOT NULL AND expires_at >= ? AND expires_at <= ?`,
@@ -877,6 +911,8 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
           params.push(filter.today);
         } else if (filter.status === 'unverified') {
           where.push(`${terminal} AND verified_at IS NULL`);
+        } else if (filter.status === 'valid') {
+          where.push("status = 'valid' AND document_status = 'accepted'");
         } else {
           where.push('status = ?');
           params.push(filter.status);
@@ -932,8 +968,10 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
       await executor.execute(
         `INSERT INTO certification_record (
           cloud_id, id, certification_type, certificate_number, scope, part_id, supplier_id,
-          issued_at, expires_at, status, evidence_url, verified_by, verified_at, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          issued_at, expires_at, status, document_status, document_issue, document_issue_note,
+          document_flagged_by, document_flagged_at, evidence_url, verified_by, verified_at,
+          created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           cloudId,
           certification.id,
@@ -945,6 +983,11 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
           certification.issuedAt,
           certification.expiresAt,
           certification.status,
+          certification.documentStatus,
+          certification.documentIssue ?? null,
+          certification.documentIssueNote ?? null,
+          certification.documentFlaggedBy ?? null,
+          certification.documentFlaggedAt ?? null,
           certification.evidenceUrl ?? null,
           certification.verifiedBy ?? null,
           certification.verifiedAt ?? null,
