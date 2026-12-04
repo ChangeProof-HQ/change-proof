@@ -7,6 +7,8 @@ import { createLogger } from '../lib/logger';
 import {
   AddManualArtifactRequestSchema,
   ChangeRecordOutputSchema,
+  CheckChangeDriftOutputSchema,
+  CheckChangeDriftRequestSchema,
   CreateChangeRequestSchema,
   DeleteChangeOutputSchema,
   DeleteChangeRequestSchema,
@@ -33,6 +35,7 @@ import {
   UpdateArtifactDispositionRequestSchema,
   UpdateChangeRequestSchema,
   type ChangeRecordOutput,
+  type CheckChangeDriftOutput,
   type GetScanStatusOutput,
   type ImpactArtifactOutput,
   type ListChangesOutput,
@@ -281,6 +284,7 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
           accountId: ctx.accountId,
           correlationId: ctx.correlationId,
           changeId: scanInput.changeId,
+          ...(scanInput.mode ? { mode: scanInput.mode } : {}),
           ...(idempotencyKey ? { idempotencyKey } : {}),
         });
         if (!result.ok) {
@@ -323,6 +327,35 @@ export function createChangeResolvers(deps: ChangeResolverDependencies) {
       }
 
       return GetScanStatusOutputSchema.parse(result.value);
+    },
+
+    async checkChangeDrift(req: ResolverRequest): Promise<CheckChangeDriftOutput> {
+      const parsed = CheckChangeDriftRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      const logger = createLogger({
+        correlationId: ctx.correlationId,
+        resolver: 'checkChangeDrift',
+      });
+
+      const change = await loadAuthorizedChange(ctx, parsed.changeId);
+
+      const result = await deps.changeImpactService.checkChangeDrift({
+        cloudId: ctx.cloudId,
+        accountId: ctx.accountId,
+        correlationId: ctx.correlationId,
+        changeId: change.id,
+      });
+      if (!result.ok) {
+        throw mapServiceErrorToAppError(result.error);
+      }
+
+      const output = CheckChangeDriftOutputSchema.parse(result.value);
+      logger.info('Drift check completed', {
+        changeId: change.id,
+        changedCount: output.changedCount,
+        stale: output.stale,
+      });
+      return output;
     },
 
     async listImpactArtifacts(req: ResolverRequest): Promise<ListImpactArtifactsOutput> {

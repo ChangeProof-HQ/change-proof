@@ -186,6 +186,8 @@ export const PacketDocumentOutputSchema = z.object({
   retrospectiveWarning: z.string().optional(),
   isSuperseded: z.boolean(),
   supersededReasons: z.array(z.string()),
+  isStale: z.boolean(),
+  staleReasons: z.array(z.string()),
   artifactSummary: z.array(PacketArtifactItemOutputSchema),
   totalArtifactCount: z.number().int().min(0),
   registerTruncated: z.boolean(),
@@ -233,6 +235,7 @@ export const IssuePacketRequestSchema = z
       )
       .optional(),
     approvalDueAt: z.string().datetime().optional(),
+    staleOverrideReason: z.string().trim().min(10).max(2000).optional(),
     idempotencyKey: IdempotencyKeySchema,
   })
   .strict();

@@ -141,6 +141,8 @@ export const IssuePacketInputSchema = z
     packetId: z.string().trim().min(1).optional(),
     requiredRoles: z.array(PacketRequiredRoleSchema).optional(),
     approvalDueAt: z.string().datetime().optional(),
+    // FEAT-011: issuing a stale packet is allowed only with a recorded reason.
+    staleOverrideReason: z.string().trim().min(10).max(2000).optional(),
   })
   .strict();
 

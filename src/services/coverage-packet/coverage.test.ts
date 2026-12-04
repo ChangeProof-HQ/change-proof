@@ -14,6 +14,7 @@ import {
   type CoverageConfigPort,
   type CoverageGap,
   type ImpactArtifact,
+  type RegistryCoveragePort,
   type ServiceLogFields,
   type ServiceLogger,
   type SqlDatabase,
@@ -502,6 +503,11 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
     latestRunStatus?: CoverageRunStatus;
     partialReasons?: string[];
     logs?: ServiceLogFields[];
+    registryCoverage?: {
+      missingSupplier: boolean;
+      missingCertification: boolean;
+      certifications: Array<{ artifactRef: string; expiresAt: string; effectiveStatus?: string }>;
+    } | null;
   }) {
     const { db, raw } = createMigrationTestDb();
     seedChangeRow(raw, 'cloud-1', 'chg-1');
@@ -564,6 +570,12 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
       },
     };
 
+    const registryCoveragePort: RegistryCoveragePort = {
+      async getPartCoverage() {
+        return { ok: true, value: options?.registryCoverage ?? null };
+      },
+    };
+
     const logger: ServiceLogger = {
       info(_msg, fields) {
         options?.logs?.push(fields);
@@ -582,6 +594,7 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
       changeReadPort,
       configPort,
       certificationExpiryPort: certPort,
+      registryCoveragePort,
       logger,
       now: () => '2026-01-15T12:00:00.000Z',
       generateId: () => `id-${++seq}`,
@@ -734,5 +747,70 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
       referenceTime: '2026-12-01T00:00:00.000Z',
     });
     expect(softwareGaps.some((g) => g.gapType === 'missing_part')).toBe(false);
+  });
+
+  it('flags missing supplier, missing certification, and certification expiry against the implementation date (FEAT-009, FEAT-010)', async () => {
+    const { service } = setupService({
+      artifacts: [
+        makeArtifact({
+          id: 'art-sup',
+          artifactType: 'supplier_record',
+          artifactRef: 'sup-1',
+          relationships: ['supplies'],
+          disposition: 'affected',
+        }),
+        makeArtifact({
+          id: 'art-cert',
+          artifactType: 'certification_record',
+          artifactRef: 'cert-1',
+          relationships: ['certifies'],
+          disposition: 'affected',
+        }),
+      ],
+      coverageThreshold: 50,
+      registryCoverage: {
+        missingSupplier: true,
+        missingCertification: true,
+        certifications: [
+          { artifactRef: 'cert-1', expiresAt: '2026-05-01', effectiveStatus: 'valid' },
+        ],
+      },
+    });
+
+    const calculated = await service.calculateCoverageForChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      correlationId: 'corr-reg-1',
+      changeId: 'chg-1',
+    });
+    expect(calculated.ok).toBe(true);
+    if (!calculated.ok) return;
+
+    const gapTypes = calculated.value.summary.gaps.map((gap) => gap.gapType);
+    expect(gapTypes).toContain('missing_supplier');
+    expect(
+      gapTypes.filter((type) => type === 'expiring_certification').length,
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      calculated.value.summary.gaps.some((gap) =>
+        gap.description.includes('expires before the planned implementation date'),
+      ),
+    ).toBe(true);
+  });
+
+  it('marks coverage stale and blocks the packet when drift is detected (FEAT-011)', () => {
+    const staleChange = makeChange({ coverageStatus: 'stale' });
+    const summary = calculateCoverage({
+      change: staleChange,
+      artifacts: [makeArtifact({ disposition: 'affected' })],
+      gaps: [],
+      coverageThreshold: 90,
+    });
+
+    expect(summary.coverageStatus).toBe('stale');
+    expect(summary.packetBlocked).toBe(true);
+    expect(
+      summary.statementLines.some((line) => line.includes('changed after the assessment')),
+    ).toBe(true);
   });
 });

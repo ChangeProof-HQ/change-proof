@@ -10,6 +10,7 @@ import {
   resolveRequiredRolesFromPolicy,
   type ConfigService,
 } from '../config';
+import type { RegistryService } from '../registry';
 import { calculateCoverage, isArtifactCovered } from './coverage';
 import { compareGapsCanonical, detectGaps, reconcileGaps } from './gaps';
 import {
@@ -32,6 +33,7 @@ import {
   ServiceLogFieldsSchema,
 } from './schemas';
 import type {
+  CertificationExpiryPort,
   CertificationExpiryRecord,
   ChangeCoverageReadPort,
   CoverageConfigPort,
@@ -48,6 +50,8 @@ import type {
   PacketPartSummary,
   PacketPdfExportResult,
   PacketRequiredRole,
+  RegistryCoveragePort,
+  RegistryCoverageSnapshot,
   Result,
   ServiceError,
   ServiceErrorCode,
@@ -228,6 +232,101 @@ export function createConfigThresholdPort(configService: ConfigService): Coverag
 }
 
 /**
+ * FEAT-009/FEAT-010: reads the linked part's suppliers and certifications through
+ * the exported Registry service so coverage can report Missing supplier, Missing
+ * cert, and expiry state without touching registry tables.
+ */
+export function createRegistryCoveragePort(
+  registry: Pick<RegistryService, 'getPart' | 'getSupplier'>,
+): RegistryCoveragePort {
+  return {
+    async getPartCoverage({ cloudId, correlationId, partId }) {
+      const partResult = await registry.getPart({
+        cloudId,
+        ...(correlationId ? { correlationId } : {}),
+        partId,
+      });
+      if (!partResult.ok) {
+        if (partResult.error.code === 'NOT_FOUND') {
+          return { ok: true, value: null };
+        }
+        return partResult;
+      }
+
+      const part = partResult.value;
+      const activeSuppliers = part.suppliers.filter((supplier) => supplier.status === 'active');
+      const certifications = new Map(
+        part.certifications
+          .filter((cert) => cert.effectiveStatus !== 'superseded')
+          .map((cert) => [cert.id, cert]),
+      );
+
+      for (const supplier of activeSuppliers) {
+        const supplierResult = await registry.getSupplier({
+          cloudId,
+          ...(correlationId ? { correlationId } : {}),
+          supplierId: supplier.supplierId,
+        });
+        if (!supplierResult.ok) {
+          continue;
+        }
+        for (const cert of supplierResult.value.certifications) {
+          if (cert.effectiveStatus !== 'superseded') {
+            certifications.set(cert.id, cert);
+          }
+        }
+      }
+
+      return {
+        ok: true,
+        value: {
+          missingSupplier: activeSuppliers.length === 0,
+          missingCertification: certifications.size === 0,
+          certifications: Array.from(certifications.values()).map((cert) => ({
+            artifactRef: cert.id,
+            expiresAt: cert.expiresAt,
+            effectiveStatus: cert.effectiveStatus,
+            ...(cert.verifiedAt ? { verifiedAt: cert.verifiedAt } : {}),
+            ...(cert.partId ? { partId: cert.partId } : {}),
+            ...(cert.supplierId ? { supplierId: cert.supplierId } : {}),
+          })),
+        },
+      };
+    },
+  };
+}
+
+/** Adapter that resolves certification expiry rows through the Registry service. */
+export function createRegistryCertificationExpiryPort(
+  registry: Pick<RegistryService, 'getCertification'>,
+): CertificationExpiryPort {
+  return {
+    async listExpiriesForArtifacts({ cloudId, artifactRefs }) {
+      const records: CertificationExpiryRecord[] = [];
+      for (const artifactRef of artifactRefs) {
+        const result = await registry.getCertification({
+          cloudId,
+          certificationId: artifactRef,
+        });
+        if (!result.ok) {
+          continue;
+        }
+        const cert = result.value.certification;
+        records.push({
+          artifactRef,
+          expiresAt: cert.expiresAt,
+          effectiveStatus: cert.effectiveStatus,
+          ...(cert.verifiedAt ? { verifiedAt: cert.verifiedAt } : {}),
+          ...(cert.partId ? { partId: cert.partId } : {}),
+          ...(cert.supplierId ? { supplierId: cert.supplierId } : {}),
+        });
+      }
+      return records;
+    },
+  };
+}
+
+/**
  * Coverage and Packet Service (`FEAT-003`, `NFR-006`, `NFR-024`, `NFR-034`).
  * Computes deterministic coverage, reconciles `CoverageGap` rows transactionally,
  * and supports gap listing and resolution/acceptance.
@@ -339,6 +438,19 @@ export function createCoveragePacketService(
         const latestRun = latestRunResult.value;
         const config = thresholdResult.value;
 
+        let registryCoverage: RegistryCoverageSnapshot | null = null;
+        if (change.partId && deps.registryCoveragePort) {
+          const coverageResult = await deps.registryCoveragePort.getPartCoverage({
+            cloudId: data.cloudId,
+            correlationId,
+            partId: change.partId,
+          });
+          if (!coverageResult.ok) {
+            return coverageResult;
+          }
+          registryCoverage = coverageResult.value;
+        }
+
         const certRefs = artifacts
           .filter(
             (a) => a.artifactType === 'certification_record' && a.accessStatus === 'available',
@@ -352,6 +464,15 @@ export function createCoveragePacketService(
             artifactRefs: certRefs,
           });
         }
+        if (registryCoverage) {
+          const seen = new Set(certificationExpiries.map((entry) => entry.artifactRef));
+          for (const cert of registryCoverage.certifications) {
+            if (!seen.has(cert.artifactRef)) {
+              certificationExpiries.push(cert);
+              seen.add(cert.artifactRef);
+            }
+          }
+        }
 
         const referenceTime = now();
         const detected = detectGaps({
@@ -361,6 +482,14 @@ export function createCoveragePacketService(
           referenceTime,
           latestRunPartialReasons: latestRun?.partialReasons,
           certificationExpiries,
+          ...(registryCoverage
+            ? {
+                registryCoverage: {
+                  missingSupplier: registryCoverage.missingSupplier,
+                  missingCertification: registryCoverage.missingCertification,
+                },
+              }
+            : {}),
         });
 
         const { runId, summary } = await deps.db.withTransaction(async (tx) => {
@@ -1202,7 +1331,10 @@ export function createCoveragePacketService(
             latestRunId: latestRun.runId,
           });
 
-          if (supersession.isSuperseded) {
+          const overrideApplied =
+            supersession.isSuperseded && Boolean(data.staleOverrideReason?.trim());
+
+          if (supersession.isSuperseded && !overrideApplied) {
             if (packet.status !== 'superseded') {
               await repo.updatePacketStatus(
                 data.cloudId,
@@ -1215,6 +1347,26 @@ export function createCoveragePacketService(
             return { kind: 'superseded' as const };
           }
 
+          let effectivePacket = packet;
+          if (overrideApplied) {
+            // A recorded override accepts the current register as the snapshot the
+            // board is deciding on, so refresh the packet anchor before issuing.
+            await repo.refreshPacketSnapshot(
+              data.cloudId,
+              data.changeId,
+              packet.id,
+              referenceTime,
+              latestRun.runId,
+              tx,
+            );
+            effectivePacket = {
+              ...packet,
+              generatedAt: referenceTime,
+              coverageRunId: latestRun.runId,
+              ...(packet.status === 'superseded' ? { status: 'draft' as const } : {}),
+            };
+          }
+
           const summary = calculateCoverage({
             change,
             artifacts,
@@ -1223,11 +1375,27 @@ export function createCoveragePacketService(
             latestRunStatus: latestRun.status,
           });
 
-          if (packet.status === 'issued') {
+          if (effectivePacket.status === 'issued') {
+            if (overrideApplied && deps.packetAuditPort) {
+              const auditRes = await deps.packetAuditPort.recordPacketEvent({
+                cloudId: data.cloudId,
+                correlationId,
+                actorId: data.accountId,
+                changeId: data.changeId,
+                packetId: effectivePacket.id,
+                action: 'packet_issued',
+                beforeStatus: 'issued',
+                afterStatus: 'issued',
+                reason: data.staleOverrideReason,
+              });
+              if (!auditRes.ok) {
+                throw auditRes.error;
+              }
+            }
             return {
               kind: 'ok' as const,
               document: buildPacketDocument({
-                packet,
+                packet: effectivePacket,
                 change,
                 part,
                 coverageSummary: summary,
@@ -1235,7 +1403,7 @@ export function createCoveragePacketService(
                 gaps,
                 referenceTime,
                 supersededReasons: [],
-                confluenceStatus: packet.confluencePageId ? 'published' : 'not_configured',
+                confluenceStatus: effectivePacket.confluencePageId ? 'published' : 'not_configured',
               }),
             };
           }
@@ -1292,7 +1460,7 @@ export function createCoveragePacketService(
             tx,
           );
           const issuedPacket: Packet = {
-            ...packet,
+            ...effectivePacket,
             status: 'issued',
             requiredRoles: resolvedRequiredRoles,
             approvalDueAt: resolvedDueAt,
@@ -1306,8 +1474,11 @@ export function createCoveragePacketService(
               changeId: data.changeId,
               packetId: issuedPacket.id,
               action: 'packet_issued',
-              beforeStatus: 'draft',
+              beforeStatus: overrideApplied ? packet.status : 'draft',
               afterStatus: 'issued',
+              ...(overrideApplied && data.staleOverrideReason
+                ? { reason: data.staleOverrideReason }
+                : {}),
             });
             if (!auditRes.ok) {
               throw auditRes.error;
@@ -1336,7 +1507,7 @@ export function createCoveragePacketService(
         if (txResult.kind === 'superseded') {
           return errorResult(
             'CONFLICT',
-            'This packet version is superseded. Generate a new packet version before issuing.',
+            'This packet is stale because linked artifacts changed after the assessment. Re-scan, or record an override reason to issue it.',
           );
         }
 

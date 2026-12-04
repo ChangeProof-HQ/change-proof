@@ -45,6 +45,9 @@ export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
 
 export type CoverageStatus = 'not_started' | 'incomplete' | 'complete' | 'stale';
 
+/** FEAT-011: a re-scan may cover the whole register or only rows that drifted. */
+export type ScanMode = 'full' | 'changed';
+
 export type ArtifactDisposition = 'affected' | 'not_affected' | 'unknown' | 'deferred';
 
 export type ArtifactSource = 'manual' | 'graph_scan' | 'link_scan' | 'imported';
@@ -157,7 +160,8 @@ export interface ServiceLogFields {
     | 'listImpactArtifacts'
     | 'addManualArtifact'
     | 'updateArtifactDisposition'
-    | 'recheckArtifactReadability';
+    | 'recheckArtifactReadability'
+    | 'checkChangeDrift';
   outcome: 'success' | 'error';
   errorCode?: ServiceErrorCode;
   count?: number;
@@ -197,11 +201,87 @@ export interface ConfigRulePort {
   getRules(cloudId: string): Promise<ConfigRuleSnapshot | null>;
 }
 
+/**
+ * A readability snapshot carried by a discovery source that is itself the
+ * authoritative store for the record (registry records, FEAT-009/FEAT-010).
+ * External artifacts omit it and are probed through `ReadabilityProbePort`.
+ */
+export interface PreclassifiedCandidate {
+  accessStatus: AccessStatus;
+  accessStatusCheckedAt: string;
+  accessStatusContext: AccessStatusContext;
+  title?: string;
+  ownerId?: string;
+}
+
 export interface DiscoveredCandidate {
   artifactType: ArtifactType;
   artifactRef: string;
   relationships: ArtifactRelationship[];
   source: ArtifactSource;
+  preclassified?: PreclassifiedCandidate;
+}
+
+/**
+ * Registry-backed discovery for FEAT-009/FEAT-010: a change linked to a part
+ * proposes that part's active suppliers and certifications as artifacts.
+ */
+export interface RegistryDiscoveryResult {
+  candidates: DiscoveredCandidate[];
+  missingSupplier: boolean;
+  missingCertification: boolean;
+}
+
+export interface RegistryDiscoveryPort {
+  discoverForPart(
+    ctx: { cloudId: string; correlationId: string },
+    params: { changeId: string; partId: string; implementationDate?: string },
+  ): Promise<RegistryDiscoveryResult>;
+}
+
+export type DriftReason = 'content' | 'revision' | 'owner' | 'certification' | 'deleted';
+
+export interface DriftProbeInput {
+  cloudId: string;
+  artifactType: ArtifactType;
+  artifactRef: string;
+  relationships: readonly ArtifactRelationship[];
+  correlationId: string;
+}
+
+export interface DriftProbeOutput {
+  exists: boolean;
+  /** Last external modification time in UTC, when the source exposes one. */
+  lastModifiedAt?: string;
+  /** Monotonic revision/content version, when the source exposes one. */
+  contentRevision?: string;
+  ownerId?: string;
+  /** Effective certification state for a certification record. */
+  certificationStatus?: string;
+}
+
+/**
+ * Reads the current external state of one artifact so `checkChangeDrift` can
+ * compare it with the snapshot stored at the last assessment (FEAT-011).
+ */
+export interface DriftProbePort {
+  probe(input: DriftProbeInput): Promise<DriftProbeOutput>;
+}
+
+export interface DriftFinding {
+  artifactId: string;
+  artifactRef: string;
+  artifactType: ArtifactType;
+  reasons: DriftReason[];
+}
+
+export interface DriftCheckResult {
+  changeId: string;
+  checkedCount: number;
+  changedCount: number;
+  stale: boolean;
+  coverageStatus: CoverageStatus;
+  findings: DriftFinding[];
 }
 
 export interface GraphDiscoveryResult {
@@ -247,12 +327,16 @@ export interface ScanProgressState {
   runId: string;
   changeId: string;
   scannerVersion: string;
+  mode?: ScanMode;
   stage?: ScanStage;
   cursor: number;
   totalCandidates: number;
   discoveredCount: number;
   partialReasons: string[];
   candidates: DiscoveredCandidate[];
+  /** Every discovered `(type, ref)` key for this run, used to mark removals on re-scan. */
+  discoveredKeys?: string[];
+  registryFindings?: { missingSupplier: boolean; missingCertification: boolean };
   leaseOwner: string;
   leaseExpiresAt: string;
   updatedAt: string;
@@ -283,6 +367,7 @@ export interface ScanBatchEventPayload {
   runId: string;
   cursor: number;
   scannerVersion: string;
+  mode?: ScanMode;
 }
 
 export interface AsyncScanDispatcherPort {
@@ -316,6 +401,7 @@ export interface ScanStatusResult {
 export interface StartScanResult {
   run: CoverageRun;
   replayed: boolean;
+  mode?: ScanMode;
 }
 
 export interface ChangeImpactServiceDependencies {
@@ -326,6 +412,10 @@ export interface ChangeImpactServiceDependencies {
   scanProgress: ScanProgressStorePort;
   rateLimiter: RateLimitStorePort;
   asyncDispatcher: AsyncScanDispatcherPort;
+  /** Optional FEAT-009/FEAT-010 registry discovery; absent means no registry links. */
+  registryDiscovery?: RegistryDiscoveryPort;
+  /** Optional FEAT-011 drift probe; `checkChangeDrift` fails typed when absent. */
+  driftProbe?: DriftProbePort;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;
@@ -351,4 +441,5 @@ export interface ChangeImpactService {
   recheckArtifactReadability(input: unknown): Promise<Result<ImpactArtifact>>;
   removeArtifact(input: unknown): Promise<Result<{ deleted: boolean; artifactId: string }>>;
   deleteChange(input: unknown): Promise<Result<{ deleted: boolean; changeId: string }>>;
+  checkChangeDrift(input: unknown): Promise<Result<DriftCheckResult>>;
 }

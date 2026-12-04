@@ -125,6 +125,8 @@ function makePacketDocument(overrides: Partial<PacketDocument> = {}): PacketDocu
     isRetrospective: false,
     isSuperseded: false,
     supersededReasons: [],
+    isStale: false,
+    staleReasons: [],
     artifactSummary: [],
     totalArtifactCount: 40,
     registerTruncated: false,
@@ -409,6 +411,22 @@ describe('createCoverageResolvers (FEAT-003, NFR-017, NFR-024, NFR-034)', () => 
       context: VALID_CTX,
     });
     expect(issued.packet.status).toBe('issued');
+
+    const overridden = await resolvers.issuePacket({
+      payload: {
+        changeId: 'chg-1',
+        packetId: 'pkt-1',
+        staleOverrideReason: 'Board accepted the stale register at the 2026-03-02 meeting.',
+        idempotencyKey: 'pkt-issue-override-1',
+      },
+      context: VALID_CTX,
+    });
+    expect(overridden.packet.status).toBe('issued');
+    expect(coverageService.issuePacket).toHaveBeenCalledWith(
+      expect.objectContaining({
+        staleOverrideReason: 'Board accepted the stale register at the 2026-03-02 meeting.',
+      }),
+    );
 
     const exported = await resolvers.exportPacketPdf({
       payload: { changeId: 'chg-1', packetId: 'pkt-1' },

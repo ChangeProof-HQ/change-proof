@@ -306,6 +306,11 @@ export function buildPacketDocument(params: {
     implementationDate.length > 0 &&
     isImplementationDateRetrospective(implementationDate, params.referenceTime);
 
+  const isStale = params.change.coverageStatus === 'stale';
+  const staleReasons = isStale
+    ? ['Linked artifacts changed after the assessment; coverage is stale.']
+    : [];
+
   return {
     packet: params.packet,
     change: {
@@ -332,6 +337,8 @@ export function buildPacketDocument(params: {
       : {}),
     isSuperseded: params.packet.status === 'superseded' || params.supersededReasons.length > 0,
     supersededReasons: [...params.supersededReasons],
+    isStale,
+    staleReasons,
     artifactSummary,
     totalArtifactCount: sortedArtifacts.length,
     registerTruncated,
