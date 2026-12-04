@@ -41,6 +41,7 @@ import {
   SUPPLIER_FILTER_OPTIONS,
   certificationBadgeStatus,
   certificationStatusLabel,
+  certificationTypeLabel,
   downloadCsvFile,
   formatDateOnly,
   formatExpiry,
@@ -238,7 +239,9 @@ export function Registry({ apiClient }: RegistryProps) {
         return true;
       }
       const haystack = [
-        item.certification ? formatLabel(item.certification.certificationType) : 'missing',
+        item.certification
+          ? certificationTypeLabel(item.certification.certificationType)
+          : 'missing',
         item.certification?.certificateNumber ?? '',
         item.certification?.scope ?? '',
         item.supplierCode ?? '',
@@ -326,6 +329,12 @@ export function Registry({ apiClient }: RegistryProps) {
     search.trim() ||
     (tab === 'parts' ? partStatus : tab === 'suppliers' ? supplierStatus : rawStatus),
   );
+  const resultCountText =
+    tab === 'parts'
+      ? `${total} part${total === 1 ? '' : 's'}`
+      : tab === 'suppliers'
+        ? `${total} supplier${total === 1 ? '' : 's'}`
+        : `${total} certificate row${total === 1 ? '' : 's'}`;
   const filterOptions =
     tab === 'parts'
       ? PART_FILTER_OPTIONS
@@ -402,7 +411,9 @@ export function Registry({ apiClient }: RegistryProps) {
     return (
       <tr key={certification?.id ?? `missing-${item.supplierId}`} className={rowClass}>
         <th scope="row" className="cp-registry-row-header">
-          {certification ? formatLabel(certification.certificationType) : 'Missing certificate'}
+          {certification
+            ? certificationTypeLabel(certification.certificationType)
+            : 'Missing certificate'}
         </th>
         <td>
           {certification ? (
@@ -630,7 +641,7 @@ export function Registry({ apiClient }: RegistryProps) {
             onExport={() => void handleExport()}
             exportLabel={exporting ? 'Exporting…' : 'Export CSV'}
             exportDisabled={exporting || activeRows.length === 0}
-            resultCountText={`${total} ${tab === 'certifications' ? 'certificate row' : TAB_NOUN[tab]}(s)`}
+            resultCountText={resultCountText}
           />
 
           {activeLoading ? (
@@ -895,7 +906,11 @@ export function Registry({ apiClient }: RegistryProps) {
           partLabel={`${linkPart.partNumber} · ${linkPart.name}`}
           apiClient={client}
           onClose={() => setLinkPart(null)}
-          onLinked={(message) => notify(message)}
+          onLinked={(message) => {
+            setLinkPart(null);
+            setSelectedPartId(null);
+            notify(message);
+          }}
         />
       ) : null}
 
@@ -904,7 +919,11 @@ export function Registry({ apiClient }: RegistryProps) {
           certification={renewTarget}
           apiClient={client}
           onClose={() => setRenewTarget(null)}
-          onRenewed={(message) => notify(message)}
+          onRenewed={(message) => {
+            setRenewTarget(null);
+            setSelectedCertificationId(null);
+            notify(message);
+          }}
         />
       ) : null}
     </AppShell>

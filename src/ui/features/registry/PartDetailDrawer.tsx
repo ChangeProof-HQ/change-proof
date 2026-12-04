@@ -7,6 +7,7 @@ import type { PartRecord } from '../../api/schemas';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useMemo } from 'react';
 import {
+  certificationTypeLabel,
   formatDateOnly,
   partLifecycleBadgeStatus,
   supplierStatusBadgeStatus,
@@ -178,7 +179,7 @@ export function PartDetailDrawer({
                       className="cp-registry-link-button"
                       onClick={() => onOpenCertification(certification.id)}
                     >
-                      <span>{formatLabel(certification.certificationType)}</span>
+                      <span>{certificationTypeLabel(certification.certificationType)}</span>
                       <span className="cp-registry-mono">{certification.certificateNumber}</span>
                       <span className="cp-registry-link-meta">
                         {formatDateOnly(certification.expiresAt)}

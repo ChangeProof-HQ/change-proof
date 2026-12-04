@@ -6,6 +6,7 @@ import type { CertificationRecord } from '../../api/schemas';
 import { formatDisplayError, formatLabel } from '../../lib/format';
 import { Field, RegistryModal } from './RegistryModal';
 import {
+  certificationTypeLabel,
   createRenewalDraft,
   formatDateOnly,
   newRegistryIdempotencyKey,
@@ -73,7 +74,7 @@ export function RenewCertificateModal({
   return (
     <RegistryModal
       title="Renew certificate"
-      description={`Record the renewed ${formatLabel(
+      description={`Record the renewed ${certificationTypeLabel(
         certification.certificationType,
       )} certificate${target ? ` for ${target}` : ''}. The evidence URL and new expiry are required.`}
       busy={busy}
@@ -106,7 +107,8 @@ export function RenewCertificateModal({
       <div className="cp-registry-form">
         <div className="cp-registry-renew-context">
           <p className="cp-registry-link-title">
-            {formatLabel(certification.certificationType)} · {formatLabel(certification.scope)}
+            {certificationTypeLabel(certification.certificationType)} ·{' '}
+            {formatLabel(certification.scope)}
           </p>
           <p className="cp-registry-hint">
             Current certificate {certification.certificateNumber} expires{' '}

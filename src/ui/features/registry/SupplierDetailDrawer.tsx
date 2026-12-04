@@ -8,6 +8,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import {
   certificationBadgeStatus,
   certificationStatusLabel,
+  certificationTypeLabel,
   formatDateOnly,
   partLifecycleBadgeStatus,
   riskTierIcon,
@@ -182,7 +183,7 @@ export function SupplierDetailDrawer({
                       className="cp-registry-link-button"
                       onClick={() => onOpenCertification(certification.id)}
                     >
-                      <span>{formatLabel(certification.certificationType)}</span>
+                      <span>{certificationTypeLabel(certification.certificationType)}</span>
                       <span className="cp-registry-mono">{certification.certificateNumber}</span>
                       <span className="cp-registry-link-meta">
                         {formatDateOnly(certification.expiresAt)}

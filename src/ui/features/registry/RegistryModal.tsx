@@ -51,7 +51,7 @@ export function RegistryModal({
         }}
       >
         <header className="cp-registry-modal-header">
-          <div>
+          <div className="cp-registry-modal-heading">
             <h2 id={titleId} className="cp-registry-modal-title">
               {title}
             </h2>

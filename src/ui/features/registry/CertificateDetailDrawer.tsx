@@ -10,6 +10,7 @@ import { StatusBadge } from '../../components/StatusBadge';
 import {
   certificationBadgeStatus,
   certificationStatusLabel,
+  certificationTypeLabel,
   formatDateOnly,
   formatExpiry,
 } from './registry-model';
@@ -45,7 +46,7 @@ export function CertificateDetailDrawer({
   const renewalMailto =
     contactEmail && certification
       ? `mailto:${contactEmail}?subject=${encodeURIComponent(
-          `Renewal request: ${formatLabel(certification.certificationType)} ${certification.certificateNumber}`,
+          `Renewal request: ${certificationTypeLabel(certification.certificationType)} ${certification.certificateNumber}`,
         )}&body=${encodeURIComponent(
           `Please send the renewed certificate for ${certification.certificateNumber} with its new issue date, expiry date, and evidence.`,
         )}`
@@ -56,7 +57,7 @@ export function CertificateDetailDrawer({
       title="Certificate detail"
       subtitle={
         certification
-          ? `${formatLabel(certification.certificationType)} · ${certification.certificateNumber}`
+          ? `${certificationTypeLabel(certification.certificationType)} · ${certification.certificateNumber}`
           : 'Loading certificate record'
       }
       onClose={onClose}
@@ -108,7 +109,7 @@ export function CertificateDetailDrawer({
               />
             </div>
             <p className="cp-registry-detail-name">
-              {formatLabel(certification.certificationType)}
+              {certificationTypeLabel(certification.certificationType)}
             </p>
             <dl className="cp-registry-meta">
               <div>

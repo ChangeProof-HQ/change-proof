@@ -50,8 +50,30 @@ export const SUPPLIER_RISK_OPTIONS: readonly SelectOption[] = SupplierRiskTierSc
 export const PART_SUPPLIER_ROLE_OPTIONS: readonly SelectOption[] =
   PartSupplierRoleSchema.options.map((value) => ({ value, label: formatLabel(value) }));
 
+const CERTIFICATION_TYPE_LABELS: Record<CertificationType, string> = {
+  iso_9001: 'ISO 9001',
+  iatf_16949: 'IATF 16949',
+  as9100: 'AS9100',
+  iso_13485: 'ISO 13485',
+  ul: 'UL',
+  ce: 'CE',
+  rohs: 'RoHS',
+  reach: 'REACH',
+  insurance: 'Insurance',
+  cybersecurity: 'Cybersecurity',
+  other: 'Other',
+};
+
+/** Industry labels for certificate types, which are acronyms rather than title-case words. */
+export function certificationTypeLabel(type: CertificationType): string {
+  return CERTIFICATION_TYPE_LABELS[type] ?? formatLabel(type);
+}
+
 export const CERTIFICATION_TYPE_OPTIONS: readonly SelectOption[] =
-  CertificationTypeSchema.options.map((value) => ({ value, label: formatLabel(value) }));
+  CertificationTypeSchema.options.map((value) => ({
+    value,
+    label: certificationTypeLabel(value),
+  }));
 
 export const CERTIFICATION_SCOPE_OPTIONS: readonly SelectOption[] = [
   { value: 'supplier', label: 'Supplier' },
@@ -532,7 +554,7 @@ export function watchlistToCsv(items: readonly WatchlistItem[]): string {
   return toCsv(
     ['Certificate type', 'Certificate number', 'Scope', 'Target', 'Expires', 'Status', 'Evidence'],
     items.map((item) => [
-      item.certification ? formatLabel(item.certification.certificationType) : '',
+      item.certification ? certificationTypeLabel(item.certification.certificationType) : '',
       item.certification?.certificateNumber ?? '',
       item.certification ? formatLabel(item.certification.scope) : '',
       watchlistTarget(item),
