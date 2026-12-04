@@ -92,21 +92,14 @@ export function detectGaps(input: GapDetectionInput): DetectedGapSpec[] {
   }
 
   // FEAT-009/FEAT-010: when the registry is consulted, a part-linked change
-  // reports its supplier and certification coverage explicitly.
+  // reports its supplier coverage explicitly. A missing certificate raises no
+  // gap (FEAT-010): coverage counts linked artifacts and dispositions, not whether
+  // a supplier file is complete.
   if (input.change.partId && input.registryCoverage) {
     if (input.registryCoverage.missingSupplier) {
       detected.push({
         gapType: 'missing_supplier',
         description: 'The linked part has no active supplier on record.',
-        severity: 'high',
-      });
-    }
-    if (input.registryCoverage.missingCertification) {
-      detected.push({
-        gapType: 'expiring_certification',
-        artifactRef: `certification:${input.change.partId}`,
-        description:
-          'No certification is on file for the linked part or its suppliers; the certificate gap cannot be cleared.',
         severity: 'high',
       });
     }

@@ -1018,14 +1018,20 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
     },
 
     async listSuppliersWithoutCertifications(cloudId) {
+      // FEAT-010: Missing is derived only for Approved or Conditional suppliers, and only
+      // supplier-scoped certificates count toward the requirement. A certificate is current
+      // unless it is Superseded or Revoked; an expired or unverified record still clears Missing.
       const result = await db.query<SupplierRow>(
         `SELECT s.id, s.supplier_code, s.name, s.status, s.risk_tier, s.owner_id,
+                s.jira_issue_key, s.confluence_page_id,
                 s.contact_name, s.contact_email, s.created_at, s.updated_at
          FROM supplier_record s
          WHERE s.cloud_id = ?
+           AND s.status IN ('approved', 'conditional')
            AND NOT EXISTS (
              SELECT 1 FROM certification_record c
              WHERE c.cloud_id = s.cloud_id AND c.supplier_id = s.id
+               AND c.scope = 'supplier'
                AND c.status NOT IN ('superseded', 'revoked')
            )
          ORDER BY s.supplier_code ASC`,

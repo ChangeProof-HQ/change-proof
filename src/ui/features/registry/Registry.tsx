@@ -250,6 +250,14 @@ export function Registry({ apiClient }: RegistryProps) {
       if (!certificationTerm) {
         return true;
       }
+      // FEAT-010: a Missing row has no type, scope, or expiry, so search matches only
+      // the supplier name or code.
+      if (item.status === 'missing') {
+        const supplierHaystack = [item.supplierCode ?? '', item.supplierName ?? '']
+          .join(' ')
+          .toLowerCase();
+        return supplierHaystack.includes(certificationTerm);
+      }
       const haystack = [
         item.certification
           ? certificationTypeLabel(item.certification.certificationType)
@@ -423,9 +431,17 @@ export function Registry({ apiClient }: RegistryProps) {
     return (
       <tr key={certification?.id ?? `missing-${item.supplierId}`} className={rowClass}>
         <th scope="row" className="cp-registry-row-header">
-          {certification
-            ? certificationTypeLabel(certification.certificationType)
-            : 'Missing certificate'}
+          {certification ? (
+            certificationTypeLabel(certification.certificationType)
+          ) : (
+            <button
+              type="button"
+              className="cp-registry-row-link"
+              onClick={() => setSelectedSupplierId(item.supplierId)}
+            >
+              Missing certificate
+            </button>
+          )}
         </th>
         <td>
           {certification ? (
@@ -489,10 +505,10 @@ export function Registry({ apiClient }: RegistryProps) {
           ) : (
             <button
               type="button"
-              className="cp-btn cp-btn-secondary"
-              onClick={() => setAddOpen(true)}
+              className="cp-btn cp-btn-ghost"
+              onClick={() => setSelectedSupplierId(item.supplierId)}
             >
-              Add certificate
+              Open supplier
             </button>
           )}
         </td>

@@ -281,7 +281,6 @@ export function createRegistryCoveragePort(
         ok: true,
         value: {
           missingSupplier: activeSuppliers.length === 0,
-          missingCertification: certifications.size === 0,
           certifications: Array.from(certifications.values()).map((cert) => ({
             artifactRef: cert.id,
             expiresAt: cert.expiresAt,
@@ -488,7 +487,6 @@ export function createCoveragePacketService(
             ? {
                 registryCoverage: {
                   missingSupplier: registryCoverage.missingSupplier,
-                  missingCertification: registryCoverage.missingCertification,
                 },
               }
             : {}),

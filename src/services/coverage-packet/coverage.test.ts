@@ -552,7 +552,6 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
     logs?: ServiceLogFields[];
     registryCoverage?: {
       missingSupplier: boolean;
-      missingCertification: boolean;
       certifications: Array<{
         artifactRef: string;
         expiresAt: string;
@@ -801,7 +800,7 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
     expect(softwareGaps.some((g) => g.gapType === 'missing_part')).toBe(false);
   });
 
-  it('flags missing supplier, missing certification, and certification expiry against the implementation date (FEAT-009, FEAT-010)', async () => {
+  it('flags a missing supplier and certification expiry against the implementation date, but no gap for a missing certificate (FEAT-009, FEAT-010)', async () => {
     const { service } = setupService({
       artifacts: [
         makeArtifact({
@@ -822,7 +821,6 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
       coverageThreshold: 50,
       registryCoverage: {
         missingSupplier: true,
-        missingCertification: true,
         certifications: [
           { artifactRef: 'cert-1', expiresAt: '2026-05-01', effectiveStatus: 'valid' },
         ],
@@ -841,8 +839,12 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
     const gapTypes = calculated.value.summary.gaps.map((gap) => gap.gapType);
     expect(gapTypes).toContain('missing_supplier');
     expect(
-      gapTypes.filter((type) => type === 'expiring_certification').length,
-    ).toBeGreaterThanOrEqual(2);
+      calculated.value.summary.gaps.some((gap) =>
+        gap.description.includes(
+          'No certification is on file for the linked part or its suppliers',
+        ),
+      ),
+    ).toBe(false);
     expect(
       calculated.value.summary.gaps.some((gap) =>
         gap.description.includes('expires before the planned implementation date'),
@@ -863,7 +865,6 @@ describe('CoveragePacketService persistence, resolution, and tenant isolation', 
       ],
       registryCoverage: {
         missingSupplier: false,
-        missingCertification: false,
         certifications: [
           {
             artifactRef: 'cert-flagged',

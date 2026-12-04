@@ -127,6 +127,7 @@ const MISSING_ITEM = {
   effectiveStatus: null,
   documentStatus: 'accepted' as const,
   supplierId: 'sup-2',
+  supplierCode: 'ORB-02',
   supplierName: 'Orbit Castings',
   daysUntilExpiry: undefined,
 };
@@ -457,6 +458,48 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     expect(
       await screen.findByText('Certificate renewed. The prior certificate is marked Superseded.'),
     ).toBeInTheDocument();
+  });
+
+  it('opens Supplier detail from a Missing row, offers no certificate actions, and searches only the supplier (FEAT-010)', async () => {
+    const user = userEvent.setup();
+    const getSupplier = vi.fn().mockResolvedValue({
+      ...SUPPLIER_DETAIL,
+      supplier: {
+        ...SUPPLIER,
+        id: 'sup-2',
+        supplierCode: 'ORB-02',
+        name: 'Orbit Castings',
+      },
+    });
+    const apiClient = baseClient({
+      getCertificationWatchlist: vi.fn().mockResolvedValue(watchlist([MISSING_ITEM])),
+      getSupplier,
+    });
+
+    renderRegistry(apiClient, '/registry?tab=certifications');
+
+    expect(await screen.findByText('Missing certificate')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(
+      within(table).queryByRole('button', { name: 'Add certificate' }),
+    ).not.toBeInTheDocument();
+    expect(within(table).queryByText('Renew certificate')).not.toBeInTheDocument();
+    expect(within(table).queryByText('Incorrect document')).not.toBeInTheDocument();
+
+    const search = screen.getByLabelText('Search the registry');
+    // FEAT-010: a Missing row has no certificate type, so its state name is not searchable.
+    fireEvent.change(search, { target: { value: 'missing' } });
+    expect(await screen.findByText('No matching records')).toBeInTheDocument();
+    expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: 'ORB-02' } });
+    const filtered = await screen.findByRole('table');
+    expect(within(filtered).getByText('Missing certificate')).toBeInTheDocument();
+
+    await user.click(within(filtered).getByRole('button', { name: 'Open supplier' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Supplier detail' });
+    expect(within(drawer).getByText('ORB-02 · Orbit Castings')).toBeInTheDocument();
+    expect(getSupplier).toHaveBeenCalledWith('sup-2');
   });
 
   it('reports CSV row errors and resolves duplicate keys with merge or link', async () => {

@@ -1810,6 +1810,10 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
       try {
         const today = todayOf(now());
         const listed = await repo.listCertifications(data.cloudId, {
+          ...(data.certificationType ? { certificationType: data.certificationType } : {}),
+          ...(data.scope ? { scope: data.scope } : {}),
+          ...(data.expiresFrom ? { expiresFrom: data.expiresFrom } : {}),
+          ...(data.expiresTo ? { expiresTo: data.expiresTo } : {}),
           limit: 5000,
           offset: 0,
         });
@@ -1867,7 +1871,18 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           });
         }
 
-        if (!data.status || data.status === 'missing') {
+        // FEAT-010: one Missing row per eligible supplier with no current supplier-scoped
+        // certificate. Missing has no certificate, expiry, or document state, so it is returned
+        // only for the unfiltered watchlist and the Missing filter — never alongside a certificate
+        // status, document-review, type, scope, or expiry filter.
+        const certificateFilterActive = Boolean(
+          data.certificationType || data.scope || data.expiresFrom || data.expiresTo,
+        );
+        if (
+          (!data.status || data.status === 'missing') &&
+          !data.documentStatus &&
+          !certificateFilterActive
+        ) {
           const missingSuppliers = await repo.listSuppliersWithoutCertifications(data.cloudId);
           for (const supplier of missingSuppliers) {
             items.push({
