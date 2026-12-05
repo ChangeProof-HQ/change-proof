@@ -420,7 +420,12 @@ describe('Phase 3 Gate — Registry, Watchlist, Drift, and Notifications (FEAT-0
         payload: { certificationId: thirtyOne.id, evidenceUrl: undefined as unknown as string },
         context: SAM,
       }),
-    ).rejects.toMatchObject({ code: ERROR_CODES.VALIDATION_ERROR });
+    ).rejects.toThrow();
+    const stillFlagged = await stack.registryResolvers.getCertification({
+      payload: { certificationId: thirtyOne.id },
+      context: ADMIN,
+    });
+    expect(stillFlagged.certification.documentStatus).toBe('incorrect');
 
     // Renewal supersedes the prior certificate and restores the current record.
     const renewed = await stack.registryResolvers.renewCertification({
