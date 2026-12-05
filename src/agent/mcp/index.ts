@@ -183,6 +183,7 @@ export function createProductionMcpServer(): McpServer {
     readPort,
     accessPort,
     rateLimiter,
+    analytics: services.analyticsService,
   });
 }
 

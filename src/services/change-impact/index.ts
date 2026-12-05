@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
+import { emitSafely } from '../analytics';
 import { createChangeImpactRepository } from './repository';
 import { executeScanBatch, getScanProgressKey, SCANNER_VERSION } from './scanWorker';
 import {
@@ -204,6 +205,23 @@ export function createChangeImpactService(
 
         await deps.db.withTransaction(async (tx) => {
           await repo.insertChange(data.cloudId, record, tx);
+        });
+
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId,
+          actorId: data.accountId,
+          eventId: `change-created:${record.id}`,
+          event: {
+            name: 'change_created',
+            payload: {
+              change_id: record.id,
+              project_id: record.projectId,
+              change_type: record.changeType,
+              risk_level: record.riskLevel,
+              source: 'workspace',
+            },
+          },
         });
 
         deps.logger?.info('Change record created', {
@@ -497,6 +515,22 @@ export function createChangeImpactService(
           ...(data.mode ? { mode: data.mode } : {}),
         });
 
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId,
+          actorId: data.accountId,
+          eventId: `scan-started:${run.id}`,
+          event: {
+            name: 'scan_started',
+            payload: {
+              change_id: change.id,
+              run_id: run.id,
+              trigger: data.mode === 'changed' ? 'rescan' : 'manual',
+              scanner_version: run.scannerVersion,
+            },
+          },
+        });
+
         deps.logger?.info('Impact scan queued', {
           correlationId: data.correlationId,
           cloudId: data.cloudId,
@@ -547,6 +581,48 @@ export function createChangeImpactService(
           },
           parsed.data,
         );
+
+        const durationMs = Math.max(
+          0,
+          Date.parse(run.completedAt ?? now()) - Date.parse(run.startedAt ?? run.createdAt),
+        );
+        if (run.status === 'complete' || run.status === 'partial') {
+          await emitSafely(deps.analytics, {
+            cloudId: parsed.data.cloudId,
+            correlationId: parsed.data.correlationId,
+            actorId: parsed.data.accountId,
+            eventId: `scan-completed:${run.id}`,
+            event: {
+              name: 'scan_completed',
+              payload: {
+                change_id: run.changeId,
+                run_id: run.id,
+                status: run.status,
+                artifact_count: run.artifactCount,
+                gap_count: run.gapCount,
+                coverage_percent: run.coveragePercent,
+                duration_ms: durationMs,
+              },
+            },
+          });
+        } else if (run.status === 'failed') {
+          await emitSafely(deps.analytics, {
+            cloudId: parsed.data.cloudId,
+            correlationId: parsed.data.correlationId,
+            actorId: parsed.data.accountId,
+            eventId: `scan-failed:${run.id}`,
+            event: {
+              name: 'scan_failed',
+              payload: {
+                change_id: run.changeId,
+                run_id: run.id,
+                error_code: run.errorCode ?? 'SCAN_FAILED',
+                duration_ms: durationMs,
+              },
+            },
+          });
+        }
+
         return { ok: true, value: run };
       } catch {
         return errorResult('NOT_FOUND', 'Scan run or change record not found.');
@@ -784,6 +860,23 @@ export function createChangeImpactService(
         if (!updated) {
           return errorResult('NOT_FOUND', 'Impact artifact not found.');
         }
+
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId,
+          actorId: data.accountId,
+          eventId: `artifact-disposition:${updated.id}:${updated.decidedAt ?? now()}`,
+          event: {
+            name: 'artifact_disposition_set',
+            payload: {
+              change_id: data.changeId,
+              artifact_id: updated.id,
+              artifact_type: updated.artifactType,
+              disposition: updated.disposition,
+              severity: updated.severity,
+            },
+          },
+        });
 
         return { ok: true, value: updated };
       } catch {

@@ -4,6 +4,7 @@
  *        architecture.md (Notification Service), NFR-011, NFR-017, NFR-024.
  */
 
+import type { ProductEventEmitter } from '../analytics';
 import type { SqlDatabase, SqlExecutor, SqlParameter, SqlQueryResult } from '../config';
 
 export type { SqlDatabase, SqlExecutor, SqlParameter, SqlQueryResult };
@@ -217,6 +218,8 @@ export interface NotificationAssignmentPort {
 
 export interface NotificationServiceDependencies {
   db: SqlDatabase;
+  /** architecture.md Product Events: delivered notifications emit one event. */
+  analytics?: ProductEventEmitter;
   configPort: NotificationConfigPort;
   deliveryPort: NotificationDeliveryPort;
   assignments: NotificationAssignmentPort;

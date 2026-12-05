@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
+import { emitSafely } from '../analytics';
 import { normalizeHeader, parseCsv, readMappedValue } from './csv';
 import { createRegistryRepository } from './repository';
 import {
@@ -689,6 +690,16 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         await deps.db.withTransaction(async (tx) => {
           await repo.insertPart(data.cloudId, part, tx);
         });
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId,
+          actorId: data.accountId,
+          eventId: `registry-record-created:part:${part.id}`,
+          event: {
+            name: 'registry_record_created',
+            payload: { record_id: part.id, record_type: 'part', source: 'manual' },
+          },
+        });
         logSafely(deps.logger, 'info', 'Part record created.', {
           correlationId,
           cloudId: data.cloudId,
@@ -1030,6 +1041,16 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         await deps.db.withTransaction(async (tx) => {
           await repo.insertSupplier(data.cloudId, supplier, tx);
         });
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId ?? generateId(),
+          actorId: data.accountId,
+          eventId: `registry-record-created:supplier:${supplier.id}`,
+          event: {
+            name: 'registry_record_created',
+            payload: { record_id: supplier.id, record_type: 'supplier', source: 'manual' },
+          },
+        });
         return { ok: true, value: supplier };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to create the supplier record.');
@@ -1285,7 +1306,7 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         const part = await repo.findPartById(data.cloudId, data.partId);
         if (!part) return errorResult('NOT_FOUND', 'Part record not found.');
 
-        return await deps.db.withTransaction(async (tx) => {
+        const linkResult = await deps.db.withTransaction(async (tx) => {
           let supplierId = data.supplierId;
           if (data.supplier) {
             const duplicate = await repo.findSupplierByCode(
@@ -1363,6 +1384,23 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           await repo.insertLink(data.cloudId, link, tx);
           return { ok: true as const, value: link };
         });
+        if (linkResult.ok) {
+          await emitSafely(deps.analytics, {
+            cloudId: data.cloudId,
+            correlationId: data.correlationId ?? generateId(),
+            actorId: data.accountId,
+            eventId: `registry-record-created:link:${linkResult.value.id}`,
+            event: {
+              name: 'registry_record_created',
+              payload: {
+                record_id: linkResult.value.id,
+                record_type: 'part_supplier_link',
+                source: 'manual',
+              },
+            },
+          });
+        }
+        return linkResult;
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to link the supplier.');
       }
@@ -1448,6 +1486,20 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         };
         await deps.db.withTransaction(async (tx) => {
           await repo.insertCertification(data.cloudId, certification, tx);
+        });
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId ?? generateId(),
+          actorId: data.accountId,
+          eventId: `registry-record-created:certification:${certification.id}`,
+          event: {
+            name: 'registry_record_created',
+            payload: {
+              record_id: certification.id,
+              record_type: 'certification',
+              source: 'manual',
+            },
+          },
         });
         return { ok: true, value: certification };
       } catch {
@@ -1750,6 +1802,22 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             // The renewal and its supersession are already committed.
           }
         }
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId ?? generateId(),
+          actorId: data.accountId,
+          eventId: `certification-renewed:${renewed.id}`,
+          event: {
+            name: 'certification_renewed',
+            payload: {
+              certification_id: renewed.id,
+              certification_type: renewed.certificationType,
+              scope: renewed.scope,
+              previous_status: prior.status,
+              renewed_before_expiry: Date.parse(prior.expiresAt) > Date.parse(timestamp),
+            },
+          },
+        });
         return { ok: true, value: renewed };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to renew the certificate.');
@@ -1859,6 +1927,21 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           ),
         );
         if (!updated) return errorResult('NOT_FOUND', 'Certificate record not found.');
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId: data.correlationId ?? generateId(),
+          actorId: data.accountId,
+          eventId: `certification-flagged:${updated.id}:${updated.documentFlaggedAt ?? timestamp}`,
+          event: {
+            name: 'certification_flagged',
+            payload: {
+              certification_id: updated.id,
+              certification_type: updated.certificationType,
+              scope: updated.scope,
+              document_issue: data.documentIssue,
+            },
+          },
+        });
         return { ok: true, value: updated };
       } catch {
         return errorResult('INTERNAL_ERROR', 'Unable to flag the certificate document.');
@@ -2118,6 +2201,25 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             tx,
           ),
         );
+        if (data.entityType !== 'certification') {
+          await emitSafely(deps.analytics, {
+            cloudId: data.cloudId,
+            correlationId,
+            actorId: data.accountId,
+            eventId: `registry-imported:${jobId}`,
+            event: {
+              name: 'registry_imported',
+              payload: {
+                record_type: data.entityType,
+                row_count: parsedCsv.rows.length,
+                created_count: result.created,
+                updated_count: result.updated,
+                rejected_count: result.rejected,
+                duration_ms: Math.max(0, Date.now() - Date.parse(timestamp)),
+              },
+            },
+          });
+        }
         logSafely(deps.logger, 'info', 'Registry CSV import completed.', {
           correlationId,
           cloudId: data.cloudId,
@@ -2206,6 +2308,26 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
           updatedAt: timestamp,
         };
         await deps.importJobs.set(key, next, 60 * 60);
+
+        if (next.stage === 'completed' && next.entityType !== 'certification') {
+          await emitSafely(deps.analytics, {
+            cloudId: data.cloudId,
+            correlationId: data.correlationId,
+            actorId: data.accountId,
+            eventId: `registry-imported:${data.jobId}`,
+            event: {
+              name: 'registry_imported',
+              payload: {
+                record_type: next.entityType,
+                row_count: next.totalRows,
+                created_count: next.created,
+                updated_count: next.updated,
+                rejected_count: next.rejected,
+                duration_ms: Math.max(0, Date.parse(next.updatedAt) - Date.parse(next.startedAt)),
+              },
+            },
+          });
+        }
 
         if (next.stage === 'running' && deps.asyncDispatcher) {
           try {

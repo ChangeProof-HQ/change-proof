@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
+import { emitSafely } from '../analytics';
 import {
   isPartRequiredForChangeType,
   type ChangeImpactService,
@@ -567,6 +568,26 @@ export function createCoveragePacketService(
           return { runId: targetRunId, summary: computed };
         });
 
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId,
+          actorId: data.accountId,
+          eventId: `coverage-calculated:${runId}:${referenceTime}`,
+          event: {
+            name: 'coverage_calculated',
+            payload: {
+              change_id: data.changeId,
+              run_id: runId,
+              coverage_percent: summary.coveragePercent,
+              coverage_status: summary.coverageStatus,
+              threshold_percent: summary.coverageThreshold,
+              artifact_count: summary.artifactCount,
+              decided_count: summary.coveredCount,
+              gap_count: summary.openGapCount,
+            },
+          },
+        });
+
         logSafely(deps.logger, 'info', 'Coverage calculated and gaps reconciled.', {
           correlationId,
           cloudId: data.cloudId,
@@ -826,6 +847,30 @@ export function createCoveragePacketService(
           return errorResult('NOT_FOUND', 'Coverage gap not found.');
         }
 
+        await emitSafely(deps.analytics, {
+          cloudId: data.cloudId,
+          correlationId,
+          actorId: data.accountId,
+          eventId: `gap-resolved:${txResult.gap.id}:${txResult.gap.resolvedAt ?? resolvedAt}`,
+          event: {
+            name: 'gap_resolved',
+            payload: {
+              change_id: data.changeId,
+              gap_id: txResult.gap.id,
+              gap_type: txResult.gap.gapType,
+              status: txResult.gap.status === 'accepted' ? 'accepted' : 'resolved',
+              age_hours: Math.max(
+                0,
+                Math.floor(
+                  (Date.parse(txResult.gap.resolvedAt ?? resolvedAt) -
+                    Date.parse(txResult.gap.createdAt)) /
+                    3_600_000,
+                ),
+              ),
+            },
+          },
+        });
+
         logSafely(deps.logger, 'info', 'Coverage gap updated.', {
           correlationId,
           cloudId: data.cloudId,
@@ -1011,6 +1056,25 @@ export function createCoveragePacketService(
             }),
           };
         });
+
+        if (txResult.created) {
+          await emitSafely(deps.analytics, {
+            cloudId: data.cloudId,
+            correlationId,
+            actorId: data.accountId,
+            eventId: `packet-generated:${txResult.document.packet.id}`,
+            event: {
+              name: 'packet_generated',
+              payload: {
+                change_id: data.changeId,
+                packet_id: txResult.document.packet.id,
+                version: txResult.document.packet.version,
+                coverage_run_id: txResult.document.packet.coverageRunId,
+                open_gap_count: txResult.document.coverageSummary.openGapCount,
+              },
+            },
+          });
+        }
 
         logSafely(deps.logger, 'info', 'CCB packet generated.', {
           correlationId,
@@ -1575,6 +1639,25 @@ export function createCoveragePacketService(
           }
         }
 
+        if (txResult.issuedNow) {
+          await emitSafely(deps.analytics, {
+            cloudId: data.cloudId,
+            correlationId,
+            actorId: data.accountId,
+            eventId: `packet-issued:${finalDoc.packet.id}`,
+            event: {
+              name: 'packet_issued',
+              payload: {
+                change_id: data.changeId,
+                packet_id: finalDoc.packet.id,
+                version: finalDoc.packet.version,
+                required_role_count: finalDoc.packet.requiredRoles?.length ?? 0,
+                approval_due_set: Boolean(finalDoc.packet.approvalDueAt),
+              },
+            },
+          });
+        }
+
         logSafely(deps.logger, 'info', 'CCB packet issued.', {
           correlationId,
           cloudId: data.cloudId,
@@ -1641,6 +1724,22 @@ export function createCoveragePacketService(
           return auditRes;
         }
       }
+
+      await emitSafely(deps.analytics, {
+        cloudId: data.cloudId,
+        correlationId,
+        actorId: data.accountId,
+        eventId: `packet-exported:${doc.packet.id}:${Date.now()}`,
+        event: {
+          name: 'packet_exported',
+          payload: {
+            change_id: data.changeId,
+            packet_id: doc.packet.id,
+            version: doc.packet.version,
+            size_bytes: pdf.byteLength,
+          },
+        },
+      });
 
       logSafely(deps.logger, 'info', 'CCB packet PDF exported.', {
         correlationId,

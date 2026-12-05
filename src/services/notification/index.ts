@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
+import { emitSafely } from '../analytics';
 import {
   GetPreferenceInputSchema,
   ListNotificationsInputSchema,
@@ -249,6 +250,7 @@ export function createNotificationService(
     notification: Notification,
     correlationId: string,
   ): Promise<Notification> {
+    const startedMs = Date.now();
     const changeKey = await deps.assignments.getDeliveryIssueKey({
       cloudId,
       reference: notification,
@@ -273,6 +275,21 @@ export function createNotificationService(
         attemptCount,
         lastAttemptAt: attemptedAt,
         nowIso: now(),
+      });
+      await emitSafely(deps.analytics, {
+        cloudId,
+        correlationId,
+        eventId: `notification-delivered:${notification.id}`,
+        event: {
+          name: 'notification_delivered',
+          payload: {
+            notification_id: notification.id,
+            notification_type: notification.notificationType,
+            channel: 'email',
+            attempt_count: attemptCount,
+            latency_ms: Math.max(0, Date.now() - startedMs),
+          },
+        },
       });
       return {
         ...notification,
@@ -344,9 +361,27 @@ export function createNotificationService(
         suppressed += 1;
         continue;
       }
-      created.push(
-        channel === 'email' ? await attemptEmail(cloudId, inserted, correlationId) : inserted,
-      );
+      const delivered =
+        channel === 'email' ? await attemptEmail(cloudId, inserted, correlationId) : inserted;
+      created.push(delivered);
+
+      if (channel === 'in_app' && delivered.deliveryStatus === 'delivered') {
+        await emitSafely(deps.analytics, {
+          cloudId,
+          correlationId,
+          eventId: `notification-delivered:${delivered.id}`,
+          event: {
+            name: 'notification_delivered',
+            payload: {
+              notification_id: delivered.id,
+              notification_type: delivered.notificationType,
+              channel: 'in_app',
+              attempt_count: delivered.attemptCount,
+              latency_ms: 0,
+            },
+          },
+        });
+      }
     }
 
     return { created, suppressed };

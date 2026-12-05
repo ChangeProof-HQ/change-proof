@@ -11,6 +11,7 @@ import type {
   ArtifactRelationship,
   ArtifactType,
 } from '../../integrations';
+import type { ProductEventEmitter } from '../analytics';
 
 export type {
   AccessStatus,
@@ -432,6 +433,8 @@ export interface ChangeImpactServiceDependencies {
   driftProbe?: DriftProbePort;
   /** Optional FEAT-012 event-time notifications; absent means no push on completion. */
   notifications?: ChangeImpactNotificationPort;
+  /** architecture.md Product Events: server-fact emission for changes and scans. */
+  analytics?: ProductEventEmitter;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;

@@ -68,6 +68,7 @@ interface Harness {
   service: NotificationService;
   raw: DatabaseSync;
   emails: Array<{ recipientId: string; subject: string; changeKey?: string }>;
+  analyticsEvents: string[];
   setActive(accountId: string, active: boolean): void;
   setAccess(accountId: string, changeKey: string, allowed: boolean): void;
   failEmailFor(recipientId: string, fail: boolean): void;
@@ -109,8 +110,17 @@ function createHarness(overrides: Partial<NotificationConfig> = {}): Harness {
     },
   };
 
+  const analyticsEvents: string[] = [];
+  const analytics = {
+    async emit(input: unknown) {
+      const parsed = input as { event: { name: string } };
+      analyticsEvents.push(parsed.event.name);
+      return { ok: true as const, value: { accepted: true } };
+    },
+  };
   const service = createNotificationService({
     db,
+    analytics,
     configPort: {
       async getNotificationConfig() {
         return { ok: true, value: config };
@@ -246,6 +256,7 @@ function createHarness(overrides: Partial<NotificationConfig> = {}): Harness {
     service,
     raw,
     emails,
+    analyticsEvents,
     setActive(accountId, isActive) {
       active.set(accountId, isActive);
     },
@@ -409,6 +420,21 @@ describe('Notification Service (FEAT-012)', () => {
     });
     expect(result.value.created[0]?.readAt).toBeUndefined();
     expect(harness.emails).toHaveLength(0);
+  });
+
+  it('emits notification_delivered when a notification reaches delivered', async () => {
+    seedChange(harness.raw);
+    const result = await harness.service.notifyEvent({
+      cloudId: CLOUD,
+      correlationId: 'corr-1',
+      notificationType: 'scan_complete',
+      recipientIds: ['owner-1'],
+      changeId: 'chg-1',
+    });
+    expect(result.ok).toBe(true);
+    expect(
+      harness.analyticsEvents.filter((name) => name === 'notification_delivered'),
+    ).toHaveLength(1);
   });
 
   it('sends no email for a user who chose in-app only', async () => {

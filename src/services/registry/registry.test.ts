@@ -171,12 +171,21 @@ describe('RegistryService', () => {
   let testDb: TestDb;
   let service: RegistryService;
   let idCounter: number;
+  let analyticsEvents: string[];
 
   beforeEach(() => {
     testDb = createSqliteTestDb();
     idCounter = 0;
+    analyticsEvents = [];
     service = createRegistryService({
       db: testDb.db,
+      analytics: {
+        async emit(input: unknown) {
+          const parsed = input as { event: { name: string } };
+          analyticsEvents.push(parsed.event.name);
+          return { ok: true as const, value: { accepted: true } };
+        },
+      },
       now: () => FIXED_NOW,
       generateId: () => `id-${++idCounter}`,
       certificationWarningWindowDays: 30,
@@ -213,6 +222,68 @@ describe('RegistryService', () => {
     if (!result.ok) throw new Error(result.error.message);
     return result.value;
   }
+
+  it('emits registry product events at each declared trigger point', async () => {
+    const part = await createPart();
+    const supplier = await createSupplier();
+    const link = await service.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      supplierId: supplier.id,
+      role: 'primary',
+      status: 'active',
+    });
+    expect(link.ok).toBe(true);
+
+    const imported = await service.startCsvImport({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      entityType: 'part',
+      csvText: 'partNumber,name,ownerId\nPN-201,Second part,acc-elena\n',
+    });
+    expect(imported.ok).toBe(true);
+
+    const certification = await service.createCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationType: 'iso_9001',
+      certificateNumber: 'ISO-EVT-1',
+      scope: 'supplier',
+      supplierId: supplier.id,
+      issuedAt: '2025-01-01',
+      expiresAt: '2028-01-01',
+      evidenceUrl: 'https://example.com/iso-evt-1.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(certification.ok).toBe(true);
+    if (!certification.ok) return;
+
+    const flagged = await service.flagCertificationDocument({
+      cloudId: CLOUD,
+      accountId: 'acc-maya',
+      certificationId: certification.value.id,
+      documentIssue: 'wrong_supplier',
+    });
+    expect(flagged.ok).toBe(true);
+
+    const renewed = await service.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: certification.value.id,
+      certificateNumber: 'ISO-EVT-2',
+      issuedAt: '2026-01-10',
+      expiresAt: '2028-01-10',
+      evidenceUrl: 'https://example.com/iso-evt-2.pdf',
+    });
+    expect(renewed.ok).toBe(true);
+
+    expect(analyticsEvents.filter((name) => name === 'registry_record_created')).toHaveLength(4);
+    expect(analyticsEvents).toContain('registry_imported');
+    expect(analyticsEvents).toContain('certification_flagged');
+    expect(analyticsEvents).toContain('certification_renewed');
+  });
 
   it('creates and reads a part with suppliers, open changes, and a missing-supplier flag (FEAT-009)', async () => {
     const part = await createPart();
