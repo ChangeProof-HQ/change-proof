@@ -19,21 +19,40 @@ export interface AuditTrailProps {
   apiClient?: AuditTrailApiClient;
 }
 
+/**
+ * Human labels for every action the audit API accepts. Typing the map as a Record over the
+ * schema union makes a new action a compile error until it is labelled, so the dropdown is
+ * always built from `AuditActionSchema.options` and cannot drift from the event vocabulary
+ * (FEAT-005, 05-audit-trail.md).
+ */
+const ACTION_FILTER_LABELS: Record<AuditAction, string> = {
+  change_created: 'Change created',
+  change_updated: 'Change updated',
+  scan_started: 'Scan started',
+  scan_completed: 'Scan completed',
+  scan_failed: 'Scan failed',
+  disposition_set: 'Disposition set',
+  gap_resolved: 'Gap resolved',
+  gap_accepted: 'Gap accepted',
+  packet_generated: 'Packet generated',
+  packet_issued: 'Packet issued',
+  approval_recorded: 'Approval recorded',
+  config_changed: 'Config changed',
+  export_generated: 'Export generated',
+  permission_denied: 'Permission denied',
+  model_fallback: 'Model fallback',
+  evaluation_run: 'Evaluation run',
+  evaluation_scores_ingested: 'Evaluation scores ingested',
+  access_status_changed: 'Access status changed',
+};
+
 const ACTION_FILTER_OPTIONS = [
   { value: '', label: 'All actions' },
-  { value: 'approval_recorded', label: 'Approval recorded' },
-  { value: 'packet_generated', label: 'Packet generated' },
-  { value: 'packet_issued', label: 'Packet issued' },
-  { value: 'disposition_set', label: 'Disposition set' },
-  { value: 'gap_resolved', label: 'Gap resolved' },
-  { value: 'gap_accepted', label: 'Gap accepted' },
-  { value: 'access_status_changed', label: 'Access status changed' },
-  { value: 'scan_started', label: 'Scan started' },
-  { value: 'scan_completed', label: 'Scan completed' },
-  { value: 'export_generated', label: 'Export generated' },
-  { value: 'config_changed', label: 'Config changed' },
-  { value: 'permission_denied', label: 'Permission denied' },
-] as const;
+  ...AuditActionSchema.options.map((action) => ({
+    value: action,
+    label: ACTION_FILTER_LABELS[action],
+  })),
+];
 
 /**
  * Returns the currently focusable elements inside `root`, in DOM order. Used by the

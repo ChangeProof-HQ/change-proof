@@ -135,6 +135,35 @@ describe('AuditTrail (FEAT-005, 05-audit-trail.md, NFR-034)', () => {
     ).toBeInTheDocument();
   });
 
+  it('offers the evaluation actions in the action filter and filters by the selected action', async () => {
+    const user = userEvent.setup();
+    const listAuditEvents = vi.fn().mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 25,
+      offset: 0,
+    });
+
+    renderAuditTrail({ listAuditEvents, exportAuditCsv: vi.fn() });
+
+    await user.click(await screen.findByRole('button', { name: 'Filter by action' }));
+    expect(screen.getByRole('menuitemradio', { name: 'Evaluation run' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('menuitemradio', { name: 'Evaluation scores ingested' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('menuitemradio', { name: 'Evaluation scores ingested' }));
+
+    await waitFor(() => {
+      expect(listAuditEvents).toHaveBeenLastCalledWith(
+        expect.objectContaining({ action: 'evaluation_scores_ingested', limit: 25, offset: 0 }),
+      );
+    });
+    expect(screen.getByRole('button', { name: 'Filter by action' })).toHaveTextContent(
+      'Evaluation scores ingested',
+    );
+  });
+
   it('renders empty filtered state with clear filters and error retry state', async () => {
     const user = userEvent.setup();
     const listAuditEvents = vi
