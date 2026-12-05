@@ -4,6 +4,7 @@
  *        architecture.md, NFR-006, NFR-007, NFR-024, NFR-034.
  */
 
+import type { ProductEventEmitter } from '../analytics';
 import type {
   AccessStatus,
   ArtifactDisposition,
@@ -441,6 +442,8 @@ export interface PacketNotificationPort {
 
 export interface CoveragePacketServiceDependencies {
   db: SqlDatabase;
+  /** architecture.md Product Events: coverage and packet server-fact emission. */
+  analytics?: ProductEventEmitter;
   changeReadPort: ChangeCoverageReadPort;
   configPort: CoverageConfigPort;
   certificationExpiryPort?: CertificationExpiryPort;

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { kvs } from '@forge/kvs';
 import { asApp, asUser, assumeTrustedRoute } from '@forge/api';
 import { sql } from '@forge/sql';
@@ -11,6 +12,11 @@ import {
   type IntegrationAdapter,
   type JiraClient,
 } from '../integrations';
+import {
+  createAnalyticsService,
+  type AnalyticsSaltPort,
+  type AnalyticsService,
+} from '../services/analytics';
 import {
   createChangeImpactService,
   createDriftProbePort,
@@ -73,6 +79,7 @@ import {
 } from './config/resolver';
 import { createCoverageResolvers } from './coverage/resolver';
 import { createNotificationResolvers } from './notifications/resolver';
+import { createTelemetryResolvers } from './telemetry/resolver';
 import {
   createProductionCsvImportDispatcher,
   createProductionCsvImportJobStore,
@@ -384,6 +391,28 @@ const DDL_STATEMENTS = [
     KEY idx_notification_cloud_recipient_read (cloud_id, recipient_id, read_at, created_at),
     KEY idx_notification_cloud_email_retry (cloud_id, channel, delivery_status, next_retry_at)
   )`,
+  // architecture.md Product Events: the private product-event store is a non-entity table
+  // with no foreign key. It mirrors migrations/0006_product_event.sql column-for-column
+  // (NFR-021); migrations/tests/runtime_ddl_parity.test.ts fails the build on drift.
+  `CREATE TABLE IF NOT EXISTS product_event (
+    cloud_id VARCHAR(64) NOT NULL,
+    event_id VARCHAR(160) NOT NULL,
+    event_name VARCHAR(64) NOT NULL,
+    occurred_at VARCHAR(32) NOT NULL,
+    actor_ref VARCHAR(128),
+    installation_ref VARCHAR(128),
+    platform VARCHAR(16),
+    app_version VARCHAR(64),
+    locale VARCHAR(32),
+    payload TEXT,
+    aggregate_count INT NOT NULL DEFAULT 1,
+    anonymized INT NOT NULL DEFAULT 0,
+    created_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (cloud_id, event_id),
+    KEY idx_product_event_cloud_retention (cloud_id, anonymized, occurred_at),
+    KEY idx_product_event_cloud_actor (cloud_id, actor_ref),
+    KEY idx_product_event_cloud_name_occurred (cloud_id, event_name, occurred_at)
+  )`,
 ];
 
 const MIGRATION_STATEMENTS: string[] = [
@@ -591,6 +620,25 @@ export function createProductionSqlDatabase(): SqlDatabase {
     ...executor,
     async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
       return await fn(executor);
+    },
+  };
+}
+
+/**
+ * Per-installation secret salt for product-event pseudonyms. It is stored in the
+ * installation's Forge KVS namespace and never leaves the installation.
+ */
+export function createProductionAnalyticsSaltStore(): AnalyticsSaltPort {
+  return {
+    async getSalt(cloudId: string): Promise<string> {
+      const key = `analytics:salt:${cloudId}`;
+      const existing = await kvs.get(key);
+      if (typeof existing === 'string' && existing.length >= 32) {
+        return existing;
+      }
+      const salt = randomBytes(32).toString('hex');
+      await kvs.set(key, salt);
+      return salt;
     },
   };
 }
@@ -860,6 +908,7 @@ export function createProductionBackingLinkPort(integration: IntegrationAdapter)
 
 export interface ProductionServices {
   configService: ConfigService;
+  analyticsService: AnalyticsService;
   changeImpactService: ReturnType<typeof createChangeImpactService>;
   coveragePacketService: CoveragePacketService;
   approvalAuditService: ApprovalAuditService;
@@ -893,6 +942,31 @@ export function getProductionServices(): ProductionServices {
     validator,
   });
 
+  // architecture.md Product Events: one Analytics service is the only writer of
+  // product events. Its consent port reads AppConfig.analyticsEnabled directly.
+  const analyticsService = createAnalyticsService({
+    db,
+    configPort: {
+      async isAnalyticsEnabled({ cloudId, correlationId }) {
+        const config = await configService.getConfig({ cloudId, correlationId });
+        if (!config.ok) {
+          return {
+            ok: false,
+            error: {
+              code: 'DEPENDENCY_UNAVAILABLE',
+              message: 'Analytics consent could not be read.',
+            },
+          };
+        }
+        return { ok: true, value: config.value?.analyticsEnabled ?? false };
+      },
+    },
+    saltPort: createProductionAnalyticsSaltStore(),
+    defaultPlatform: 'jira',
+    defaultAppVersion: '0.1.0',
+    defaultLocale: 'en',
+  });
+
   // FEAT-012: one Notification Service shared by resolvers, event-time emission,
   // and the scheduled sweep. It owns channel preference, deduplication, and
   // access-loss suppression, so callers only name the event and its reference.
@@ -900,6 +974,7 @@ export function getProductionServices(): ProductionServices {
   const notificationClient = createAtlassianNotificationClient({ api: apiProvider });
   const notificationService = createNotificationService({
     db,
+    analytics: analyticsService,
     assignments: {
       listDueDispositions: (params) =>
         notificationRepository.listDueDispositions(params.cloudId, params.fromIso, params.toIso),
@@ -960,6 +1035,7 @@ export function getProductionServices(): ProductionServices {
 
   const registryService = createRegistryService({
     db,
+    analytics: analyticsService,
     backingLinks: createProductionBackingLinkPort(integration),
     certificationAccess: {
       async canEditCertification() {
@@ -990,6 +1066,7 @@ export function getProductionServices(): ProductionServices {
 
   const changeImpactService = createChangeImpactService({
     db,
+    analytics: analyticsService,
     configRules,
     discovery,
     readability,
@@ -1021,6 +1098,7 @@ export function getProductionServices(): ProductionServices {
 
   const coveragePacketService = createCoveragePacketService({
     db,
+    analytics: analyticsService,
     changeReadPort: {
       async getChange(params) {
         return changeImpactService.getChange(params);
@@ -1111,6 +1189,7 @@ export function getProductionServices(): ProductionServices {
 
   const approvalAuditService = createApprovalAuditService({
     db,
+    analytics: analyticsService,
     notifications: {
       async approvalDecisionRecorded({ cloudId, correlationId, changeId, approvalId, packetId }) {
         const context = await notificationRepository.getChangeContext(cloudId, changeId);
@@ -1133,6 +1212,7 @@ export function getProductionServices(): ProductionServices {
   const agentService = createImpactAgentService({
     changeImpactService,
     coveragePacketService,
+    analytics: analyticsService,
     configPort: createConfigServiceAgentPort(configService),
     llmPort: {
       async invoke(params) {
@@ -1187,6 +1267,7 @@ export function getProductionServices(): ProductionServices {
 
   productionServicesInstance = {
     configService,
+    analyticsService,
     changeImpactService,
     coveragePacketService,
     approvalAuditService,
@@ -1279,6 +1360,15 @@ export function initializeProductionResolvers(): void {
     idempotencyStore: idempotency,
   });
 
+  const telemetryResolvers = createTelemetryResolvers({
+    analyticsService: services.analyticsService,
+    auth: {
+      async isAdmin() {
+        return true;
+      },
+    },
+  });
+
   const agentResolvers = createAgentResolvers({
     agentService: services.agentService,
     changeImpactService: services.changeImpactService,
@@ -1297,6 +1387,8 @@ export function initializeProductionResolvers(): void {
     ...registryResolvers,
     ...notificationResolvers,
     ...agentResolvers,
+    trackEvent: telemetryResolvers.trackEvent,
+    eraseSubjectAnalytics: telemetryResolvers.eraseSubject,
   });
 
   registerScanWorkerHandler(

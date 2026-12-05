@@ -253,6 +253,32 @@ describe('ApprovalAuditService (FEAT-005)', () => {
     expect(auditCount.c).toBe(1);
   });
 
+  it('emits one approval_recorded product event per new decision', async () => {
+    const events: string[] = [];
+    const service = makeService({
+      analytics: {
+        async emit(input: unknown) {
+          const parsed = input as { event: { name: string } };
+          events.push(parsed.event.name);
+          return { ok: true as const, value: { accepted: true } };
+        },
+      },
+    });
+    const res = await service.recordApproval({
+      cloudId: 'cloud-1',
+      actorId: 'user-darius',
+      correlationId: 'corr-1',
+      changeId: 'chg-1',
+      packetId: 'pkt-1',
+      packetVersion: 1,
+      role: 'quality',
+      decision: 'approved',
+      comment: 'Verified test reports.',
+    });
+    expect(res.ok).toBe(true);
+    expect(events).toEqual(['approval_recorded']);
+  });
+
   it('blocks conflicting modification on an existing approval and logs permission_denied', async () => {
     const service = makeService();
     await service.recordApproval({

@@ -279,7 +279,15 @@ describe('createImpactAgentService (offline recorded fixtures)', () => {
       },
     }));
 
+    const analyticsEvents: string[] = [];
     const service = createImpactAgentService({
+      analytics: {
+        async emit(input: unknown) {
+          const parsed = input as { event: { name: string } };
+          analyticsEvents.push(parsed.event.name);
+          return { ok: true as const, value: { accepted: true } };
+        },
+      },
       changeImpactService: {
         getChange: async () => ({ ok: true, value: makeChange() }),
         listImpactArtifacts,
@@ -350,8 +358,23 @@ describe('createImpactAgentService (offline recorded fixtures)', () => {
       llmPort,
     });
 
-    return { service };
+    return { service, analyticsEvents };
   }
+
+  it('emits agent_draft_requested when a draft is requested', async () => {
+    const invoke = vi.fn<ForgeLlmPort['invoke']>(async () => ({
+      ok: true as const,
+      text: loadRecordedFixture('assessment-drafting.v1.case-01.json'),
+    }));
+    const { service, analyticsEvents } = createMockDeps({ invoke });
+    const result = await service.draftAssessment({
+      cloudId: 'cloud-1',
+      correlationId: 'corr-agent-event',
+      changeId: 'chg-1',
+    });
+    expect(result.status).toBe('ok');
+    expect(analyticsEvents).toEqual(['agent_draft_requested']);
+  });
 
   it('drafts structured assessment with pinned model and never mutates register', async () => {
     const invoke = vi.fn<ForgeLlmPort['invoke']>(async () => ({

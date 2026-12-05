@@ -1,4 +1,5 @@
 import type { IntegrationAdapter } from '../../integrations';
+import { emitSafely, type ProductEventEmitter } from '../../services/analytics';
 import type { ChangeImpactService } from '../../services/change-impact';
 import type { ConfigService } from '../../services/config';
 import type { CoveragePacketService } from '../../services/coverage-packet';
@@ -51,12 +52,14 @@ export interface ImpactAgentServiceDeps {
   configPort: AgentConfigPort;
   llmPort: ForgeLlmPort;
   integration?: Pick<IntegrationAdapter, 'confluence'>;
+  analytics?: ProductEventEmitter;
 }
 
 export interface AgentRequestParams {
   cloudId: string;
   correlationId: string;
   changeId: string;
+  accountId?: string;
   question?: string;
   gapId?: string;
 }
@@ -173,11 +176,34 @@ export function createImpactAgentService(deps: ImpactAgentServiceDeps): ImpactAg
 
   return {
     async draftAssessment(params) {
-      return runCapability(
+      const startedMs = Date.now();
+      const result = await runCapability(
         'assessment_drafting',
         params,
         'Draft a complete impact assessment for this change with findings, citations, open questions, and recommended actions.',
       );
+      await emitSafely(deps.analytics, {
+        cloudId: params.cloudId,
+        correlationId: params.correlationId,
+        actorId: params.accountId,
+        eventId: `agent-draft:${params.correlationId}`,
+        event: {
+          name: 'agent_draft_requested',
+          payload: {
+            change_id: params.changeId,
+            outcome:
+              result.status === 'ok'
+                ? 'returned'
+                : result.fallbackReason === 'invalid_output'
+                  ? 'invalid_output'
+                  : 'fallback',
+            citation_count: result.findings.filter((finding) => finding.citation).length,
+            latency_ms: Math.max(0, Date.now() - startedMs),
+            model_id: result.modelId,
+          },
+        },
+      });
+      return result;
     },
 
     async askQuestion(params) {

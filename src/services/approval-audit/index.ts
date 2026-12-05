@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
+import { emitSafely } from '../analytics';
 import { createApprovalAuditRepository } from './repository';
 import {
   AppendAuditEventInputSchema,
@@ -497,6 +498,26 @@ export function createApprovalAuditService(
           } catch {
             // The decision and its audit event are already committed.
           }
+        }
+
+        if (txResult.approval.packetId) {
+          await emitSafely(deps.analytics, {
+            cloudId: data.cloudId,
+            correlationId: data.correlationId,
+            actorId: data.actorId,
+            eventId: `approval-recorded:${txResult.approval.id}`,
+            event: {
+              name: 'approval_recorded',
+              payload: {
+                change_id: data.changeId,
+                packet_id: txResult.approval.packetId,
+                packet_version: txResult.approval.packetVersion,
+                role: txResult.approval.role,
+                decision: txResult.approval.decision,
+                condition_present: Boolean(txResult.approval.comment?.trim()),
+              },
+            },
+          });
         }
 
         logSafely(deps.logger, 'info', 'Approval recorded with audit event', {

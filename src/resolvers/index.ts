@@ -109,6 +109,9 @@ export interface RegisteredResolvers {
   saveNotificationPreference?: ResolverFn;
   listNotifications?: ResolverFn;
   markNotificationsRead?: ResolverFn;
+  // Product events (architecture.md Product Events, NFR-033).
+  trackEvent?: ResolverFn;
+  eraseSubjectAnalytics?: ResolverFn;
 }
 
 let activeResolvers: RegisteredResolvers = {};
@@ -318,6 +321,12 @@ resolver.define(
 resolver.define(
   'markNotificationsRead',
   withErrorBoundary('markNotificationsRead', dispatch('markNotificationsRead')),
+);
+
+resolver.define('trackEvent', withErrorBoundary('trackEvent', dispatch('trackEvent')));
+resolver.define(
+  'eraseSubjectAnalytics',
+  withErrorBoundary('eraseSubjectAnalytics', dispatch('eraseSubjectAnalytics')),
 );
 
 export const handler = resolver.getDefinitions();

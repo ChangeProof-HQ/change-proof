@@ -61,6 +61,9 @@ modules:
     - key: notification-scheduler
       handler: resolvers/notifications/scheduled.handler
       timeoutSeconds: 300
+    - key: analytics-retention
+      handler: resolvers/telemetry/retention.handler
+      timeoutSeconds: 300
   rovo:mcp:
     - key: changeproof-mcp
       name: ChangeProof Impact Tools
@@ -128,6 +131,10 @@ modules:
     - key: changeproof-drift-sweep
       function: notification-scheduler
       interval: hour
+    # NFR-033: aggregate and anonymize product events older than 25 months.
+    - key: changeproof-product-event-retention
+      function: analytics-retention
+      interval: day
   sql:
     - key: main
       engine: mysql

@@ -8,6 +8,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { emitSafely } from '../../services/analytics';
 import { JSON_RPC_ERRORS, jsonRpcError, McpProtocolError } from './errors';
 import { handleGetChangeImpact } from './handlers/getChangeImpact';
 import { handleGetCoverage } from './handlers/getCoverage';
@@ -19,6 +20,7 @@ import type {
   McpServerDependencies,
   McpToolDefinition,
   McpToolName,
+  McpToolResult,
 } from './types';
 
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
@@ -327,7 +329,43 @@ export function createMcpServer(deps: McpServerDependencies): McpServer {
 
         try {
           const handler = TOOL_HANDLERS[toolName];
-          const result = await handler(deps, ctx, parsedArgs.data);
+          const toolStartedMs = Date.now();
+          const result = (await handler(deps, ctx, parsedArgs.data)) as McpToolResult;
+          const structured = result.structuredContent as Record<string, unknown>;
+          const isError = result.isError === true;
+          const errorCode =
+            isError &&
+            structured.error &&
+            typeof structured.error === 'object' &&
+            'code' in structured.error &&
+            typeof (structured.error as { code?: unknown }).code === 'string'
+              ? (structured.error as { code: string }).code
+              : undefined;
+          const pageInfo = structured.pageInfo;
+          const returned =
+            pageInfo && typeof pageInfo === 'object' && 'returned' in pageInfo
+              ? Number((pageInfo as { returned?: unknown }).returned)
+              : Array.isArray(structured.gaps)
+                ? structured.gaps.length
+                : 0;
+
+          await emitSafely(deps.analytics, {
+            cloudId: ctx.cloudId,
+            correlationId: ctx.correlationId,
+            actorId: ctx.accountId,
+            eventId: `mcp-tool:${ctx.correlationId}:${toolName}`,
+            event: {
+              name: 'mcp_tool_invoked',
+              payload: {
+                tool_name: toolName,
+                outcome: isError ? 'error' : 'success',
+                ...(errorCode ? { error_code: errorCode } : {}),
+                latency_ms: Math.max(0, Date.now() - toolStartedMs),
+                result_count: Number.isFinite(returned) ? returned : 0,
+              },
+            },
+          });
+
           return {
             jsonrpc: '2.0',
             id,

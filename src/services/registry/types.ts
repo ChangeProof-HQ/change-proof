@@ -5,6 +5,8 @@
  *        CertificationRecord), NFR-004, NFR-020, NFR-024, NFR-033.
  */
 
+import type { ProductEventEmitter } from '../analytics';
+
 export type PartLifecycleStatus = 'active' | 'phase_out' | 'obsolete' | 'prototype';
 
 export type SupplierStatus = 'approved' | 'conditional' | 'suspended' | 'disqualified';
@@ -432,6 +434,8 @@ export interface SqlDatabase extends SqlExecutor {
 
 export interface RegistryServiceDependencies {
   db: SqlDatabase;
+  /** architecture.md Product Events: registry creates, imports, and certification facts. */
+  analytics?: ProductEventEmitter;
   logger?: ServiceLogger;
   now?: () => string;
   generateId?: () => string;

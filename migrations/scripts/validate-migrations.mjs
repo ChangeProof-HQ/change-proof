@@ -87,6 +87,11 @@ const existingTables = new Set(
 
 const expectedTables = new Set();
 
+// Documented non-entity tables. architecture.md (Product Events) declares the private
+// product-event store while keeping schema.md at its 15 entities, so it has no
+// `.contracts/schemas/*.json` entity contract.
+const documentedNonEntityTables = new Set(['product_event']);
+
 for (const schemaFile of schemaFiles) {
   const schema = JSON.parse(fs.readFileSync(path.join(SCHEMAS_DIR, schemaFile), 'utf8'));
   const tableName = toSnakeCase(schema.title);
@@ -187,7 +192,7 @@ for (const schemaFile of schemaFiles) {
 }
 
 for (const tableName of existingTables) {
-  if (!expectedTables.has(tableName)) {
+  if (!expectedTables.has(tableName) && !documentedNonEntityTables.has(tableName)) {
     errors.push(
       `Undocumented table "${tableName}" has no corresponding schema in .contracts/schemas/`,
     );

@@ -154,10 +154,18 @@ function createTestHarness(options?: {
     })),
   };
 
-  const server = createMcpServer({ readPort, accessPort, rateLimiter });
+  const analyticsEvents: string[] = [];
+  const analytics = {
+    async emit(input: unknown) {
+      const parsed = input as { event: { name: string } };
+      analyticsEvents.push(parsed.event.name);
+      return { ok: true as const, value: { accepted: true } };
+    },
+  };
+  const server = createMcpServer({ readPort, accessPort, rateLimiter, analytics });
   const caller = { cloudId: 'cloud-1', accountId: 'acc-caller', correlationId: 'corr-1' };
 
-  return { server, caller, readPort, accessPort, rateLimiter };
+  return { server, caller, readPort, accessPort, rateLimiter, analyticsEvents };
 }
 
 describe('MCP Impact Tools (C-001, FEAT-007)', () => {
@@ -265,6 +273,21 @@ describe('MCP Impact Tools (C-001, FEAT-007)', () => {
   });
 
   describe('get_change_impact & NFR-034 Redaction', () => {
+    it('emits mcp_tool_invoked for a tool result', async () => {
+      const { server, caller, analyticsEvents } = createTestHarness();
+      const res = await server.handleJsonRpc(
+        {
+          jsonrpc: '2.0',
+          id: 77,
+          method: 'tools/call',
+          params: { name: 'get_change_impact', arguments: { changeKey: 'ENG-101' } },
+        },
+        caller,
+      );
+      expect('result' in (res ?? {})).toBe(true);
+      expect(analyticsEvents).toEqual(['mcp_tool_invoked']);
+    });
+
     it('returns change summary, available rows in full, and strictly redacts all non-available rows', async () => {
       const nonAvailableStatuses: AccessStatus[] = [
         'restricted',

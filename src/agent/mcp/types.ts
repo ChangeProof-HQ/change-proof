@@ -12,6 +12,7 @@ import type {
   ImpactArtifact,
   RateLimitStorePort,
 } from '../../services/change-impact';
+import type { ProductEventEmitter } from '../../services/analytics';
 import type { AppConfig } from '../../services/config';
 import type { CoverageGap } from '../../services/coverage-packet';
 
@@ -193,4 +194,6 @@ export interface McpServerDependencies {
   rateLimiter: RateLimitStorePort;
   rateLimitConfig?: McpRateLimitConfig;
   logger?: McpLogger;
+  /** architecture.md Product Events: one event per tool result or tool error. */
+  analytics?: ProductEventEmitter;
 }

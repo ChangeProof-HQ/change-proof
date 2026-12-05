@@ -167,6 +167,17 @@ function createTestHarness(options?: {
 
   const scanProgress = createInMemoryProgressStore();
   const enqueued: ScanBatchEventPayload[] = [];
+  const events: Array<{ name: string; eventId?: string }> = [];
+  const analytics = {
+    async emit(input: unknown) {
+      const parsed = input as { eventId?: string; event: { name: string } };
+      events.push({
+        name: parsed.event.name,
+        ...(parsed.eventId ? { eventId: parsed.eventId } : {}),
+      });
+      return { ok: true as const, value: { accepted: true } };
+    },
+  };
   const asyncDispatcher: AsyncScanDispatcherPort = {
     async enqueueScanBatch(payload) {
       enqueued.push(payload);
@@ -229,6 +240,7 @@ function createTestHarness(options?: {
   let idSeq = 0;
   const service = createChangeImpactService({
     db,
+    analytics,
     configRules: createSqlConfigRulePort(db),
     discovery,
     registryDiscovery,
@@ -253,6 +265,7 @@ function createTestHarness(options?: {
     service,
     scanProgress,
     enqueued,
+    events,
     setProbeStatus(ref: string, status: 'available' | 'restricted' | 'missing' | 'unavailable') {
       probeAccessOverride = { ...probeAccessOverride, [ref]: status };
     },
@@ -387,6 +400,78 @@ describe('ChangeImpactService', () => {
     if (!otherTenant.ok) {
       expect(otherTenant.error.code).toBe('NOT_FOUND');
     }
+  });
+
+  it('emits change, scan, and disposition product events at their trigger points', async () => {
+    const harness = createTestHarness({
+      directCandidates: [
+        {
+          artifactType: 'jira_work_item',
+          artifactRef: 'ENG-501',
+          relationships: ['implements'],
+          source: 'link_scan',
+        },
+      ],
+    });
+
+    const created = await harness.service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'evt-1',
+      jiraIssueKey: 'ECO-30',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Telemetry change',
+      description: 'Emits events',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Telemetry',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    if (!created.ok) throw new Error('Expected change creation');
+
+    const artifact = await harness.service.addManualArtifact({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'evt-2',
+      changeId: created.value.id,
+      artifactType: 'confluence_page',
+      artifactRef: 'page-1',
+      relationships: ['documents'],
+      severity: 'medium',
+    });
+    if (!artifact.ok) throw new Error('Expected manual artifact');
+
+    const scan = await harness.service.startScan({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'evt-3',
+      changeId: created.value.id,
+    });
+    if (!scan.ok) throw new Error('Expected scan start');
+    while (harness.enqueued.length > 0) {
+      const batch = harness.enqueued.shift();
+      if (batch) await harness.service.processScanBatch(batch);
+    }
+
+    const disposition = await harness.service.updateArtifactDisposition({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'evt-4',
+      changeId: created.value.id,
+      artifactId: artifact.value.id,
+      disposition: 'affected',
+      severity: 'high',
+    });
+    expect(disposition.ok).toBe(true);
+
+    const names = harness.events.map((event) => event.name);
+    expect(names).toContain('change_created');
+    expect(names).toContain('scan_started');
+    expect(names).toContain('scan_completed');
+    expect(names).toContain('artifact_disposition_set');
+    expect(names.filter((name) => name === 'scan_completed')).toHaveLength(1);
   });
 
   it('notifies the change owner when a scan finishes, not before (FEAT-012)', async () => {

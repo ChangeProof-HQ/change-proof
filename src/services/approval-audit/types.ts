@@ -3,6 +3,7 @@
  * Specs: FEAT-005, schema.md (ApprovalRecord, AuditEvent), architecture.md, NFR-010, NFR-021, NFR-024, NFR-033, NFR-034.
  */
 
+import type { ProductEventEmitter } from '../analytics';
 import type {
   AccessStatus,
   AccessStatusContext,
@@ -326,6 +327,8 @@ export interface ApprovalNotificationPort {
 
 export interface ApprovalAuditServiceDependencies {
   db: SqlDatabase;
+  /** architecture.md Product Events: approval decisions emit one product event. */
+  analytics?: ProductEventEmitter;
   changePacketPort?: ApprovalChangePacketPort;
   membershipPort?: ApproverMembershipPort;
   artifactVisibilityPort?: AuditArtifactVisibilityPort;
