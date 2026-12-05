@@ -88,6 +88,10 @@ import {
   type SettingsAuthorizationPort,
   type SettingsMetadataPort,
 } from './config/resolver';
+import {
+  createAdministratorAuthorization,
+  type AdministratorPermissionProbes,
+} from './config/adminAuthorization';
 import { createCoverageResolvers } from './coverage/resolver';
 import { createNotificationResolvers } from './notifications/resolver';
 import { createTelemetryResolvers } from './telemetry/resolver';
@@ -961,12 +965,15 @@ export function createProductionRateLimitStore(): RateLimitStorePort {
   };
 }
 
-export function createProductionSettingsAuth(): SettingsAuthorizationPort {
-  return {
-    async isAdmin(): Promise<boolean> {
-      return true;
-    },
-  };
+/**
+ * Production administrator gate for settings and analytics administration.
+ * Uses the acting user's Jira `ADMINISTER` or Confluence site-admin operation
+ * (NFR-017, NFR-024, FEAT-008) and denies on every unestablished branch.
+ */
+export function createProductionSettingsAuth(
+  probes: AdministratorPermissionProbes,
+): SettingsAuthorizationPort {
+  return createAdministratorAuthorization(probes);
 }
 
 export function createProductionSettingsMetadata(jira: JiraClient): SettingsMetadataPort {
@@ -1573,7 +1580,10 @@ export function initializeProductionResolvers(): void {
   const apiProvider = createProductionForgeApiProvider();
   const integration = createIntegrationAdapter({ api: apiProvider });
 
-  const auth = createProductionSettingsAuth();
+  const auth = createProductionSettingsAuth({
+    jira: integration.jira,
+    confluence: integration.confluence,
+  });
   const metadata = createProductionSettingsMetadata(integration.jira);
   const idempotency = createInMemoryIdempotencyStore();
 

@@ -87,3 +87,25 @@ export const JIRA_METADATA_PROBE_FIXTURE = {
   id: '20001',
   key: 'ENG-42',
 };
+
+export const JIRA_MY_PERMISSIONS_ADMIN_FIXTURE = {
+  permissions: {
+    ADMINISTER: {
+      id: 'ADMINISTER',
+      key: 'ADMINISTER',
+      name: 'Administer Jira',
+      havePermission: true,
+    },
+  },
+};
+
+export const JIRA_MY_PERMISSIONS_NON_ADMIN_FIXTURE = {
+  permissions: {
+    ADMINISTER: {
+      id: 'ADMINISTER',
+      key: 'ADMINISTER',
+      name: 'Administer Jira',
+      havePermission: false,
+    },
+  },
+};

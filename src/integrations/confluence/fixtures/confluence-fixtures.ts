@@ -68,3 +68,17 @@ export const CONFLUENCE_LABELS_FIXTURE = {
   ],
   _links: {},
 };
+
+export const CONFLUENCE_CURRENT_USER_ADMIN_FIXTURE = {
+  type: 'known',
+  accountId: 'acc-maya-01',
+  displayName: 'Maya Chen',
+  operations: [{ operation: 'administer', targetType: 'application' }],
+};
+
+export const CONFLUENCE_CURRENT_USER_NON_ADMIN_FIXTURE = {
+  type: 'known',
+  accountId: 'acc-maya-01',
+  displayName: 'Maya Chen',
+  operations: [{ operation: 'read', targetType: 'space' }],
+};

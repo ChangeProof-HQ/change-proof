@@ -147,6 +147,7 @@ permissions:
     - read:page:confluence
     - read:label:confluence
     - read:space:confluence
+    - read:user:confluence
 resources:
   - key: main-ui
     path: dist

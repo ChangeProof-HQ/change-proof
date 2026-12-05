@@ -137,6 +137,19 @@ export const JiraIssuePickerSchema = z.object({
     .optional(),
 });
 
+/**
+ * Global-permission probe for the acting user (NFR-017, NFR-024).
+ * Only `havePermission` is read; an absent entry is treated as a denial.
+ */
+export const JiraMyPermissionsSchema = z.object({
+  permissions: z.record(
+    z.string(),
+    z.object({
+      havePermission: z.boolean().optional(),
+    }),
+  ),
+});
+
 export const JiraSearchJqlSchema = z.object({
   issues: z.array(
     z.object({
@@ -157,4 +170,5 @@ export type RawJiraIssueType = z.infer<typeof JiraIssueTypeSchema>;
 export type RawJiraIssue = z.infer<typeof JiraIssueSchema>;
 export type RawJiraIssueLink = z.infer<typeof JiraIssueLinkSchema>;
 export type RawJiraMetadataProbe = z.infer<typeof JiraMetadataProbeSchema>;
+export type RawJiraMyPermissions = z.infer<typeof JiraMyPermissionsSchema>;
 export type RawJiraRemoteLink = z.infer<typeof JiraRemoteLinkSchema>;

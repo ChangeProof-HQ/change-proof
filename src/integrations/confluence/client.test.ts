@@ -5,6 +5,8 @@ import { createConfluenceClient } from './client';
 import {
   CONFLUENCE_CHILD_PAGES_PAGE_1,
   CONFLUENCE_CHILD_PAGES_PAGE_2,
+  CONFLUENCE_CURRENT_USER_ADMIN_FIXTURE,
+  CONFLUENCE_CURRENT_USER_NON_ADMIN_FIXTURE,
   CONFLUENCE_LABELS_FIXTURE,
   CONFLUENCE_METADATA_PROBE_FIXTURE,
   CONFLUENCE_PAGE_FIXTURE,
@@ -48,6 +50,42 @@ describe('Confluence Cloud REST v2 adapter (FEAT-002)', () => {
     expect(children.map((c) => c.id)).toEqual(['9002', '9003']);
     expect(labels.map((l) => l.name)).toEqual(['part-eng-43', 'thermal-spec']);
     expect(calls.every((c) => c.authContext === 'user')).toBe(true);
+  });
+
+  it('grants administrator access only for the site-wide administer operation', async () => {
+    const { api, calls } = createMockForgeApi(() => ({
+      status: 200,
+      body: CONFLUENCE_CURRENT_USER_ADMIN_FIXTURE,
+    }));
+
+    const confluence = createConfluenceClient(createTransportClient({ api }));
+    const isAdmin = await confluence.hasAdministratorPermission({
+      correlationId: 'corr-conf-admin',
+    });
+
+    expect(isAdmin).toBe(true);
+    expect(calls[0]?.authContext).toBe('user');
+    expect(calls[0]?.path).toContain('/wiki/rest/api/user/current');
+    expect(calls[0]?.path).toContain('expand=operations');
+  });
+
+  it('denies administrator access for a non-admin user or absent operations', async () => {
+    const nonAdmin = createMockForgeApi(() => ({
+      status: 200,
+      body: CONFLUENCE_CURRENT_USER_NON_ADMIN_FIXTURE,
+    }));
+    const confluenceNoOperations = createConfluenceClient(
+      createTransportClient({ api: nonAdmin.api }),
+    );
+    await expect(
+      confluenceNoOperations.hasAdministratorPermission({ correlationId: 'corr-conf-3' }),
+    ).resolves.toBe(false);
+
+    const missing = createMockForgeApi(() => ({ status: 200, body: { type: 'known' } }));
+    const confluenceMissing = createConfluenceClient(createTransportClient({ api: missing.api }));
+    await expect(
+      confluenceMissing.hasAdministratorPermission({ correlationId: 'corr-conf-4' }),
+    ).resolves.toBe(false);
   });
 
   it('runs metadata probe in app context and never exposes title or body (NFR-017, NFR-034)', async () => {
