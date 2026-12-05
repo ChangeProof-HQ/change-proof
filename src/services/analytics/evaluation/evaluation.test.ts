@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createAnalyticsService,
+  findEvaluationDataset,
   type AnalyticsService,
   type EvaluationAuditPort,
   type EvaluationModelPort,
@@ -23,6 +24,20 @@ const NOW = '2026-12-05T09:00:00.000Z';
 const CLOUD = 'cloud-1';
 const ACCOUNT = 'acc-admin';
 const PINNED = 'claude-sonnet-4-6';
+
+const DRAFTING_DATASET = findEvaluationDataset('assessment_drafting');
+const QA_DATASET = findEvaluationDataset('agent_qa');
+if (!DRAFTING_DATASET || !QA_DATASET) {
+  throw new Error('Evaluation datasets are missing from the generated module.');
+}
+const DRAFTING_CASES = DRAFTING_DATASET.cases.map((datasetCase) => datasetCase.id);
+const QA_CASES = QA_DATASET.cases.map((datasetCase) => datasetCase.id);
+const DRAFTING_VERSION = DRAFTING_DATASET.version;
+const DRAFTING_RUBRIC = DRAFTING_DATASET.rubricRevision;
+const DRAFTING_METRIC = DRAFTING_DATASET.metricName;
+const DRAFTING_THRESHOLD = DRAFTING_DATASET.threshold;
+const QA_VERSION = QA_DATASET.version;
+const QA_RUBRIC = QA_DATASET.rubricRevision;
 
 function createSqliteTestDb(): { db: SqlDatabase; raw: DatabaseSync } {
   const raw = new DatabaseSync(':memory:');
@@ -171,7 +186,7 @@ function runInput(overrides: Record<string, unknown> = {}) {
 }
 
 function draftingScores(overrides: Record<string, number> = {}) {
-  return ['draft-001', 'draft-002', 'draft-003'].map((caseId) => ({
+  return DRAFTING_CASES.map((caseId) => ({
     caseId,
     reviewerRole: 'manufacturing_engineer',
     score: overrides[caseId] ?? 1,
@@ -184,8 +199,8 @@ function ingestInput(overrides: Record<string, unknown> = {}) {
     accountId: ACCOUNT,
     correlationId: 'corr-1',
     capability: 'assessment_drafting',
-    datasetVersion: '1.0.0',
-    rubricRevision: 'rubric-drafting-v1',
+    datasetVersion: DRAFTING_VERSION,
+    rubricRevision: DRAFTING_RUBRIC,
     scores: draftingScores(),
     idempotencyKey: 'ingest-1',
     ...overrides,
@@ -213,8 +228,8 @@ describe('Forge-hosted evaluation runner', () => {
     if (!result.ok) return;
 
     expect(result.value.modelId).toBe(PINNED);
-    expect(result.value.caseCount).toBe(3);
-    expect(result.value.datasetVersion).toBe('1.0.0');
+    expect(result.value.caseCount).toBe(DRAFTING_CASES.length);
+    expect(result.value.datasetVersion).toBe(DRAFTING_VERSION);
     expect(result.value.runId).toMatch(/^eval-/);
     expect(result.value).not.toHaveProperty('status');
 
@@ -223,9 +238,9 @@ describe('Forge-hosted evaluation runner', () => {
       cases: Array<{ caseId: string; structuredValidation: { valid: boolean } }>;
     };
     expect(artifact.nfrStatusClaimed).toBe(false);
-    expect(artifact.cases).toHaveLength(3);
+    expect(artifact.cases).toHaveLength(DRAFTING_CASES.length);
     expect(artifact.cases[0]?.structuredValidation.valid).toBe(true);
-    expect(harness.modelPort.runCase).toHaveBeenCalledTimes(3);
+    expect(harness.modelPort.runCase).toHaveBeenCalledTimes(DRAFTING_CASES.length);
     expect(evaluationRuns(harness.raw)).toHaveLength(0);
     expect(harness.audit.recordEvaluationEvent).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'evaluation_run', targetId: result.value.runId }),
@@ -314,12 +329,12 @@ describe('Human score ingestion', () => {
 
     expect(result.value).toMatchObject({
       capability: 'assessment_drafting',
-      datasetVersion: '1.0.0',
-      caseCount: 3,
-      passCount: 3,
-      metricName: 'grounded_claim_accuracy',
+      datasetVersion: DRAFTING_VERSION,
+      caseCount: DRAFTING_CASES.length,
+      passCount: DRAFTING_CASES.length,
+      metricName: DRAFTING_METRIC,
       metricValue: 1,
-      threshold: 0.95,
+      threshold: DRAFTING_THRESHOLD,
       status: 'pass',
       duplicate: false,
     });
@@ -329,12 +344,12 @@ describe('Human score ingestion', () => {
     expect(rows[0]).toMatchObject({
       model_id: PINNED,
       capability: 'assessment_drafting',
-      dataset_version: '1.0.0',
-      case_count: 3,
-      pass_count: 3,
-      metric_name: 'grounded_claim_accuracy',
+      dataset_version: DRAFTING_VERSION,
+      case_count: DRAFTING_CASES.length,
+      pass_count: DRAFTING_CASES.length,
+      metric_name: DRAFTING_METRIC,
       metric_value: 1,
-      threshold: 0.95,
+      threshold: DRAFTING_THRESHOLD,
       status: 'pass',
       run_by: ACCOUNT,
     });
@@ -349,15 +364,24 @@ describe('Human score ingestion', () => {
   });
 
   it('computes a failing metric below the NFR threshold', async () => {
+    const failingCase = DRAFTING_CASES[DRAFTING_CASES.length - 1] ?? 'missing-case';
     const result = await harness.service.ingestEvaluationScores(
-      ingestInput({ scores: draftingScores({ 'draft-003': 0 }), idempotencyKey: 'ingest-fail' }),
+      ingestInput({
+        scores: draftingScores({ [failingCase]: 0 }),
+        idempotencyKey: 'ingest-fail',
+      }),
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.passCount).toBe(2);
-    expect(result.value.metricValue).toBe(0.6667);
+    const expectedPassCount = DRAFTING_CASES.length - 1;
+    const expectedMetric = Number((expectedPassCount / DRAFTING_CASES.length).toFixed(4));
+    expect(result.value.passCount).toBe(expectedPassCount);
+    expect(result.value.metricValue).toBe(expectedMetric);
     expect(result.value.status).toBe('fail');
-    expect(evaluationRuns(harness.raw)[0]).toMatchObject({ status: 'fail', pass_count: 2 });
+    expect(evaluationRuns(harness.raw)[0]).toMatchObject({
+      status: 'fail',
+      pass_count: expectedPassCount,
+    });
   });
 
   it('rejects a duplicated reviewer score without writing a run', async () => {
@@ -380,12 +404,13 @@ describe('Human score ingestion', () => {
     const result = await harness.service.ingestEvaluationScores(
       ingestInput({
         capability: 'agent_qa',
-        datasetVersion: '1.0.0',
-        rubricRevision: 'rubric-qa-v1',
-        scores: [
-          { caseId: 'qa-001', reviewerRole: 'quality_manager', score: 1 },
-          { caseId: 'qa-002', reviewerRole: 'quality_manager', score: 1 },
-        ],
+        datasetVersion: QA_VERSION,
+        rubricRevision: QA_RUBRIC,
+        scores: QA_CASES.map((caseId) => ({
+          caseId,
+          reviewerRole: 'quality_manager',
+          score: 1,
+        })),
         idempotencyKey: 'ingest-missing-role',
       }),
     );
@@ -403,24 +428,23 @@ describe('Human score ingestion', () => {
     const input = (scores: Array<{ caseId: string; reviewerRole: string; score: number }>) =>
       ingestInput({
         capability: 'agent_qa',
-        datasetVersion: '1.0.0',
-        rubricRevision: 'rubric-qa-v1',
+        datasetVersion: QA_VERSION,
+        rubricRevision: QA_RUBRIC,
         scores,
         idempotencyKey: 'ingest-qa',
       });
 
-    const complete = [
-      { caseId: 'qa-001', reviewerRole: 'quality_manager', score: 1 },
-      { caseId: 'qa-001', reviewerRole: 'manufacturing_engineer', score: 1 },
-      { caseId: 'qa-002', reviewerRole: 'quality_manager', score: 1 },
-      { caseId: 'qa-002', reviewerRole: 'manufacturing_engineer', score: 1 },
-    ];
+    const complete = QA_CASES.flatMap((caseId) => [
+      { caseId, reviewerRole: 'quality_manager', score: 1 },
+      { caseId, reviewerRole: 'manufacturing_engineer', score: 1 },
+    ]);
     const passed = await harness.service.ingestEvaluationScores(input(complete));
     expect(passed.ok).toBe(true);
     if (passed.ok) expect(passed.value.status).toBe('pass');
 
+    const lowCase = QA_CASES[0] ?? 'missing-case';
     const oneLowRole = complete.map((entry) =>
-      entry.caseId === 'qa-002' && entry.reviewerRole === 'manufacturing_engineer'
+      entry.caseId === lowCase && entry.reviewerRole === 'manufacturing_engineer'
         ? { ...entry, score: 0.5 }
         : entry,
     );
@@ -429,7 +453,7 @@ describe('Human score ingestion', () => {
     );
     expect(failed.ok).toBe(true);
     if (failed.ok) {
-      expect(failed.value.passCount).toBe(1);
+      expect(failed.value.passCount).toBe(QA_CASES.length - 1);
       expect(failed.value.status).toBe('fail');
     }
   });
