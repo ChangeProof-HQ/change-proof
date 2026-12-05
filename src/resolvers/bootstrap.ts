@@ -146,10 +146,11 @@ const DDL_STATEMENTS = [
     supplier_id VARCHAR(48) NOT NULL,
     role VARCHAR(32) NOT NULL,
     status VARCHAR(32) NOT NULL,
+    approved_at VARCHAR(32),
     created_at VARCHAR(32) NOT NULL,
-    updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
-    UNIQUE KEY idx_part_supplier_link_unique (cloud_id, part_id, supplier_id)
+    KEY idx_part_supplier_link_cloud_part (cloud_id, part_id, status),
+    KEY idx_part_supplier_link_cloud_supplier (cloud_id, supplier_id, status)
   )`,
   `CREATE TABLE IF NOT EXISTS certification_record (
     cloud_id VARCHAR(64) NOT NULL,
@@ -173,6 +174,9 @@ const DDL_STATEMENTS = [
     created_at VARCHAR(32) NOT NULL,
     updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
+    KEY idx_certification_record_cloud_part (cloud_id, part_id, status),
+    KEY idx_certification_record_cloud_supplier (cloud_id, supplier_id, status),
+    KEY idx_certification_record_cloud_expires (cloud_id, status, expires_at),
     KEY idx_certification_record_cloud_document (cloud_id, document_status)
   )`,
   `CREATE TABLE IF NOT EXISTS change_record (
@@ -181,7 +185,7 @@ const DDL_STATEMENTS = [
     jira_issue_key VARCHAR(32) NOT NULL,
     project_id VARCHAR(32) NOT NULL,
     title VARCHAR(512) NOT NULL,
-    description TEXT,
+    description TEXT NOT NULL,
     change_type VARCHAR(32) NOT NULL,
     part_id VARCHAR(64),
     reason TEXT NOT NULL,
@@ -221,13 +225,15 @@ const DDL_STATEMENTS = [
     rationale TEXT,
     decided_by VARCHAR(128),
     decided_at VARCHAR(32),
+    disposition_due_at VARCHAR(32),
     last_verified_at VARCHAR(32),
     source VARCHAR(32) NOT NULL,
     created_at VARCHAR(32) NOT NULL,
     updated_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
     KEY idx_impact_artifact_cloud_change_disp (cloud_id, change_id, disposition),
-    KEY idx_impact_artifact_cloud_change_access (cloud_id, change_id, access_status)
+    KEY idx_impact_artifact_cloud_change_access (cloud_id, change_id, access_status),
+    KEY idx_impact_artifact_cloud_due (cloud_id, disposition_due_at)
   )`,
   `CREATE TABLE IF NOT EXISTS coverage_run (
     cloud_id VARCHAR(64) NOT NULL,
@@ -298,6 +304,7 @@ const DDL_STATEMENTS = [
     packet_version INT NOT NULL,
     created_at VARCHAR(32) NOT NULL,
     PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_approval_record_cloud_change_version_actor_role (cloud_id, change_id, packet_version, approver_id, role),
     KEY idx_approval_record_cloud_change_version (cloud_id, change_id, packet_version, decided_at),
     KEY idx_approval_record_cloud_packet (cloud_id, packet_id)
   )`,
@@ -317,7 +324,65 @@ const DDL_STATEMENTS = [
     PRIMARY KEY (cloud_id, id),
     KEY idx_audit_event_cloud_occurred (cloud_id, occurred_at),
     KEY idx_audit_event_cloud_actor (cloud_id, actor_id, occurred_at),
+    KEY idx_audit_event_cloud_target (cloud_id, target_type, target_id, occurred_at),
+    KEY idx_audit_event_cloud_action_occurred (cloud_id, action, occurred_at),
     KEY idx_audit_event_cloud_change (cloud_id, change_id, occurred_at)
+  )`,
+  `CREATE TABLE IF NOT EXISTS evaluation_run (
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    model_id VARCHAR(100) NOT NULL,
+    capability VARCHAR(64) NOT NULL,
+    dataset_version VARCHAR(50) NOT NULL,
+    case_count INT NOT NULL,
+    pass_count INT NOT NULL,
+    metric_name VARCHAR(100) NOT NULL,
+    metric_value DOUBLE NOT NULL,
+    threshold DOUBLE NOT NULL,
+    status VARCHAR(32) NOT NULL,
+    run_by VARCHAR(128) NOT NULL,
+    run_at VARCHAR(32) NOT NULL,
+    notes TEXT,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_evaluation_run_cloud_cap_run_at (cloud_id, capability, run_at)
+  )`,
+  // FEAT-012: notification persistence and per-user channel preference. These mirror
+  // migrations/0003_notifications_and_disposition_due.sql column-for-column (NFR-021);
+  // migrations/tests/runtime_ddl_parity.test.ts fails the build when they drift.
+  `CREATE TABLE IF NOT EXISTS notification_preference (
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    user_id VARCHAR(128) NOT NULL,
+    channel VARCHAR(16) NOT NULL CHECK (channel IN ('email', 'in_app', 'both')),
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    UNIQUE KEY idx_notification_preference_cloud_user (cloud_id, user_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS notification (
+    cloud_id VARCHAR(64) NOT NULL,
+    id VARCHAR(64) NOT NULL,
+    recipient_id VARCHAR(128) NOT NULL,
+    notification_type VARCHAR(64) NOT NULL CHECK (notification_type IN ('disposition_reminder', 'disposition_overdue', 'certification_expiring', 'certification_renewed', 'approval_request', 'approval_decision', 'drift_detected', 'scan_complete')),
+    channel VARCHAR(16) NOT NULL CHECK (channel IN ('in_app', 'email')),
+    change_id VARCHAR(64),
+    artifact_id VARCHAR(64),
+    certification_id VARCHAR(64),
+    packet_id VARCHAR(64),
+    approval_id VARCHAR(64),
+    deduplication_key VARCHAR(500) NOT NULL,
+    delivery_status VARCHAR(32) NOT NULL CHECK (delivery_status IN ('queued', 'delivered', 'failed')),
+    attempt_count INT NOT NULL CHECK (attempt_count >= 0),
+    last_attempt_at VARCHAR(32),
+    next_retry_at VARCHAR(32),
+    failure_reason TEXT,
+    read_at VARCHAR(32),
+    created_at VARCHAR(32) NOT NULL,
+    updated_at VARCHAR(32) NOT NULL,
+    PRIMARY KEY (cloud_id, id),
+    KEY idx_notification_cloud_recipient_channel (cloud_id, recipient_id, channel, deduplication_key, created_at),
+    KEY idx_notification_cloud_recipient_read (cloud_id, recipient_id, read_at, created_at),
+    KEY idx_notification_cloud_email_retry (cloud_id, channel, delivery_status, next_retry_at)
   )`,
 ];
 
@@ -333,6 +398,24 @@ const MIGRATION_STATEMENTS: string[] = [
   'ALTER TABLE packet ADD COLUMN approval_due_at VARCHAR(32) NULL',
   'ALTER TABLE supplier_record ADD COLUMN jira_issue_key VARCHAR(32) NULL',
   'ALTER TABLE supplier_record ADD COLUMN confluence_page_id VARCHAR(64) NULL',
+  // FEAT-012: due dates and link approval dates the initial runtime DDL omitted. Existing
+  // installations get them through these ALTERs because CREATE TABLE IF NOT EXISTS is a no-op
+  // on a table that already exists (NFR-021).
+  'ALTER TABLE impact_artifact ADD COLUMN disposition_due_at VARCHAR(32) NULL',
+  'ALTER TABLE part_supplier_link ADD COLUMN approved_at VARCHAR(32) NULL',
+  // PartSupplierLink drops the unused updated_at column in the migration chain; older runtime
+  // tables still carry it as NOT NULL and registry inserts never supply a value, so relax it.
+  'ALTER TABLE part_supplier_link MODIFY COLUMN updated_at VARCHAR(32) NULL',
+  'CREATE INDEX idx_impact_artifact_cloud_due ON impact_artifact (cloud_id, disposition_due_at)',
+  // Index parity with migrations/0001 and 0002 for tables created before those keys existed.
+  'CREATE INDEX idx_part_supplier_link_cloud_part ON part_supplier_link (cloud_id, part_id, status)',
+  'CREATE INDEX idx_part_supplier_link_cloud_supplier ON part_supplier_link (cloud_id, supplier_id, status)',
+  'CREATE INDEX idx_certification_record_cloud_part ON certification_record (cloud_id, part_id, status)',
+  'CREATE INDEX idx_certification_record_cloud_supplier ON certification_record (cloud_id, supplier_id, status)',
+  'CREATE INDEX idx_certification_record_cloud_expires ON certification_record (cloud_id, status, expires_at)',
+  'CREATE UNIQUE INDEX idx_approval_record_cloud_change_version_actor_role ON approval_record (cloud_id, change_id, packet_version, approver_id, role)',
+  'CREATE INDEX idx_audit_event_cloud_target ON audit_event (cloud_id, target_type, target_id, occurred_at)',
+  'CREATE INDEX idx_audit_event_cloud_action_occurred ON audit_event (cloud_id, action, occurred_at)',
   // Registry schema alignment for installations created before the certification record
   // carried scope targets, issue dates, and the persisted document review (FEAT-010).
   'ALTER TABLE certification_record MODIFY COLUMN name VARCHAR(255) NULL',
@@ -379,7 +462,7 @@ export function createProductionSqlDatabase(): SqlDatabase {
   let initPromise: Promise<void> | null = null;
   const logger = createLogger({ correlationId: 'bootstrap-sql', resolver: 'ForgeSqlDatabase' });
 
-  const SCHEMA_KVS_KEY = 'schema_initialized_v4_3';
+  const SCHEMA_KVS_KEY = 'schema_initialized_v4_4';
 
   async function executeDdlWithRetry(
     statement: string,
