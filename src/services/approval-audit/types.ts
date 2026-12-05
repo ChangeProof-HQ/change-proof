@@ -76,13 +76,7 @@ export type AuditAction =
   | 'access_status_changed';
 
 export type AuditTargetType =
-  | 'change'
-  | 'artifact'
-  | 'gap'
-  | 'packet'
-  | 'config'
-  | 'certification'
-  | 'evaluation';
+  'change' | 'artifact' | 'gap' | 'packet' | 'config' | 'certification' | 'evaluation';
 
 export interface AuditEvent {
   id: string;
