@@ -1204,15 +1204,16 @@ export function getProductionServices(): ProductionServices {
           },
         };
       }
-      // The audit catalog has no evaluation action; the model-quality gate is
-      // recorded as a configuration change with the run id as its target.
+      // schema.md AuditEvent: evaluation actions target the evaluation run, not the
+      // installation configuration, so the trail distinguishes model-quality work
+      // from a settings change.
       return approvalAuditForEvaluation.appendAuditEvent(
         {
           cloudId: params.cloudId,
           actorId: params.actorId,
           correlationId: params.correlationId,
-          action: 'config_changed',
-          targetType: 'config',
+          action: params.event,
+          targetType: 'evaluation',
           targetId: params.targetId,
           reason: `model_${params.event}`,
           ...(params.summary ? { afterValue: params.summary } : {}),

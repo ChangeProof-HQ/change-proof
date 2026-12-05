@@ -624,4 +624,124 @@ describe('ApprovalAuditService (FEAT-005)', () => {
       'id,changeId,actorId,action,targetType,targetId,beforeValue,afterValue,reason,correlationId,occurredAt',
     );
   });
+
+  it('records evaluation actions against the evaluation target and returns them in search and export', async () => {
+    // schema.md AuditEvent: evaluation_run and evaluation_scores_ingested are
+    // administrator-only model-quality actions targeting the evaluation run id.
+    // The shipped runtime DDL (bootstrap DDL_STATEMENTS) declares no enum CHECK on
+    // audit_event; the SQLite invariant fixture adds one from the frozen 0001
+    // migration. Disable it here so this service test exercises the production
+    // table shape for the two widened enum values.
+    raw.exec('PRAGMA ignore_check_constraints = ON');
+    try {
+      const service = makeService();
+
+      const run = await service.appendAuditEvent({
+        cloudId: 'cloud-1',
+        actorId: 'acct-admin',
+        correlationId: 'corr-eval-run',
+        action: 'evaluation_run',
+        targetType: 'evaluation',
+        targetId: 'evalrun-1',
+        reason: 'model_evaluation_run',
+      });
+      expect(run.ok).toBe(true);
+      if (!run.ok) return;
+      expect(run.value.action).toBe('evaluation_run');
+      expect(run.value.targetType).toBe('evaluation');
+
+      const ingest = await service.appendAuditEvent({
+        cloudId: 'cloud-1',
+        actorId: 'acct-admin',
+        correlationId: 'corr-eval-ingest',
+        action: 'evaluation_scores_ingested',
+        targetType: 'evaluation',
+        targetId: 'evalrun-1',
+        reason: 'model_evaluation_scores_ingested',
+      });
+      expect(ingest.ok).toBe(true);
+
+      const byAction = await service.listAuditEvents({
+        cloudId: 'cloud-1',
+        correlationId: 'corr-search-action',
+        action: 'evaluation_run',
+        targetType: 'evaluation',
+      });
+      expect(byAction.ok).toBe(true);
+      if (!byAction.ok) return;
+      expect(byAction.value.items).toHaveLength(1);
+      expect(byAction.value.items[0]?.targetType).toBe('evaluation');
+      expect(byAction.value.items[0]?.targetId).toBe('evalrun-1');
+
+      const byTarget = await service.listAuditEvents({
+        cloudId: 'cloud-1',
+        correlationId: 'corr-search-target',
+        targetType: 'evaluation',
+        targetId: 'evalrun-1',
+      });
+      expect(byTarget.ok).toBe(true);
+      if (!byTarget.ok) return;
+      expect(byTarget.value.items.map((item) => item.action).sort()).toEqual([
+        'evaluation_run',
+        'evaluation_scores_ingested',
+      ]);
+
+      const exported = await service.exportAuditCsv({
+        cloudId: 'cloud-1',
+        actorId: 'acct-admin',
+        correlationId: 'corr-export-eval',
+        action: 'evaluation_scores_ingested',
+        targetType: 'evaluation',
+      });
+      expect(exported.ok).toBe(true);
+      if (!exported.ok) return;
+      expect(exported.value.csv).toContain('evaluation_scores_ingested');
+      expect(exported.value.csv).toContain('evaluation');
+      expect(exported.value.csv).toContain('evalrun-1');
+    } finally {
+      raw.exec('PRAGMA ignore_check_constraints = OFF');
+    }
+  });
+
+  it('blocks an evaluation audit append when the audit store is unavailable', async () => {
+    // architecture.md: an evaluation action is blocked when its audit event cannot be written.
+    const failingExec: SqlExecutor = {
+      query: db.query,
+      async execute(sql, params) {
+        if (sql.includes('INSERT INTO audit_event')) {
+          throw new Error('SQLITE_BUSY: audit store unavailable');
+        }
+        return db.execute(sql, params);
+      },
+    };
+    const failingDb: SqlDatabase = {
+      ...failingExec,
+      async withTransaction<T>(fn: (tx: SqlExecutor) => Promise<T>): Promise<T> {
+        return db.withTransaction(() => fn(failingExec));
+      },
+    };
+    const service = createApprovalAuditService({
+      db: failingDb,
+      now: () => '2026-01-15T12:00:00.000Z',
+      generateId: () => `id-${++idSeq}`,
+    });
+
+    const res = await service.appendAuditEvent({
+      cloudId: 'cloud-1',
+      actorId: 'acct-admin',
+      correlationId: 'corr-eval-fail',
+      action: 'evaluation_run',
+      targetType: 'evaluation',
+      targetId: 'evalrun-1',
+    });
+
+    expect(res.ok).toBe(false);
+    if (res.ok) return;
+    expect(res.error.code).toBe('AUDIT_UNAVAILABLE');
+
+    const count = raw
+      .prepare('SELECT COUNT(*) AS c FROM audit_event WHERE cloud_id = ?')
+      .get('cloud-1') as { c: number };
+    expect(count.c).toBe(0);
+  });
 });
