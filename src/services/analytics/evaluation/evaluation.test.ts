@@ -700,6 +700,15 @@ describe('Human score ingestion', () => {
     if (!result.ok) {
       expect(result.error.details?.some((detail) => detail.path === 'notes')).toBe(true);
     }
+
+    const sheet = draftingSheet();
+    sheet.scores = sheet.scores.map((entry, index) =>
+      index === 0 ? { ...entry, notes: `Scored by ${entry.reviewerReference}` } : entry,
+    );
+    const entryNote = await harness.service.ingestEvaluationScores(
+      ingestInput({ sheets: [sheet], idempotencyKey: 'ingest-entry-note-leak' }),
+    );
+    expect(entryNote.ok).toBe(false);
   });
 
   it('keeps reviewer references out of rows, results, logs, and audit payloads', async () => {

@@ -137,6 +137,12 @@ function requiredRoleSet(capability: EvaluationDatasetCapability): Set<Evaluatio
   return new Set(REVIEWER_COVERAGE[capability].map((requirement) => requirement.role));
 }
 
+/** True when `value` appears in `text` as a whole token, not inside another word. */
+function containsToken(text: string, value: string): boolean {
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`).test(text);
+}
+
 /**
  * Validates one capability's sheets against the datasets its metrics draw on.
  * Rejects an unknown case or dataset, a version or rubric mismatch, a duplicate
@@ -290,15 +296,29 @@ export function validateScoreSheets(params: {
     }
   }
 
-  if (params.notes) {
-    const references = new Set(
-      sheets.flatMap((sheet) => sheet.scores.map((s) => s.reviewerReference)),
-    );
-    if ([...references].some((reference) => params.notes?.includes(reference))) {
-      details.push({
-        path: 'notes',
-        message: 'Evaluation notes must not contain a reviewer reference.',
-      });
+  const references = new Set(
+    sheets.flatMap((sheet) => sheet.scores.map((score) => score.reviewerReference)),
+  );
+  if (
+    params.notes &&
+    [...references].some((reference) => containsToken(params.notes ?? '', reference))
+  ) {
+    details.push({
+      path: 'notes',
+      message: 'Evaluation notes must not contain a reviewer reference.',
+    });
+  }
+  for (const sheet of sheets) {
+    for (const entry of sheet.scores) {
+      if (
+        entry.notes &&
+        [...references].some((reference) => containsToken(entry.notes ?? '', reference))
+      ) {
+        details.push({
+          path: `sheets[${sheet.datasetId}].scores[${entry.caseId}].notes`,
+          message: 'Score notes must not contain a reviewer reference.',
+        });
+      }
     }
   }
 
