@@ -510,6 +510,167 @@ describe('CoveragePacketService — CCB Packet, Versioning & PDF Export (FEAT-00
     expect(overrideEvent?.afterStatus).toBe('issued');
   });
 
+  it('blocks a packet generated while coverage is already stale and records the override exactly once (FEAT-011)', async () => {
+    const { db, raw } = createMigrationTestDb();
+    seedChangeAndRun(raw);
+
+    const clock = '2026-02-01T10:00:00.000Z';
+    const reason = 'Board accepted the stale register on 2026-02-01.';
+
+    // Drift marked the change stale before the packet existed, so the packet
+    // snapshot matches the latest run and supersession detection stays false.
+    const state = {
+      change: makeChange({ coverageStatus: 'stale' }),
+      artifacts: [makeArtifact({ updatedAt: '2026-01-15T00:00:00.000Z' })],
+      latestRun: { runId: 'run-1', status: 'complete' as CoverageRunStatus, partialReasons: [] },
+    };
+    const auditEvents: Array<Parameters<PacketAuditPort['recordPacketEvent']>[0]> = [];
+
+    const service = createCoveragePacketService({
+      db,
+      ...makePorts(state),
+      packetAuditPort: {
+        async recordPacketEvent(params) {
+          auditEvents.push(params);
+          return { ok: true, value: undefined };
+        },
+      },
+      now: () => clock,
+      generateId: () => 'id-1',
+    });
+
+    const generated = await service.generatePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(generated.ok).toBe(true);
+    if (!generated.ok) return;
+    expect(generated.value.isStale).toBe(true);
+    expect(generated.value.isSuperseded).toBe(false);
+
+    const blocked = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe('CONFLICT');
+      expect(blocked.error.message).toMatch(/stale|override/i);
+    }
+
+    const overridden = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+      staleOverrideReason: reason,
+    });
+    expect(overridden.ok).toBe(true);
+    if (!overridden.ok) return;
+    expect(overridden.value.packet.status).toBe('issued');
+    expect(overridden.value.isStale).toBe(true);
+    expect(overridden.value.isSuperseded).toBe(false);
+
+    const reasonEvents = auditEvents.filter((event) => event.reason === reason);
+    expect(reasonEvents).toHaveLength(1);
+    expect(reasonEvents[0]?.action).toBe('packet_issued');
+    expect(reasonEvents[0]?.afterStatus).toBe('issued');
+  });
+
+  it('blocks issuing a superseded non-stale packet without an override reason (FEAT-011)', async () => {
+    const { db, raw } = createMigrationTestDb();
+    seedChangeAndRun(raw);
+
+    let clock = '2026-02-01T10:00:00.000Z';
+    const state = {
+      change: makeChange(),
+      artifacts: [makeArtifact()],
+      latestRun: { runId: 'run-1', status: 'complete' as CoverageRunStatus, partialReasons: [] },
+    };
+
+    const service = createCoveragePacketService({
+      db,
+      ...makePorts(state),
+      now: () => clock,
+      generateId: () => 'id-1',
+    });
+
+    const generated = await service.generatePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(generated.ok).toBe(true);
+
+    // The implementation date moves after generation; coverage is still complete.
+    clock = '2026-02-01T11:00:00.000Z';
+    state.change = makeChange({
+      implementationDate: '2026-09-01',
+      updatedAt: '2026-02-01T10:30:00.000Z',
+    });
+
+    const blocked = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(blocked.ok).toBe(false);
+    if (!blocked.ok) {
+      expect(blocked.error.code).toBe('CONFLICT');
+      expect(blocked.error.message).toMatch(/stale|override/i);
+    }
+
+    const packetRes = await service.listPackets({ cloudId: 'cloud-1', changeId: 'chg-1' });
+    expect(packetRes.ok).toBe(true);
+    if (!packetRes.ok) return;
+    expect(packetRes.value[0]?.status).toBe('superseded');
+  });
+
+  it('issues a non-stale packet without an override reason (FEAT-011)', async () => {
+    const { db, raw } = createMigrationTestDb();
+    seedChangeAndRun(raw);
+
+    const auditEvents: Array<Parameters<PacketAuditPort['recordPacketEvent']>[0]> = [];
+    const service = createCoveragePacketService({
+      db,
+      ...makePorts({
+        change: makeChange(),
+        artifacts: [makeArtifact()],
+        latestRun: { runId: 'run-1', status: 'complete', partialReasons: [] },
+      }),
+      packetAuditPort: {
+        async recordPacketEvent(params) {
+          auditEvents.push(params);
+          return { ok: true, value: undefined };
+        },
+      },
+      now: () => '2026-02-01T10:00:00.000Z',
+      generateId: () => 'id-1',
+    });
+
+    const generated = await service.generatePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(generated.ok).toBe(true);
+
+    const issued = await service.issuePacket({
+      cloudId: 'cloud-1',
+      accountId: 'acc-darius',
+      changeId: 'chg-1',
+    });
+    expect(issued.ok).toBe(true);
+    if (!issued.ok) return;
+    expect(issued.value.packet.status).toBe('issued');
+    expect(issued.value.isStale).toBe(false);
+
+    const issuedEvents = auditEvents.filter((event) => event.action === 'packet_issued');
+    expect(issuedEvents).toHaveLength(1);
+    expect(issuedEvents[0]?.reason).toBeUndefined();
+  });
+
   it('shows Conditional banner, redacts restricted/missing artifacts, warns on retrospective dates, and marks missing parts', async () => {
     const { db, raw } = createMigrationTestDb();
     seedChangeAndRun(raw);
