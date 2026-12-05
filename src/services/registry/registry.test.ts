@@ -686,6 +686,110 @@ describe('RegistryService', () => {
     }
   });
 
+  it('marks a supplier At risk for Expired and Incorrect document but not Superseded (FEAT-010)', async () => {
+    async function supplierAtRisk(supplierId: string): Promise<boolean> {
+      const detail = await service.getSupplier({ cloudId: CLOUD, supplierId });
+      expect(detail.ok).toBe(true);
+      if (!detail.ok) throw new Error(detail.error.message);
+      return detail.value.atRisk;
+    }
+
+    async function recordCertificate(supplierId: string, certificateNumber: string, expiresAt: string) {
+      const created = await service.createCertification({
+        cloudId: CLOUD,
+        accountId: 'acc-sam',
+        certificationType: 'iso_9001',
+        certificateNumber,
+        scope: 'supplier',
+        supplierId,
+        issuedAt: '2025-01-01',
+        expiresAt,
+        evidenceUrl: `https://docs.example/${certificateNumber}.pdf`,
+        verifiedBy: 'acc-sam',
+        verifiedAt: FIXED_NOW,
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) throw new Error(created.error.message);
+      return created.value;
+    }
+
+    async function flagIncorrect(certificationId: string): Promise<void> {
+      const flagged = await service.flagCertificationDocument({
+        cloudId: CLOUD,
+        accountId: 'acc-maya',
+        certificationId,
+        documentIssue: 'wrong_supplier',
+      });
+      expect(flagged.ok).toBe(true);
+    }
+
+    // A verified, unflagged certificate inside its window keeps the supplier out of risk.
+    const validOnly = await createSupplier({ supplierCode: 'SUP-VALID' });
+    await recordCertificate(validOnly.id, 'ISO-VALID', '2027-01-01');
+    expect(await supplierAtRisk(validOnly.id)).toBe(false);
+
+    // An Expired certificate makes the supplier At risk.
+    const expiredOnly = await createSupplier({ supplierCode: 'SUP-EXPIRED' });
+    await recordCertificate(expiredOnly.id, 'ISO-EXPIRED', '2026-01-10');
+    expect(await supplierAtRisk(expiredOnly.id)).toBe(true);
+
+    // An Incorrect document certificate makes the supplier At risk even while Valid.
+    const incorrectOnly = await createSupplier({ supplierCode: 'SUP-INCORRECT' });
+    const incorrectlyFlagged = await recordCertificate(
+      incorrectOnly.id,
+      'ISO-INCORRECT',
+      '2027-01-01',
+    );
+    await flagIncorrect(incorrectlyFlagged.id);
+    expect(await supplierAtRisk(incorrectOnly.id)).toBe(true);
+
+    // Expired and Incorrect document together still report At risk once.
+    const expiredAndIncorrect = await createSupplier({ supplierCode: 'SUP-EXPIRED-INCORRECT' });
+    await recordCertificate(expiredAndIncorrect.id, 'ISO-EXPIRED-2', '2026-01-10');
+    const expiredAndFlagged = await recordCertificate(
+      expiredAndIncorrect.id,
+      'ISO-INCORRECT-2',
+      '2027-01-01',
+    );
+    await flagIncorrect(expiredAndFlagged.id);
+    expect(await supplierAtRisk(expiredAndIncorrect.id)).toBe(true);
+
+    // A Superseded certificate keeps its flag for the record but does not set risk.
+    const supersededOnly = await createSupplier({ supplierCode: 'SUP-SUPERSEDED' });
+    const flaggedThenRenewed = await recordCertificate(
+      supersededOnly.id,
+      'ISO-SUPERSEDED-1',
+      '2027-01-01',
+    );
+    await flagIncorrect(flaggedThenRenewed.id);
+    const renewed = await service.renewCertification({
+      cloudId: CLOUD,
+      accountId: 'acc-sam',
+      certificationId: flaggedThenRenewed.id,
+      certificateNumber: 'ISO-SUPERSEDED-2',
+      issuedAt: '2027-01-01',
+      expiresAt: '2029-01-01',
+      evidenceUrl: 'https://docs.example/ISO-SUPERSEDED-2.pdf',
+      verifiedBy: 'acc-sam',
+      verifiedAt: FIXED_NOW,
+    });
+    expect(renewed.ok).toBe(true);
+
+    const supersededDetail = await service.getSupplier({
+      cloudId: CLOUD,
+      supplierId: supersededOnly.id,
+    });
+    expect(supersededDetail.ok).toBe(true);
+    if (supersededDetail.ok) {
+      const prior = supersededDetail.value.certifications.find(
+        (certification) => certification.certificateNumber === 'ISO-SUPERSEDED-1',
+      );
+      expect(prior?.effectiveStatus).toBe('superseded');
+      expect(prior?.documentStatus).toBe('incorrect');
+      expect(supersededDetail.value.atRisk).toBe(false);
+    }
+  });
+
   it('derives one Missing row per eligible supplier with no current supplier certificate (FEAT-010)', async () => {
     await createSupplier({ supplierCode: 'SUP-APPROVED' });
     await createSupplier({ supplierCode: 'SUP-CONDITIONAL', status: 'conditional' });
