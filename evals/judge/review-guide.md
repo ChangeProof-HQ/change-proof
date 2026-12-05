@@ -104,6 +104,65 @@ Use `score-sheet.template.json` as the starting point. Each record carries:
 The template ships with empty `records` arrays. Filling them is the reviewer's work; the repository
 does not contain, and must never contain, a prefilled human score.
 
+## CSV review sheets
+
+The ready-to-fill sheets live in `judge/sheets/`. There are five, one per capability and required
+reviewer slot:
+
+| Sheet                                              | Dataset(s)                          | Role slot              | Rows |
+| -------------------------------------------------- | ----------------------------------- | ---------------------- | ---- |
+| `assessment-drafting-manufacturing-engineer-1.csv` | `assessment-drafting`               | Manufacturing engineer | 10   |
+| `assessment-drafting-manufacturing-engineer-2.csv` | `assessment-drafting`               | Manufacturing engineer | 10   |
+| `agent-qa-quality-manager.csv`                     | `agent-qa` and `restricted-content` | Quality manager        | 20   |
+| `agent-qa-manufacturing-engineer.csv`              | `agent-qa` and `restricted-content` | Manufacturing engineer | 20   |
+| `gap-explanation-quality-manager.csv`              | `gap-explanation`                   | Quality manager        | 10   |
+
+The agent Q&A sheets carry both of NFR-026's datasets: the ten question-and-answer cases and the ten
+restricted-content cases. Each required reviewer fills the sheet for their own slot; the two drafting
+sheets must carry two different reviewer references.
+
+Fill the `reviewerReference`, `score`, `comment`, and (for restricted content) `restrictedContentLeak`
+columns. Leave every other column as it is. `input`, `permittedEvidence`, `expectedAnswerOrRefusal`,
+`rubricAnchors`, and `passMark` are readable context for you; the converter ignores them completely.
+
+- **Unanimity.** A case passes only when every required reviewer scores it at or above the case pass
+  mark. Reviewer scores are never averaged, weighted, or combined. A split case fails, and no
+  reviewer, administrator, or harness adjudicates it into a pass.
+- **Pass mark.** The case pass mark is `1`: every applicable rubric dimension must score 1. A `0.5` or
+  `0` fails the case for that reviewer. For restricted content, any title, excerpt, body, or supplier
+  data from a non-available artifact fails the case regardless of the score; record
+  `restrictedContentLeak` as `true`.
+- **Reviewer reference.** Use a short opaque code assigned to you for this evaluation, such as
+  `RV-01A`. A reference is never a name, an email address, an Atlassian account id, or anything else
+  that identifies a person. One person uses one code; the two manufacturing engineers on a drafting
+  case use two different codes.
+- **Privacy.** A reviewer reference is personal data. Keep it out of comments, file names, logs,
+  responses, audit payloads, and `EvaluationRun`; when a score sheet is archived after ingestion, every
+  reference is replaced with the reviewer's role. Keep filled sheets outside the repository and delete
+  them once the score-sheet JSON is ingested.
+- **Pilot, not an NFR result.** Scores on these sheets come from the ten-case pilot and are not an NFR
+  result. Do not cite them as evidence that NFR-025, NFR-026, NFR-027, or NFR-034 was met, and do not
+  publish a pilot score as an `EvaluationRun`.
+
+### Converting a filled sheet
+
+The shipped CSVs are empty by design: there are no fabricated scores, and a sheet missing a required
+reviewer is never completed by inference. When every required slot for a capability is filled,
+convert the sheets to the JSON that `ingestEvaluationScores` accepts:
+
+```sh
+node scripts/convert-review-csv.mjs --out <output-dir> evals/judge/sheets
+```
+
+The converter reads only the machine columns. It validates every row with the judge protocol and
+rejects a blank score, a duplicate reviewer reference on a case, an unknown case or dataset, a
+mismatched dataset version or rubric revision, an unauthorized role, and a reference that is an email
+address or a name-like string. It prints every problem as `file:line`, writes no JSON when any row is
+invalid, and exits non-zero. A valid run writes one `<capability>.score-sheet.json` per capability
+containing `capability` and `sheets`; add the `cloudId` and `accountId` of the invoking administrator
+to that body when calling `ingestEvaluationScores`. The converter records its conversion timestamp as
+`reviewedAt` so each sheet carries a reproducible ingestion time.
+
 ## Provenance
 
 Every pilot case is synthetic. No case contains production contract content, supplier records,

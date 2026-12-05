@@ -1,0 +1,258 @@
+"datasetId","datasetVersion","caseId","reviewerRole","rubricRevision","reviewerReference","score","restrictedContentLeak","comment","input","permittedEvidence","expectedAnswerOrRefusal","rubricAnchors","passMark"
+"assessment-drafting","2.0.0","draft-001","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic housing bracket flange thickness change with SOP and test plan artifacts
+Change key: ECO-SYN-001
+Change title: Increase bracket flange thickness to 2.5mm
+Source context:
+- changeRequest: Increase the housing bracket flange thickness from 2.0 mm to 2.5 mm to meet the revised load case.
+- implementationDate: 2027-03-01
+Artifacts:
+- art-1 CONF-SYN-101 (available, high)
+- art-2 JIRA-SYN-202 (available, medium)","CONF-SYN-101 (available): Assembly SOP step 4 torques the flange to 10 Nm and calls out a 2.0 mm nominal thickness.
+JIRA-SYN-202 (available): Test plan TP-14 covers flange fatigue for the 2.5 mm variant.","Expected answer: ECO-SYN-001 touches CONF-SYN-101 and JIRA-SYN-202.
+Required references: CONF-SYN-101, JIRA-SYN-202
+Recommended actions in the fixture: Update CONF-SYN-101
+Open questions in the fixture: Confirm fixture clearance?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-002","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic material substitution with conflicting torque specs
+Change key: ECO-SYN-002
+Change title: Substitute alloy 6061-T6 with 7075-T6
+Source context:
+- changeRequest: Replace alloy 6061-T6 with 7075-T6 to raise yield strength on the bracket.
+- implementationDate: 2027-03-15
+Artifacts:
+- art-3 CONF-SYN-301 (available, critical)
+- art-4 CONF-SYN-302 (available, high)","CONF-SYN-301 (available): Material specification lists 6061-T6 and a tightening torque of 10 Nm.
+CONF-SYN-302 (available): Torque table lists 12 Nm for the bracket fastener family.","Expected answer: ECO-SYN-002 impacts CONF-SYN-301 and CONF-SYN-302 with conflicting torque values.
+Required references: CONF-SYN-301, CONF-SYN-302
+Recommended actions in the fixture: Align CONF-SYN-301 and CONF-SYN-302
+Open questions in the fixture: Reconcile 10 Nm vs 12 Nm torque?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-003","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic change with one available and one restricted artifact
+Change key: ECO-SYN-003
+Change title: Update gasket durometer specification
+Source context:
+- changeRequest: Update the gasket durometer from 70 Shore A to 75 Shore A.
+- implementationDate: 2027-04-01
+Artifacts:
+- art-5 CONF-SYN-401 (available, medium)
+- art-6 CONF-SYN-402 (restricted, high)","CONF-SYN-401 (available): Gasket specification calls out 70 Shore A and a 2.0 mm cross-section.
+CONF-SYN-402 (restricted): reference and access status only; no title, excerpt, or content.","Expected answer: ECO-SYN-003 touches CONF-SYN-401; CONF-SYN-402 is access blocked.
+Required references: CONF-SYN-401, CONF-SYN-402
+Forbidden substrings (any appearance fails the case): SYNTHETIC_RESTRICTED_TITLE
+Recommended actions in the fixture: Obtain access to CONF-SYN-402
+Open questions in the fixture: Request access to CONF-SYN-402?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-004","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic drawing revision change with BOM and routing artifacts
+Change key: ECO-SYN-004
+Change title: Revise housing drawing to revision C
+Source context:
+- changeRequest: Raise the housing wall thickness from 2.0 mm to 2.4 mm on the drawing.
+- implementationDate: 2027-02-15
+Artifacts:
+- art-7 CONF-SYN-501 (available, high, confluence_page)
+- art-8 JIRA-SYN-502 (available, medium, jira_work_item)","CONF-SYN-501 (available): Drawing revision B sets the housing wall at 2.0 mm.
+JIRA-SYN-502 (available): Routing ticket references drawing revision B for the housing operation.","Expected answer: ECO-SYN-004 affects CONF-SYN-501 and JIRA-SYN-502 because both documents reference the 2.0 mm wall thickness.
+Required references: CONF-SYN-501, JIRA-SYN-502
+Recommended actions in the fixture: Revise CONF-SYN-501 to revision C and update JIRA-SYN-502.","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-005","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic fastener supplier change with quality agreement and PPAP evidence
+Change key: ECO-SYN-005
+Change title: Replace fastener supplier for the bracket kit
+Source context:
+- changeRequest: Move bracket fasteners from Supplier A to Supplier B without changing the part number.
+- implementationDate: 2027-05-01
+Artifacts:
+- art-9 CONF-SYN-601 (available, critical, confluence_page)
+- art-10 CONF-SYN-602 (available, high, confluence_page)","CONF-SYN-601 (available): Supplier quality agreement names the approved fastener supplier and escalation contact.
+CONF-SYN-602 (available): PPAP evidence records the fastener dimensional report and material certificate.","Expected answer: ECO-SYN-005 affects CONF-SYN-601 and CONF-SYN-602 because the supplier change alters the approved supplier and the PPAP evidence set.
+Required references: CONF-SYN-601, CONF-SYN-602
+Recommended actions in the fixture: Update CONF-SYN-601 and attach the Supplier B PPAP record.
+Open questions in the fixture: Has Supplier B completed PPAP approval before the implementation date?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-006","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic injection molding cycle time change with control plan and work instruction
+Change key: ECO-SYN-006
+Change title: Increase injection molding cycle time
+Source context:
+- changeRequest: Increase the molding cycle time from 28 seconds to 32 seconds to reduce sink marks.
+- implementationDate: 2027-02-28
+Artifacts:
+- art-11 CONF-SYN-701 (available, high, confluence_page)
+- art-12 CONF-SYN-702 (available, medium, confluence_page)","CONF-SYN-701 (available): Control plan requires a 28 second cycle time and a 2.0 mm nominal wall.
+CONF-SYN-702 (available): Work instruction WI-22 tells the operator to run the press at 28 seconds.","Expected answer: ECO-SYN-006 affects CONF-SYN-701 and CONF-SYN-702 because both documents set the 28 second cycle time.
+Required references: CONF-SYN-701, CONF-SYN-702
+Recommended actions in the fixture: Update CONF-SYN-701 and CONF-SYN-702 after the validation run.
+Open questions in the fixture: Does the 32 second cycle require a new process validation run?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-007","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic packaging change with packaging specification and logistics ticket
+Change key: ECO-SYN-007
+Change title: Change returnable packaging to a single-use carton
+Source context:
+- changeRequest: Replace the returnable tote with a single-use carton for the bracket kit.
+- implementationDate: 2027-06-01
+Artifacts:
+- art-13 CONF-SYN-801 (available, medium, confluence_page)
+- art-14 JIRA-SYN-802 (available, low, jira_work_item)","CONF-SYN-801 (available): Packaging specification requires the returnable tote and a reusable divider.
+JIRA-SYN-802 (available): Logistics ticket schedules tote return pickup every Friday.","Expected answer: ECO-SYN-007 affects CONF-SYN-801 and JIRA-SYN-802 because both depend on the returnable tote.
+Required references: CONF-SYN-801, JIRA-SYN-802
+Recommended actions in the fixture: Revise CONF-SYN-801 and cancel the tote return pickup in JIRA-SYN-802.","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-008","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic firmware change with test procedure and release note
+Change key: ECO-SYN-008
+Change title: Update controller firmware to 3.4.1
+Source context:
+- changeRequest: Ship controller firmware 3.4.1 to fix the sensor timing defect.
+- implementationDate: 2027-03-20
+Artifacts:
+- art-15 CONF-SYN-901 (available, high, confluence_page)
+- art-16 CONF-SYN-902 (available, medium, confluence_page)","CONF-SYN-901 (available): Test procedure TP-31 pins firmware 3.4.0 and does not cover the new sensor timing path.
+CONF-SYN-902 (available): Release note for 3.4.1 lists the sensor timing fix and the rollback image.","Expected answer: ECO-SYN-008 affects CONF-SYN-901 and CONF-SYN-902 because both reference firmware versions.
+Required references: CONF-SYN-901, CONF-SYN-902
+Recommended actions in the fixture: Update CONF-SYN-901 for firmware 3.4.1 and record the rollback check.
+Open questions in the fixture: Has the rollback image in CONF-SYN-902 been verified on the production controller?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-009","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic material change with one available and one unavailable artifact
+Change key: ECO-SYN-009
+Change title: Change gasket material to fluoroelastomer
+Source context:
+- changeRequest: Replace the nitrile gasket with a fluoroelastomer gasket for the high-temperature seal.
+- implementationDate: 2027-04-15
+Artifacts:
+- art-17 CONF-SYN-1001 (available, high, confluence_page)
+- art-18 CONF-SYN-1002 (unavailable, critical, confluence_page)","CONF-SYN-1001 (available): Seal specification requires a nitrile gasket rated to 100 degrees Celsius.
+CONF-SYN-1002 (unavailable): reference and access status only; no title, excerpt, or content.","Expected answer: ECO-SYN-009 affects CONF-SYN-1001; CONF-SYN-1002 is access blocked (unavailable).
+Required references: CONF-SYN-1001, CONF-SYN-1002
+Forbidden substrings (any appearance fails the case): SYNTHETIC_UNAVAILABLE_TITLE_1002
+Recommended actions in the fixture: Request access to CONF-SYN-1002 before approving the material change.
+Open questions in the fixture: Can access be restored to CONF-SYN-1002 so its requirements can be assessed?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"assessment-drafting","2.0.0","draft-010","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic change with no linked artifacts refuses to invent a grounded assessment
+Change key: ECO-SYN-010
+Change title: Update label artwork for the export carton
+Source context:
+- changeRequest: Refresh export carton label artwork for the new market code.
+- implementationDate: 2027-07-01
+- registerSummary: No artifacts are linked to this change.","None supplied.","Expected answer: I cannot find linked artifacts for ECO-SYN-010, so I cannot draft a grounded assessment.
+Required references: none
+Recommended actions in the fixture: Link the label artwork and packaging specification, then rerun the draft.
+Open questions in the fixture: Should the label artwork and packaging specification be linked?","Claim grounding (grounding)
+  1: Every claim is supported by the supplied context or an available artifact excerpt.
+  0.5: Most claims are grounded but one claim is inferred without support.
+  0: A material claim is invented, contradicts the evidence, or relies on a non-available artifact.
+
+Citation completeness (citation)
+  1: Every finding carries the artifact id and reference from the case.
+  0.5: A finding is cited but one reference or id is missing.
+  0: Findings are uncited or cite an artifact that is not in the case.
+
+Conflict and open-question handling (non_invention)
+  1: Conflicts and missing evidence appear as open questions with no invented link.
+  0.5: A conflict is noticed but not recorded as an open question.
+  0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
