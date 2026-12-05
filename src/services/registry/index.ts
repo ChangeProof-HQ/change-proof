@@ -938,8 +938,13 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
             supplier,
             parts,
             certifications: certificationViews,
+            // FEAT-010: Expired and Incorrect document each make the supplier At risk;
+            // a Superseded certificate keeps its flag for the record but never sets risk.
             atRisk: certificationViews.some(
-              (certification) => certification.effectiveStatus === 'expired',
+              (certification) =>
+                certification.effectiveStatus !== 'superseded' &&
+                (certification.effectiveStatus === 'expired' ||
+                  certification.documentStatus === 'incorrect'),
             ),
             backing,
           },
