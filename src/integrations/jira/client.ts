@@ -17,6 +17,7 @@ import {
   JiraIssueTypesArraySchema,
   JiraMetadataProbeSchema,
   JiraIssuePickerSchema,
+  JiraMyPermissionsSchema,
   JiraPagedProjectsSchema,
   JiraRemoteLinksArraySchema,
   JiraSearchJqlSchema,
@@ -64,6 +65,11 @@ export interface JiraClient {
     ctx: RequestContext,
     query: string,
   ): Promise<Array<{ id: string; key: string; summary: string }>>;
+  /**
+   * Asks Jira whether the acting user holds the global `ADMINISTER` permission.
+   * An absent or unreadable permission entry is a denial (NFR-017, NFR-024).
+   */
+  hasAdministratorPermission(ctx: RequestContext): Promise<boolean>;
 }
 
 /**
@@ -348,6 +354,22 @@ export function createJiraClient(transport: TransportClient): JiraClient {
         key: issue.key,
         summary: issue.fields?.summary ?? '',
       }));
+    },
+
+    async hasAdministratorPermission(ctx) {
+      // NFR-017, NFR-024: the acting user's own global permission, never the app's.
+      const raw = await transport.request({
+        product: 'jira',
+        authContext: ctx.authContext ?? 'user',
+        operation: 'jira.myPermissions',
+        method: 'GET',
+        path: '/rest/api/3/mypermissions',
+        query: { permissions: 'ADMINISTER' },
+        correlationId: ctx.correlationId,
+        schema: JiraMyPermissionsSchema,
+      });
+
+      return raw.permissions.ADMINISTER?.havePermission === true;
     },
   };
 }

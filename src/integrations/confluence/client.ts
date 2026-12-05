@@ -10,6 +10,7 @@ import {
   type ConfluencePage,
 } from './mappers';
 import {
+  ConfluenceCurrentUserOperationsSchema,
   ConfluenceMetadataProbeSchema,
   ConfluencePagedChildPagesSchema,
   ConfluencePagedLabelsSchema,
@@ -36,6 +37,12 @@ export interface ConfluenceClient {
     pageId: string,
     options?: { maxPages?: number },
   ): Promise<ConfluenceLabel[]>;
+  /**
+   * Asks Confluence whether the acting user holds the site-wide administrator
+   * operation (`administer` on `application`). Anything else is a denial
+   * (NFR-017, NFR-024).
+   */
+  hasAdministratorPermission(ctx: RequestContext): Promise<boolean>;
 }
 
 /**
@@ -112,6 +119,24 @@ export function createConfluenceClient(transport: TransportClient): ConfluenceCl
       });
 
       return rawLabels.map(mapConfluenceLabel);
+    },
+
+    async hasAdministratorPermission(ctx) {
+      // NFR-017, NFR-024: the acting user's own site permission, never the app's.
+      const raw = await transport.request({
+        product: 'confluence',
+        authContext: ctx.authContext ?? 'user',
+        operation: 'confluence.currentUserOperations',
+        method: 'GET',
+        path: '/wiki/rest/api/user/current',
+        query: { expand: 'operations' },
+        correlationId: ctx.correlationId,
+        schema: ConfluenceCurrentUserOperationsSchema,
+      });
+
+      return (raw.operations ?? []).some(
+        (entry) => entry.operation === 'administer' && entry.targetType === 'application',
+      );
     },
   };
 }

@@ -6,6 +6,8 @@ import {
   JIRA_CHANGE_ISSUE_FIXTURE,
   JIRA_ISSUE_TYPES_FIXTURE,
   JIRA_METADATA_PROBE_FIXTURE,
+  JIRA_MY_PERMISSIONS_ADMIN_FIXTURE,
+  JIRA_MY_PERMISSIONS_NON_ADMIN_FIXTURE,
   JIRA_PROJECTS_PAGE_1,
   JIRA_PROJECTS_PAGE_2,
   JIRA_REMOTE_LINKS_FIXTURE,
@@ -78,6 +80,47 @@ describe('Jira Cloud REST v3 adapter (FEAT-002, FEAT-008)', () => {
     expect(probe).toEqual({ id: '20001', key: 'ENG-42' });
     expect(calls[0]?.authContext).toBe('app');
     expect(calls[0]?.path).toContain('fields=id%2Ckey');
+  });
+
+  it('grants administrator access only when Jira reports ADMINISTER for the user', async () => {
+    const { api, calls } = createMockForgeApi((call) =>
+      call.path.includes('mypermissions')
+        ? { status: 200, body: JIRA_MY_PERMISSIONS_ADMIN_FIXTURE }
+        : { status: 200, body: JIRA_MY_PERMISSIONS_NON_ADMIN_FIXTURE },
+    );
+
+    const jira = createJiraClient(createTransportClient({ api }));
+    const isAdmin = await jira.hasAdministratorPermission({ correlationId: 'corr-admin' });
+
+    expect(isAdmin).toBe(true);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.authContext).toBe('user');
+    expect(calls[0]?.path).toContain('/rest/api/3/mypermissions');
+    expect(calls[0]?.path).toContain('permissions=ADMINISTER');
+  });
+
+  it('denies administrator access when Jira reports havePermission false', async () => {
+    const { api } = createMockForgeApi(() => ({
+      status: 200,
+      body: JIRA_MY_PERMISSIONS_NON_ADMIN_FIXTURE,
+    }));
+
+    const jira = createJiraClient(createTransportClient({ api }));
+    await expect(
+      jira.hasAdministratorPermission({ correlationId: 'corr-non-admin' }),
+    ).resolves.toBe(false);
+  });
+
+  it('denies administrator access when Jira reports no permission entry', async () => {
+    const { api } = createMockForgeApi(() => ({
+      status: 200,
+      body: { permissions: {} },
+    }));
+
+    const jira = createJiraClient(createTransportClient({ api }));
+    await expect(
+      jira.hasAdministratorPermission({ correlationId: 'corr-non-admin' }),
+    ).resolves.toBe(false);
   });
 
   it('rejects malformed Jira payloads with SCHEMA_VALIDATION_ERROR', async () => {
