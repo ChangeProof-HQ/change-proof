@@ -119,15 +119,15 @@ modules:
     - key: changeproof-disposition-due-reminder
       function: notification-scheduler
       interval: fiveMinute
-    - key: changeproof-disposition-overdue-escalation
+    # One hourly notification trigger runs the shared sweep (due dispositions, overdue
+    # escalations, certification watchlist, and pending approvals) instead of one module
+    # per sweep: Forge allows at most five scheduled triggers (FEAT-011, FEAT-012).
+    - key: changeproof-notification-sweep
       function: notification-scheduler
       interval: hour
     - key: changeproof-certification-watchlist
       function: notification-scheduler
       interval: day
-    - key: changeproof-packet-approval-sweep
-      function: notification-scheduler
-      interval: hour
     - key: changeproof-drift-sweep
       function: notification-scheduler
       interval: hour
