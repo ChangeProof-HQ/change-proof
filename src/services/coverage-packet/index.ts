@@ -1331,11 +1331,16 @@ export function createCoveragePacketService(
             latestRunId: latestRun.runId,
           });
 
-          const overrideApplied =
-            supersession.isSuperseded && Boolean(data.staleOverrideReason?.trim());
+          // FEAT-011: staleness belongs to the change's coverage, not only to the
+          // packet snapshot. A packet generated after drift already marked the change
+          // stale is not superseded (its snapshot matches the latest run), so gate
+          // issuance on the coverage status as well.
+          const isStale = change.coverageStatus === 'stale';
+          const overrideRequired = supersession.isSuperseded || isStale;
+          const overrideApplied = overrideRequired && Boolean(data.staleOverrideReason?.trim());
 
-          if (supersession.isSuperseded && !overrideApplied) {
-            if (packet.status !== 'superseded') {
+          if (overrideRequired && !overrideApplied) {
+            if (supersession.isSuperseded && packet.status !== 'superseded') {
               await repo.updatePacketStatus(
                 data.cloudId,
                 data.changeId,
@@ -1344,7 +1349,7 @@ export function createCoveragePacketService(
                 tx,
               );
             }
-            return { kind: 'superseded' as const };
+            return { kind: 'stale' as const };
           }
 
           let effectivePacket = packet;
@@ -1506,10 +1511,10 @@ export function createCoveragePacketService(
         if (txResult.kind === 'not_found') {
           return errorResult('NOT_FOUND', 'CCB packet not found.');
         }
-        if (txResult.kind === 'superseded') {
+        if (txResult.kind === 'stale') {
           return errorResult(
             'CONFLICT',
-            'This packet is stale because linked artifacts changed after the assessment. Re-scan, or record an override reason to issue it.',
+            'This packet is out of date or its coverage is stale. Re-scan, or record an override reason to issue it.',
           );
         }
 
