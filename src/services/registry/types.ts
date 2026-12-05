@@ -377,6 +377,7 @@ export interface ServiceLogFields {
     | 'updatePart'
     | 'deletePart'
     | 'linkPartBacking'
+    | 'attachPartBacking'
     | 'createSupplier'
     | 'getSupplier'
     | 'listSuppliers'
@@ -454,6 +455,7 @@ export interface RegistryService {
   updatePart(input: unknown): Promise<Result<PartRecord>>;
   deletePart(input: unknown): Promise<Result<{ deleted: boolean; partId: string }>>;
   linkPartBacking(input: unknown): Promise<Result<PartRecord>>;
+  attachPartBacking(input: unknown): Promise<Result<PartRecord>>;
 
   createSupplier(input: unknown): Promise<Result<SupplierRecord>>;
   getSupplier(input: unknown): Promise<Result<SupplierDetail>>;

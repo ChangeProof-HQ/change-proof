@@ -517,10 +517,10 @@ export function createBridgeRegistryClient(): RegistryApiClient {
       return PartRecordSchema.parse(raw);
     },
     async attachPartBacking(input: AttachPartBackingInput): Promise<PartRecord> {
-      // FEAT-009: a part's backing references are part of its record, so the update
-      // resolver stores the entered Jira issue and Confluence page references.
+      // FEAT-009: attaching an existing reference must resolve it before it is stored,
+      // so the dedicated resolver rejects a deleted Jira issue or Confluence page.
       const validated = AttachPartBackingInputSchema.parse(input);
-      const raw = await invokeBridge<unknown>('updatePart', validated);
+      const raw = await invokeBridge<unknown>('attachPartBacking', validated);
       return PartRecordSchema.parse(raw);
     },
     async listSuppliers(params: Partial<ListSuppliersParams>): Promise<ListSuppliersResponse> {

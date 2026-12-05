@@ -195,6 +195,63 @@ describe('registry resolvers', () => {
     );
   });
 
+  it('attaches part backing through the resolver, denies without access, and replays idempotently (FEAT-009, NFR-017)', async () => {
+    const attachPartBacking = vi.fn(async () => ({
+      ok: true as const,
+      value: { ...PART, jiraIssueKey: 'PART-77' },
+    }));
+    const resolvers = createRegistryResolvers({
+      registryService: createFakeService({ attachPartBacking }),
+      auth: {
+        async canAccessRegistry() {
+          return true;
+        },
+      },
+      idempotencyStore: createInMemoryIdempotencyStore(),
+    });
+
+    await expect(
+      resolvers.attachPartBacking({ payload: { partId: 'part-1' }, context: CONTEXT }),
+    ).rejects.toBeInstanceOf(ZodError);
+
+    const payload = {
+      idempotencyKey: 'attach-part-key',
+      partId: 'part-1',
+      jiraIssueKey: 'PART-77',
+    };
+    const first = await resolvers.attachPartBacking({ payload, context: CONTEXT });
+    const second = await resolvers.attachPartBacking({ payload, context: CONTEXT });
+
+    expect(first).toEqual(second);
+    expect(first.jiraIssueKey).toBe('PART-77');
+    expect(attachPartBacking).toHaveBeenCalledTimes(1);
+    expect(attachPartBacking).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cloudId: 'cloud-1',
+        accountId: 'acc-elena',
+        partId: 'part-1',
+        jiraIssueKey: 'PART-77',
+      }),
+    );
+
+    const deniedAttach = vi.fn();
+    const denied = createRegistryResolvers({
+      registryService: createFakeService({ attachPartBacking: deniedAttach }),
+      auth: {
+        async canAccessRegistry() {
+          return false;
+        },
+      },
+    });
+    await expect(
+      denied.attachPartBacking({
+        payload: { partId: 'part-1', jiraIssueKey: 'PART-77' },
+        context: CONTEXT,
+      }),
+    ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(deniedAttach).not.toHaveBeenCalled();
+  });
+
   it('rejects a malformed Jira backing key before the service is reached', async () => {
     const linkSupplierBacking = vi.fn();
     const resolvers = createRegistryResolvers({
@@ -314,6 +371,7 @@ describe('registry resolvers', () => {
   it('registers supplier backing and document review resolvers in the bridge surface (FEAT-009, FEAT-010)', async () => {
     registerResolvers({
       linkSupplierBacking: async () => ({ id: 'sup-1' }),
+      attachPartBacking: async () => ({ id: 'part-1' }),
       flagCertificationDocument: async () => ({ id: 'cert-1', documentStatus: 'incorrect' }),
       clearCertificationDocument: async () => ({ id: 'cert-1', documentStatus: 'accepted' }),
     });
@@ -321,6 +379,7 @@ describe('registry resolvers', () => {
     try {
       for (const functionKey of [
         'linkSupplierBacking',
+        'attachPartBacking',
         'flagCertificationDocument',
         'clearCertificationDocument',
       ]) {

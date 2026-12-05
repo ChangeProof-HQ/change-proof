@@ -64,12 +64,25 @@ export async function invokeBridge<T>(functionKey: string, payload?: unknown): P
       'error' in response &&
       (response as { error?: { message?: string; code?: string } }).error
     ) {
-      const err = (response as { error: { message?: string; code?: string } }).error;
+      const err = (
+        response as {
+          error: {
+            message?: string;
+            code?: string;
+            details?: Array<{ path: string; message: string }>;
+          };
+        }
+      ).error;
       const error = new Error(err.message || err.code || 'Resolver invocation failed') as Error & {
         code?: string;
+        details?: Array<{ path: string; message: string }>;
       };
       if (err.code) {
         error.code = err.code;
+      }
+      // Field-level validation details let a form mark the offending input inline.
+      if (Array.isArray(err.details) && err.details.length > 0) {
+        error.details = err.details;
       }
       throw error;
     }
@@ -533,6 +546,65 @@ export function getStandaloneMockResponse<T>(functionKey: string, payload?: unkn
     case 'updatePart': {
       // FEAT-009: the attach-backing modal edits a part's Jira and Confluence references
       // through the part update, so the standalone drawer refetch shows them.
+      const storedPart = mockParts.find((item) => item.id === p.partId) ?? mockParts[0];
+      const current = (storedPart && standalonePartBacking.get(storedPart.id)) ?? {
+        jiraIssueKey: storedPart?.jiraIssueKey,
+        confluencePageId: storedPart?.confluencePageId,
+      };
+      const next = {
+        jiraIssueKey:
+          p.jiraIssueKey === null
+            ? undefined
+            : ((p.jiraIssueKey as string | undefined) ?? current.jiraIssueKey),
+        confluencePageId:
+          p.confluencePageId === null
+            ? undefined
+            : ((p.confluencePageId as string | undefined) ?? current.confluencePageId),
+      };
+      if (storedPart) {
+        standalonePartBacking.set(storedPart.id, next);
+      }
+      return {
+        ...storedPart,
+        ...(next.jiraIssueKey ? { jiraIssueKey: next.jiraIssueKey } : {}),
+        ...(next.confluencePageId ? { confluencePageId: next.confluencePageId } : {}),
+        updatedAt: now,
+      } as unknown as T;
+    }
+
+    case 'attachPartBacking': {
+      // FEAT-009: the attach path resolves the reference before storing it. These fixture
+      // references stand in for a deleted Jira issue and Confluence page so the standalone
+      // app can show the "reference does not resolve" validation state.
+      const jira = typeof p.jiraIssueKey === 'string' ? p.jiraIssueKey : undefined;
+      const confluence = typeof p.confluencePageId === 'string' ? p.confluencePageId : undefined;
+      if (jira === 'MISSING-404' || confluence === '404404') {
+        const error = new Error('The backing record could not be resolved.') as Error & {
+          code?: string;
+          details?: Array<{ path: string; message: string }>;
+        };
+        error.code = 'VALIDATION_ERROR';
+        error.details = [
+          ...(jira === 'MISSING-404'
+            ? [
+                {
+                  path: 'jiraIssueKey',
+                  message: 'That Jira issue could not be found. Check the key and try again.',
+                },
+              ]
+            : []),
+          ...(confluence === '404404'
+            ? [
+                {
+                  path: 'confluencePageId',
+                  message:
+                    'That Confluence page could not be found. Check the identifier and try again.',
+                },
+              ]
+            : []),
+        ];
+        throw error;
+      }
       const storedPart = mockParts.find((item) => item.id === p.partId) ?? mockParts[0];
       const current = (storedPart && standalonePartBacking.get(storedPart.id)) ?? {
         jiraIssueKey: storedPart?.jiraIssueKey,

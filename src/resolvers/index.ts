@@ -82,6 +82,7 @@ export interface RegisteredResolvers {
   updatePart?: ResolverFn;
   deletePart?: ResolverFn;
   linkPartBacking?: ResolverFn;
+  attachPartBacking?: ResolverFn;
   listSuppliers?: ResolverFn;
   getSupplier?: ResolverFn;
   createSupplier?: ResolverFn;
@@ -236,6 +237,10 @@ resolver.define('deletePart', withErrorBoundary('deletePart', dispatch('deletePa
 resolver.define(
   'linkPartBacking',
   withErrorBoundary('linkPartBacking', dispatch('linkPartBacking')),
+);
+resolver.define(
+  'attachPartBacking',
+  withErrorBoundary('attachPartBacking', dispatch('attachPartBacking')),
 );
 resolver.define('listSuppliers', withErrorBoundary('listSuppliers', dispatch('listSuppliers')));
 resolver.define('getSupplier', withErrorBoundary('getSupplier', dispatch('getSupplier')));
