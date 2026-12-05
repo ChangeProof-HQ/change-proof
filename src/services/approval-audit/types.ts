@@ -71,9 +71,18 @@ export type AuditAction =
   | 'export_generated'
   | 'permission_denied'
   | 'model_fallback'
+  | 'evaluation_run'
+  | 'evaluation_scores_ingested'
   | 'access_status_changed';
 
-export type AuditTargetType = 'change' | 'artifact' | 'gap' | 'packet' | 'config' | 'certification';
+export type AuditTargetType =
+  | 'change'
+  | 'artifact'
+  | 'gap'
+  | 'packet'
+  | 'config'
+  | 'certification'
+  | 'evaluation';
 
 export interface AuditEvent {
   id: string;

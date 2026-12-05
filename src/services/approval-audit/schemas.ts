@@ -40,6 +40,8 @@ export const AuditActionSchema = z.enum([
   'export_generated',
   'permission_denied',
   'model_fallback',
+  'evaluation_run',
+  'evaluation_scores_ingested',
   'access_status_changed',
 ]);
 
@@ -50,6 +52,7 @@ export const AuditTargetTypeSchema = z.enum([
   'packet',
   'config',
   'certification',
+  'evaluation',
 ]);
 
 export const ApprovalRecordSchema = z.object({
