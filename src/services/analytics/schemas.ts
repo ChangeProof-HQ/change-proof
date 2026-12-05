@@ -15,6 +15,51 @@ const IsoTimestampSchema = z
 
 export const ProductEventPlatformSchema = z.enum(['jira', 'confluence']);
 
+export const EvaluationCapabilitySchema = z.enum([
+  'assessment_drafting',
+  'agent_qa',
+  'gap_explanation',
+]);
+
+export const EvaluationReviewerRoleSchema = z.enum(['manufacturing_engineer', 'quality_manager']);
+
+export const HumanScoreEntrySchema = z
+  .object({
+    caseId: z.string().trim().min(1).max(128),
+    reviewerRole: EvaluationReviewerRoleSchema,
+    score: z.number().min(0).max(1),
+    notes: z.string().trim().max(1000).optional(),
+    reviewedAt: IsoTimestampSchema.optional(),
+  })
+  .strict();
+
+export const RunEvaluationInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1).max(128),
+    accountId: z.string().trim().min(1).max(256),
+    correlationId: z.string().trim().min(1).max(128).optional(),
+    capability: EvaluationCapabilitySchema,
+    datasetVersion: z.string().trim().min(1).max(50).optional(),
+    modelId: z.string().trim().min(1).max(100).optional(),
+    idempotencyKey: z.string().trim().min(1).max(128).optional(),
+  })
+  .strict();
+
+export const IngestEvaluationScoresInputSchema = z
+  .object({
+    cloudId: z.string().trim().min(1).max(128),
+    accountId: z.string().trim().min(1).max(256),
+    correlationId: z.string().trim().min(1).max(128).optional(),
+    capability: EvaluationCapabilitySchema,
+    datasetVersion: z.string().trim().min(1).max(50),
+    rubricRevision: z.string().trim().min(1).max(100),
+    modelId: z.string().trim().min(1).max(100).optional(),
+    notes: z.string().trim().max(2000).optional(),
+    scores: z.array(HumanScoreEntrySchema).min(1).max(1000),
+    idempotencyKey: z.string().trim().min(1).max(128).optional(),
+  })
+  .strict();
+
 export const EmitProductEventInputSchema = z
   .object({
     cloudId: z.string().trim().min(1).max(128),
@@ -50,13 +95,22 @@ export const ServiceLogFieldsSchema = z
     correlationId: z.string().min(1).max(128).optional(),
     cloudId: z.string().min(1).max(128).optional(),
     service: z.literal('analytics'),
-    operation: z.enum(['emit', 'runRetention', 'eraseSubject']),
+    operation: z.enum([
+      'emit',
+      'runRetention',
+      'eraseSubject',
+      'runEvaluation',
+      'ingestEvaluationScores',
+    ]),
     outcome: z.enum(['success', 'error', 'dropped']),
     errorCode: z
       .enum([
         'VALIDATION_ERROR',
         'FORBIDDEN',
         'NOT_FOUND',
+        'CONFLICT',
+        'RATE_LIMITED',
+        'AUDIT_UNAVAILABLE',
         'DEPENDENCY_UNAVAILABLE',
         'INTERNAL_ERROR',
       ])
@@ -68,3 +122,6 @@ export const ServiceLogFieldsSchema = z
 
 export type EmitProductEventInput = z.infer<typeof EmitProductEventInputSchema>;
 export type ServiceLogFields = z.infer<typeof ServiceLogFieldsSchema>;
+export type RunEvaluationInput = z.infer<typeof RunEvaluationInputSchema>;
+export type IngestEvaluationScoresInput = z.infer<typeof IngestEvaluationScoresInputSchema>;
+export type HumanScoreEntryInput = z.infer<typeof HumanScoreEntrySchema>;

@@ -1,9 +1,11 @@
 // @vitest-environment node
 /**
  * Telemetry resolver boundary tests.
- * Specs: architecture.md (Product Events consent gate), NFR-033, NFR-024.
+ * Specs: architecture.md (Product Events consent gate; Analytics and Evaluation
+ *        Service), NFR-033, NFR-024, NFR-025..NFR-027, ADR-004.
  */
 import { describe, expect, it, vi } from 'vitest';
+import type { AnalyticsService } from '../../services/analytics';
 import { ERROR_CODES } from '../lib/errors';
 import { createTelemetryResolvers } from './resolver';
 
@@ -12,6 +14,17 @@ const CONTEXT = {
   cloudId: 'cloud-1',
   correlationId: 'corr-1',
 };
+
+function baseAnalyticsService(overrides: Partial<AnalyticsService> = {}): AnalyticsService {
+  return {
+    emit: vi.fn(),
+    runRetention: vi.fn(),
+    eraseSubject: vi.fn(),
+    runEvaluation: vi.fn(),
+    ingestEvaluationScores: vi.fn(),
+    ...overrides,
+  } as unknown as AnalyticsService;
+}
 
 function validPayload() {
   return {
@@ -28,6 +41,29 @@ function validPayload() {
   };
 }
 
+function runEvaluationPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    idempotencyKey: 'eval-run-1',
+    capability: 'assessment_drafting',
+    ...overrides,
+  };
+}
+
+function scoreSheetPayload(overrides: Record<string, unknown> = {}) {
+  return {
+    idempotencyKey: 'eval-ingest-1',
+    capability: 'assessment_drafting',
+    datasetVersion: '1.0.0',
+    rubricRevision: 'rubric-drafting-v1',
+    scores: [
+      { caseId: 'draft-001', reviewerRole: 'manufacturing_engineer', score: 1 },
+      { caseId: 'draft-002', reviewerRole: 'manufacturing_engineer', score: 1 },
+      { caseId: 'draft-003', reviewerRole: 'manufacturing_engineer', score: 1 },
+    ],
+    ...overrides,
+  };
+}
+
 describe('telemetry resolvers', () => {
   it('derives the actor from the Forge context and accepts a catalog event', async () => {
     const emit = vi.fn(async () => ({
@@ -35,7 +71,7 @@ describe('telemetry resolvers', () => {
       value: { accepted: true, duplicate: false },
     }));
     const resolvers = createTelemetryResolvers({
-      analyticsService: { emit, runRetention: vi.fn(), eraseSubject: vi.fn() },
+      analyticsService: baseAnalyticsService({ emit }),
     });
 
     const result = await resolvers.trackEvent({ payload: validPayload(), context: CONTEXT });
@@ -51,16 +87,14 @@ describe('telemetry resolvers', () => {
 
   it('returns no error when consent is withdrawn', async () => {
     const resolvers = createTelemetryResolvers({
-      analyticsService: {
+      analyticsService: baseAnalyticsService({
         async emit() {
           return {
             ok: true as const,
             value: { accepted: false, duplicate: false, reason: 'consent_disabled' as const },
           };
         },
-        runRetention: vi.fn(),
-        eraseSubject: vi.fn(),
-      },
+      }),
     });
 
     const result = await resolvers.trackEvent({ payload: validPayload(), context: CONTEXT });
@@ -70,7 +104,7 @@ describe('telemetry resolvers', () => {
   it('rejects an undeclared payload field before the service is called', async () => {
     const emit = vi.fn();
     const resolvers = createTelemetryResolvers({
-      analyticsService: { emit, runRetention: vi.fn(), eraseSubject: vi.fn() },
+      analyticsService: baseAnalyticsService({ emit }),
     });
 
     await expect(
@@ -97,11 +131,7 @@ describe('telemetry resolvers', () => {
 
   it('requires an administrator for data-subject erasure', async () => {
     const resolvers = createTelemetryResolvers({
-      analyticsService: {
-        emit: vi.fn(),
-        runRetention: vi.fn(),
-        eraseSubject: vi.fn(),
-      },
+      analyticsService: baseAnalyticsService(),
       auth: {
         async isAdmin() {
           return false;
@@ -115,5 +145,141 @@ describe('telemetry resolvers', () => {
         context: CONTEXT,
       }),
     ).rejects.toMatchObject({ code: ERROR_CODES.FORBIDDEN });
+  });
+
+  it('requires an administrator to run an evaluation', async () => {
+    const runEvaluation = vi.fn();
+    const resolvers = createTelemetryResolvers({
+      analyticsService: baseAnalyticsService({ runEvaluation }),
+      auth: {
+        async isAdmin() {
+          return false;
+        },
+      },
+    });
+
+    await expect(
+      resolvers.runEvaluation({ payload: runEvaluationPayload(), context: CONTEXT }),
+    ).rejects.toMatchObject({ code: ERROR_CODES.FORBIDDEN });
+    expect(runEvaluation).not.toHaveBeenCalled();
+  });
+
+  it('runs one capability suite and replays the same idempotency key', async () => {
+    const runEvaluation = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        runId: 'eval-run-1',
+        capability: 'assessment_drafting' as const,
+        datasetId: 'assessment-drafting',
+        datasetVersion: '1.0.0',
+        modelId: 'claude-sonnet-4-6',
+        caseCount: 3,
+        completedAt: '2026-12-05T09:00:00.000Z',
+        duplicate: false,
+      },
+    }));
+    const resolvers = createTelemetryResolvers({
+      analyticsService: baseAnalyticsService({ runEvaluation }),
+      auth: {
+        async isAdmin() {
+          return true;
+        },
+      },
+    });
+
+    const first = await resolvers.runEvaluation({
+      payload: runEvaluationPayload(),
+      context: CONTEXT,
+    });
+    const second = await resolvers.runEvaluation({
+      payload: runEvaluationPayload(),
+      context: CONTEXT,
+    });
+
+    expect(first).toEqual(second);
+    expect(first.runId).toBe('eval-run-1');
+    expect(runEvaluation).toHaveBeenCalledTimes(1);
+    expect(runEvaluation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cloudId: 'cloud-1',
+        accountId: 'acc-maya',
+        capability: 'assessment_drafting',
+        idempotencyKey: 'eval-run-1',
+      }),
+    );
+  });
+
+  it('requires an administrator to ingest human scores and forwards the sheet', async () => {
+    const ingestEvaluationScores = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        evaluationRunId: 'evalrun-1',
+        capability: 'assessment_drafting' as const,
+        datasetVersion: '1.0.0',
+        caseCount: 3,
+        passCount: 3,
+        metricName: 'grounded_claim_accuracy',
+        metricValue: 1,
+        threshold: 0.95,
+        status: 'pass' as const,
+        duplicate: false,
+      },
+    }));
+    const denied = createTelemetryResolvers({
+      analyticsService: baseAnalyticsService({ ingestEvaluationScores }),
+      auth: {
+        async isAdmin() {
+          return false;
+        },
+      },
+    });
+    await expect(
+      denied.ingestEvaluationScores({ payload: scoreSheetPayload(), context: CONTEXT }),
+    ).rejects.toMatchObject({ code: ERROR_CODES.FORBIDDEN });
+
+    const resolvers = createTelemetryResolvers({
+      analyticsService: baseAnalyticsService({ ingestEvaluationScores }),
+      auth: {
+        async isAdmin() {
+          return true;
+        },
+      },
+    });
+    const result = await resolvers.ingestEvaluationScores({
+      payload: scoreSheetPayload(),
+      context: CONTEXT,
+    });
+
+    expect(result.status).toBe('pass');
+    expect(result.evaluationRunId).toBe('evalrun-1');
+    expect(ingestEvaluationScores).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cloudId: 'cloud-1',
+        accountId: 'acc-maya',
+        datasetVersion: '1.0.0',
+        rubricRevision: 'rubric-drafting-v1',
+        scores: scoreSheetPayload().scores,
+      }),
+    );
+  });
+
+  it('rejects a client-supplied identity or installation field', async () => {
+    const runEvaluation = vi.fn();
+    const resolvers = createTelemetryResolvers({
+      analyticsService: baseAnalyticsService({ runEvaluation }),
+      auth: {
+        async isAdmin() {
+          return true;
+        },
+      },
+    });
+
+    await expect(
+      resolvers.runEvaluation({
+        payload: runEvaluationPayload({ cloudId: 'attacker-cloud', accountId: 'attacker' }),
+        context: CONTEXT,
+      }),
+    ).rejects.toBeInstanceOf(Error);
+    expect(runEvaluation).not.toHaveBeenCalled();
   });
 });

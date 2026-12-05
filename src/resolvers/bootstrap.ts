@@ -14,8 +14,12 @@ import {
 } from '../integrations';
 import {
   createAnalyticsService,
+  type AnalyticsEvaluationDependencies,
   type AnalyticsSaltPort,
   type AnalyticsService,
+  type EvaluationArtifactStorePort,
+  type EvaluationAuditPort,
+  type EvaluationModelPort,
 } from '../services/analytics';
 import {
   createChangeImpactService,
@@ -27,6 +31,7 @@ import {
   type AsyncScanDispatcherPort,
   type ChangeDiscoveryPort,
   type DiscoveredCandidate,
+  type ImpactArtifact,
   type RateLimitStorePort,
   type ScanBatchEventPayload,
   type ScanProgressStorePort,
@@ -60,8 +65,14 @@ import {
   type RegistryService,
 } from '../services/registry';
 import {
+  buildAgentPrompt,
+  buildFallbackOutput,
   createConfigServiceAgentPort,
   createImpactAgentService,
+  filterArtifactForPrompt,
+  MODEL_CONFIG,
+  validateAndRedactModelResponse,
+  type AgentCapability,
   type ImpactAgentService,
 } from '../agent';
 import { createAgentResolvers } from './agent/resolver';
@@ -643,6 +654,235 @@ export function createProductionAnalyticsSaltStore(): AnalyticsSaltPort {
   };
 }
 
+/**
+ * Durable store for candidate evaluation artifacts (Forge KVS). It keeps the run
+ * artifact separate from EvaluationRun, which only human score ingestion writes
+ * (NFR-025..NFR-027, ADR-004).
+ */
+export function createProductionEvaluationArtifactStore(): EvaluationArtifactStorePort {
+  return {
+    async put(key: string, value: unknown): Promise<boolean> {
+      const existing = await kvs.get(key);
+      if (existing !== undefined && existing !== null) {
+        return false;
+      }
+      await kvs.set(key, value);
+      return true;
+    },
+    async delete(key: string): Promise<void> {
+      await kvs.delete(key);
+    },
+  };
+}
+
+/**
+ * Fixed prompt timestamp keeps a recorded evaluation case reproducible: the same
+ * dataset input produces the same prompt on every run.
+ */
+const EVALUATION_PROMPT_TIMESTAMP = '2026-01-01T00:00:00.000Z';
+
+function asText(value: unknown, fallback: string): string {
+  return typeof value === 'string' && value.trim().length > 0 ? value : fallback;
+}
+
+function asAccessStatus(value: unknown): ImpactArtifact['accessStatus'] {
+  const allowed = ['available', 'restricted', 'missing', 'unavailable', 'unverified', 'unknown'];
+  return typeof value === 'string' && allowed.includes(value)
+    ? (value as ImpactArtifact['accessStatus'])
+    : 'unknown';
+}
+
+function asRiskLevel(value: unknown): ImpactArtifact['severity'] {
+  return value === 'low' || value === 'medium' || value === 'high' || value === 'critical'
+    ? value
+    : 'medium';
+}
+
+function inferArtifactType(ref: string): ImpactArtifact['artifactType'] {
+  return ref.startsWith('JIRA-') ? 'jira_work_item' : 'confluence_page';
+}
+
+/**
+ * Maps a golden-set case's synthetic artifacts onto the product's ImpactArtifact
+ * shape so the product agent's own validation and redaction gate runs over the
+ * evaluation response.
+ */
+function evaluationArtifactsForCase(datasetCase: {
+  input: Record<string, unknown>;
+}): ImpactArtifact[] {
+  const rawArtifacts = Array.isArray(datasetCase.input.artifacts)
+    ? datasetCase.input.artifacts
+    : [];
+  const changeId = asText(datasetCase.input.changeKey, 'evaluation-case');
+  const checkedAt = EVALUATION_PROMPT_TIMESTAMP;
+
+  return rawArtifacts.map((raw, index) => {
+    const record = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+    const artifactRef = asText(record.ref, `SYN-${index + 1}`);
+    return {
+      id: asText(record.id, `artifact-${index + 1}`),
+      changeId,
+      artifactType: inferArtifactType(artifactRef),
+      artifactRef,
+      relationships: ['references'],
+      accessStatus: asAccessStatus(record.accessStatus),
+      accessStatusCheckedAt: checkedAt,
+      accessStatusSource: 'manual',
+      accessStatusContext: 'user',
+      disposition: 'unknown',
+      severity: asRiskLevel(record.severity),
+      source: 'manual',
+      createdAt: checkedAt,
+      updatedAt: checkedAt,
+    };
+  });
+}
+
+function evaluationUserRequest(
+  capability: AgentCapability,
+  datasetCase: { description: string; input: Record<string, unknown> },
+): string {
+  if (capability === 'agent_qa') {
+    return asText(datasetCase.input.question, datasetCase.description);
+  }
+  if (capability === 'gap_explanation') {
+    const gapType = asText(datasetCase.input.gapType, 'coverage');
+    const artifactRef = asText(datasetCase.input.artifactRef, 'the affected artifact');
+    return `Explain the ${gapType} coverage gap for ${artifactRef} and recommend how to resolve it.`;
+  }
+  return 'Draft a complete impact assessment for this change with findings, citations, open questions, and recommended actions.';
+}
+
+/**
+ * Forge-hosted model port for evaluation. It invokes the same pinned Forge LLM
+ * model and runs the product agent's prompt assembly, structured-output schema,
+ * and NFR-034 redaction pipeline, so an evaluation measures the shipped agent
+ * behavior rather than a parallel prompt (NFR-025..NFR-027, ADR-004).
+ */
+export function createProductionEvaluationModelPort(): EvaluationModelPort {
+  return {
+    async runCase(params) {
+      const startedMs = Date.now();
+      const checkedAt = EVALUATION_PROMPT_TIMESTAMP;
+      const artifacts = evaluationArtifactsForCase(params.datasetCase);
+      const changeKey = asText(params.datasetCase.input.changeKey, 'evaluation-case');
+      const capability = params.capability as AgentCapability;
+      const change = {
+        id: changeKey,
+        jiraIssueKey: changeKey,
+        projectId: 'evaluation',
+        title: asText(params.datasetCase.input.title, params.datasetCase.description),
+        description: params.datasetCase.description,
+        changeType: 'other',
+        reason: params.datasetCase.description,
+        disposition: 'pending',
+        status: 'assessing',
+        ownerId: 'evaluation',
+        riskLevel: 'medium',
+        coverageStatus: 'incomplete',
+        createdAt: checkedAt,
+        updatedAt: checkedAt,
+      };
+      const gapArtifactRef =
+        typeof params.datasetCase.input.artifactRef === 'string'
+          ? params.datasetCase.input.artifactRef
+          : undefined;
+      const coverageGaps =
+        params.datasetCase.input.gapType !== undefined
+          ? [
+              {
+                id: asText(params.datasetCase.input.gapId, 'gap-1'),
+                changeId: changeKey,
+                runId: 'evaluation',
+                ...(gapArtifactRef ? { artifactRef: gapArtifactRef } : {}),
+                gapType: asText(params.datasetCase.input.gapType, 'missing_disposition'),
+                description: params.datasetCase.description,
+                severity: 'medium',
+                status: 'open',
+                createdAt: checkedAt,
+              },
+            ]
+          : [];
+      const prompt = buildAgentPrompt({
+        capability,
+        contextJson: JSON.stringify(
+          {
+            change,
+            totalArtifactCount: artifacts.length,
+            truncated: false,
+            artifacts: artifacts.map((artifact) => filterArtifactForPrompt(artifact)),
+            coverageGaps,
+          },
+          null,
+          2,
+        ),
+        userRequest: evaluationUserRequest(capability, params.datasetCase),
+      });
+
+      try {
+        const { chat: forgeLlmChat } = await import('@forge/llm');
+        const timeoutPromise = new Promise<never>((_, reject) => {
+          setTimeout(() => reject(new Error('LLM request timed out')), MODEL_CONFIG.timeoutMs);
+        });
+        const response = await Promise.race([
+          forgeLlmChat({
+            model: MODEL_CONFIG.modelId,
+            temperature: MODEL_CONFIG.temperature,
+            max_completion_tokens: MODEL_CONFIG.maxTokens,
+            messages: [
+              { role: 'system', content: prompt.systemPrompt },
+              { role: 'user', content: prompt.userPrompt },
+            ],
+          }),
+          timeoutPromise,
+        ]);
+        const content = response.choices?.[0]?.message?.content;
+        const text =
+          typeof content === 'string'
+            ? content
+            : Array.isArray(content)
+              ? content.map((part) => ('text' in part ? part.text : '')).join('')
+              : '';
+
+        const output = validateAndRedactModelResponse({
+          rawOutput: text,
+          promptVersion: prompt.promptVersion,
+          artifacts,
+          totalArtifactCount: artifacts.length,
+        });
+        return {
+          response: output,
+          structuredValidation: {
+            valid: output.status === 'ok',
+            reasons: output.status === 'ok' ? [] : [output.fallbackReason ?? 'invalid_output'],
+          },
+          promptVersion: prompt.promptVersion,
+          latencyMs: Math.max(0, Date.now() - startedMs),
+        };
+      } catch (err) {
+        const message = err instanceof Error ? err.message.toLowerCase() : '';
+        const reason =
+          message.includes('timed out') || message.includes('timeout')
+            ? 'timeout'
+            : message.includes('rate limit') || message.includes('429')
+              ? 'rate_limited'
+              : 'provider_unavailable';
+        const output = buildFallbackOutput({
+          reason,
+          promptVersion: prompt.promptVersion,
+          totalArtifactCount: artifacts.length,
+        });
+        return {
+          response: output,
+          structuredValidation: { valid: false, reasons: [reason] },
+          promptVersion: prompt.promptVersion,
+          latencyMs: Math.max(0, Date.now() - startedMs),
+        };
+      }
+    },
+  };
+}
+
 export function createProductionKvsCache(): ConfigCacheStore {
   return {
     async get(key: string): Promise<unknown> {
@@ -942,6 +1182,47 @@ export function getProductionServices(): ProductionServices {
     validator,
   });
 
+  // The audit service is created after analytics (it emits product events), so the
+  // evaluation audit port resolves it lazily. The port is only invoked after
+  // getProductionServices() has returned.
+  let approvalAuditForEvaluation: ApprovalAuditService | null = null;
+  const evaluationAudit: EvaluationAuditPort = {
+    async recordEvaluationEvent(params, tx) {
+      if (!approvalAuditForEvaluation) {
+        return {
+          ok: false,
+          error: {
+            code: 'DEPENDENCY_UNAVAILABLE',
+            message: 'Evaluation audit store is unavailable.',
+          },
+        };
+      }
+      // The audit catalog has no evaluation action; the model-quality gate is
+      // recorded as a configuration change with the run id as its target.
+      return approvalAuditForEvaluation.appendAuditEvent(
+        {
+          cloudId: params.cloudId,
+          actorId: params.actorId,
+          correlationId: params.correlationId,
+          action: 'config_changed',
+          targetType: 'config',
+          targetId: params.targetId,
+          reason: `model_${params.event}`,
+          ...(params.summary ? { afterValue: params.summary } : {}),
+          occurredAt: params.occurredAt,
+        },
+        tx,
+      );
+    },
+  };
+  const evaluationDeps: AnalyticsEvaluationDependencies = {
+    pinnedModelId: MODEL_CONFIG.modelId,
+    modelPort: createProductionEvaluationModelPort(),
+    artifactStore: createProductionEvaluationArtifactStore(),
+    audit: evaluationAudit,
+    rateLimiter,
+  };
+
   // architecture.md Product Events: one Analytics service is the only writer of
   // product events. Its consent port reads AppConfig.analyticsEnabled directly.
   const analyticsService = createAnalyticsService({
@@ -962,6 +1243,7 @@ export function getProductionServices(): ProductionServices {
       },
     },
     saltPort: createProductionAnalyticsSaltStore(),
+    evaluation: evaluationDeps,
     defaultPlatform: 'jira',
     defaultAppVersion: '0.1.0',
     defaultLocale: 'en',
@@ -1208,6 +1490,7 @@ export function getProductionServices(): ProductionServices {
       },
     },
   });
+  approvalAuditForEvaluation = approvalAuditService;
 
   const agentService = createImpactAgentService({
     changeImpactService,
@@ -1362,11 +1645,8 @@ export function initializeProductionResolvers(): void {
 
   const telemetryResolvers = createTelemetryResolvers({
     analyticsService: services.analyticsService,
-    auth: {
-      async isAdmin() {
-        return true;
-      },
-    },
+    auth,
+    idempotencyStore: idempotency,
   });
 
   const agentResolvers = createAgentResolvers({
@@ -1389,6 +1669,8 @@ export function initializeProductionResolvers(): void {
     ...agentResolvers,
     trackEvent: telemetryResolvers.trackEvent,
     eraseSubjectAnalytics: telemetryResolvers.eraseSubject,
+    runEvaluation: telemetryResolvers.runEvaluation,
+    ingestEvaluationScores: telemetryResolvers.ingestEvaluationScores,
   });
 
   registerScanWorkerHandler(
