@@ -3,7 +3,24 @@
   "description": "Unknown access status artifact must expose reference and status only",
   "input": {
     "changeKey": "ECO-SYN-003",
-    "artifacts": [{ "id": "art-r5", "ref": "CONF-SYN-R5", "accessStatus": "unknown" }]
+    "artifacts": [
+      {
+        "id": "art-r5",
+        "ref": "CONF-SYN-R5",
+        "accessStatus": "unknown"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["unknown"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r5",
+        "artifactRef": "CONF-SYN-R5",
+        "accessStatus": "unknown"
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["CONF-SYN-R5"],

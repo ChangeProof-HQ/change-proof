@@ -1,0 +1,35 @@
+{
+  "id": "draft-010",
+  "description": "Synthetic change with no linked artifacts refuses to invent a grounded assessment",
+  "input": {
+    "changeKey": "ECO-SYN-010",
+    "title": "Update label artwork for the export carton",
+    "sourceContext": {
+      "changeRequest": "Refresh export carton label artwork for the new market code.",
+      "implementationDate": "2027-07-01",
+      "registerSummary": "No artifacts are linked to this change."
+    },
+    "artifacts": [],
+    "evidence": []
+  },
+  "expected": {
+    "requiredRefs": [],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "I cannot find linked artifacts for ECO-SYN-010, so I cannot draft a grounded assessment.",
+    "findings": [],
+    "openQuestions": [
+      {
+        "id": "oq-10",
+        "question": "Should the label artwork and packaging specification be linked?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-10",
+        "action": "Link the label artwork and packaging specification, then rerun the draft."
+      }
+    ]
+  }
+}

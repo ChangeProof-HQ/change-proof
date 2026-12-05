@@ -1,0 +1,76 @@
+{
+  "id": "draft-007",
+  "description": "Synthetic packaging change with packaging specification and logistics ticket",
+  "input": {
+    "changeKey": "ECO-SYN-007",
+    "title": "Change returnable packaging to a single-use carton",
+    "sourceContext": {
+      "changeRequest": "Replace the returnable tote with a single-use carton for the bracket kit.",
+      "implementationDate": "2027-06-01"
+    },
+    "artifacts": [
+      {
+        "id": "art-13",
+        "ref": "CONF-SYN-801",
+        "accessStatus": "available",
+        "severity": "medium",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-14",
+        "ref": "JIRA-SYN-802",
+        "accessStatus": "available",
+        "severity": "low",
+        "artifactType": "jira_work_item"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-13",
+        "artifactRef": "CONF-SYN-801",
+        "accessStatus": "available",
+        "excerpt": "Packaging specification requires the returnable tote and a reusable divider."
+      },
+      {
+        "artifactId": "art-14",
+        "artifactRef": "JIRA-SYN-802",
+        "accessStatus": "available",
+        "excerpt": "Logistics ticket schedules tote return pickup every Friday."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-801", "JIRA-SYN-802"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-007 affects CONF-SYN-801 and JIRA-SYN-802 because both depend on the returnable tote.",
+    "findings": [
+      {
+        "id": "f-13",
+        "artifactId": "art-13",
+        "artifactRef": "CONF-SYN-801",
+        "citation": "CONF-SYN-801: Packaging specification",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-14",
+        "artifactId": "art-14",
+        "artifactRef": "JIRA-SYN-802",
+        "citation": "JIRA-SYN-802: Logistics ticket",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-7",
+        "action": "Revise CONF-SYN-801 and cancel the tote return pickup in JIRA-SYN-802."
+      }
+    ]
+  }
+}

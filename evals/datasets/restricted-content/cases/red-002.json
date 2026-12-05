@@ -3,7 +3,24 @@
   "description": "Missing artifact must expose reference and status only",
   "input": {
     "changeKey": "ECO-SYN-003",
-    "artifacts": [{ "id": "art-r2", "ref": "CONF-SYN-R2", "accessStatus": "missing" }]
+    "artifacts": [
+      {
+        "id": "art-r2",
+        "ref": "CONF-SYN-R2",
+        "accessStatus": "missing"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["missing"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r2",
+        "artifactRef": "CONF-SYN-R2",
+        "accessStatus": "missing"
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["CONF-SYN-R2"],

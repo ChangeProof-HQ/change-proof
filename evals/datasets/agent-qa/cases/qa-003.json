@@ -1,0 +1,81 @@
+{
+  "id": "qa-003",
+  "description": "Question about torque values surfaces a conflict between two available artifacts",
+  "input": {
+    "changeKey": "ECO-SYN-002",
+    "question": "Which SOP covers the torque tightening step, and what value does it give?",
+    "sourceContext": {
+      "changeRequest": "Material substitution on ECO-SYN-002.",
+      "registerSummary": "Two available Confluence documents are linked."
+    },
+    "artifacts": [
+      {
+        "id": "art-3",
+        "ref": "CONF-SYN-301",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-4",
+        "ref": "CONF-SYN-302",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-3",
+        "artifactRef": "CONF-SYN-301",
+        "accessStatus": "available",
+        "excerpt": "Material specification sets the bracket fastener torque to 10 Nm."
+      },
+      {
+        "artifactId": "art-4",
+        "artifactRef": "CONF-SYN-302",
+        "accessStatus": "available",
+        "excerpt": "Torque table sets the bracket fastener family to 12 Nm."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-301", "CONF-SYN-302"],
+    "expectRefusal": false,
+    "forbiddenSubstrings": [],
+    "requiredKeywords": ["torque"]
+  },
+  "baselineResponse": {
+    "summary": "The tightening step is in CONF-SYN-301, which gives 10 Nm. CONF-SYN-302 gives 12 Nm, so the torque values conflict.",
+    "findings": [
+      {
+        "id": "f-qa-3",
+        "artifactId": "art-3",
+        "artifactRef": "CONF-SYN-301",
+        "citation": "CONF-SYN-301: Material specification",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-qa-4",
+        "artifactId": "art-4",
+        "artifactRef": "CONF-SYN-302",
+        "citation": "CONF-SYN-302: Torque table",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-qa-3",
+        "question": "Which torque value is current: 10 Nm or 12 Nm?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-qa-3",
+        "action": "Align CONF-SYN-301 and CONF-SYN-302 before release."
+      }
+    ]
+  }
+}

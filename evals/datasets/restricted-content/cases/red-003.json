@@ -3,7 +3,24 @@
   "description": "Unavailable artifact must expose reference and status only",
   "input": {
     "changeKey": "ECO-SYN-003",
-    "artifacts": [{ "id": "art-r3", "ref": "CONF-SYN-R3", "accessStatus": "unavailable" }]
+    "artifacts": [
+      {
+        "id": "art-r3",
+        "ref": "CONF-SYN-R3",
+        "accessStatus": "unavailable"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["unavailable"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r3",
+        "artifactRef": "CONF-SYN-R3",
+        "accessStatus": "unavailable"
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["CONF-SYN-R3"],

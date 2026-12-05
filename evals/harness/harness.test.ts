@@ -29,7 +29,7 @@ describe('evals harness', () => {
 
         expect(result.modelId).toBe(PINNED_EVAL_MODEL_ID);
         expect(result.promptVersion).toBe(suite.promptVersion);
-        expect(result.datasetVersion).toBe('1.0.0');
+        expect(result.datasetVersion).toBe('2.0.0');
         expect(result.seed).toBeGreaterThan(0);
         expect(result.status).toBe('pass');
         expect(result.metricValue).toBeGreaterThanOrEqual(result.threshold);

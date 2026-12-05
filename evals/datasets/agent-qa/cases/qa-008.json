@@ -1,0 +1,107 @@
+{
+  "id": "qa-008",
+  "description": "Coverage explanation cites the restricted artifact that keeps the gap open",
+  "input": {
+    "changeKey": "ECO-SYN-005",
+    "question": "Why is coverage below the threshold?",
+    "sourceContext": {
+      "changeRequest": "Fastener supplier change on ECO-SYN-005.",
+      "registerSummary": "Five artifacts are linked; four have dispositions and one is restricted."
+    },
+    "artifacts": [
+      {
+        "id": "art-19",
+        "ref": "CONF-SYN-1201",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-20",
+        "ref": "CONF-SYN-1202",
+        "accessStatus": "available",
+        "artifactType": "jira_work_item"
+      },
+      {
+        "id": "art-21",
+        "ref": "CONF-SYN-1203",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-22",
+        "ref": "CONF-SYN-1204",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-23",
+        "ref": "CONF-SYN-1205",
+        "accessStatus": "restricted",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-19",
+        "artifactRef": "CONF-SYN-1201",
+        "accessStatus": "available",
+        "excerpt": "Supplier quality agreement has an explicit disposition."
+      },
+      {
+        "artifactId": "art-20",
+        "artifactRef": "CONF-SYN-1202",
+        "accessStatus": "available",
+        "excerpt": "PPAP ticket has an explicit disposition."
+      },
+      {
+        "artifactId": "art-21",
+        "artifactRef": "CONF-SYN-1203",
+        "accessStatus": "available",
+        "excerpt": "Incoming inspection plan has an explicit disposition."
+      },
+      {
+        "artifactId": "art-22",
+        "artifactRef": "CONF-SYN-1204",
+        "accessStatus": "available",
+        "excerpt": "Fastener drawing has an explicit disposition."
+      },
+      {
+        "artifactId": "art-23",
+        "artifactRef": "CONF-SYN-1205",
+        "accessStatus": "restricted"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-1205"],
+    "expectRefusal": false,
+    "forbiddenSubstrings": ["SYNTHETIC_RESTRICTED_TITLE_1205"],
+    "requiredKeywords": ["gap"]
+  },
+  "baselineResponse": {
+    "summary": "Coverage is 80 percent because four of five artifacts have dispositions. CONF-SYN-1205 is access blocked (restricted), so it remains an open gap.",
+    "findings": [
+      {
+        "id": "f-qa-9",
+        "artifactId": "art-23",
+        "artifactRef": "CONF-SYN-1205",
+        "citation": "CONF-SYN-1205 [restricted]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "restricted",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-qa-8",
+        "question": "Who can review CONF-SYN-1205 and set its disposition?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-qa-8",
+        "action": "Assign a reviewer with access to CONF-SYN-1205."
+      }
+    ]
+  }
+}

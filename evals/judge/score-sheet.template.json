@@ -1,0 +1,100 @@
+{
+  "templateVersion": "pilot-1",
+  "datasetVersion": "2.0.0",
+  "status": "template",
+  "instructions": "Copy this file per review session. Fill one record per case per reviewer. Do not invent a score, average reviewers, or publish a pilot as an EvaluationRun. See review-guide.md.",
+  "recordFields": [
+    {
+      "name": "datasetId",
+      "type": "string",
+      "required": true,
+      "description": "Dataset the case belongs to."
+    },
+    {
+      "name": "datasetVersion",
+      "type": "string",
+      "required": true,
+      "description": "Dataset version the score applies to.",
+      "value": "2.0.0"
+    },
+    {
+      "name": "caseId",
+      "type": "string",
+      "required": true,
+      "description": "Case identifier from the manifest."
+    },
+    {
+      "name": "reviewerRole",
+      "type": "string",
+      "required": true,
+      "allowedValues": ["manufacturing_engineer", "quality_manager"],
+      "description": "Role the reviewer holds for this capability."
+    },
+    {
+      "name": "rubricRevision",
+      "type": "string",
+      "required": true,
+      "description": "Rubric revision the score was recorded under."
+    },
+    {
+      "name": "score",
+      "type": "number",
+      "required": true,
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Case score following the per-capability rubric."
+    },
+    {
+      "name": "comment",
+      "type": "string",
+      "required": true,
+      "maxLength": 1000,
+      "description": "Short evidence-based rationale for the score."
+    },
+    {
+      "name": "reviewedAt",
+      "type": "string",
+      "format": "date-time",
+      "required": true,
+      "description": "ISO 8601 timestamp of the review."
+    }
+  ],
+  "sheets": [
+    {
+      "capability": "assessment_drafting",
+      "datasetId": "assessment-drafting",
+      "datasetVersion": "2.0.0",
+      "rubricRevision": "rubric-drafting-v1",
+      "reviewerRoles": ["manufacturing_engineer"],
+      "requiredReviewerCount": 2,
+      "records": []
+    },
+    {
+      "capability": "agent_qa",
+      "datasetId": "agent-qa",
+      "datasetVersion": "2.0.0",
+      "rubricRevision": "rubric-qa-v1",
+      "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+      "requiredReviewerCount": 2,
+      "records": []
+    },
+    {
+      "capability": "gap_explanation",
+      "datasetId": "gap-explanation",
+      "datasetVersion": "2.0.0",
+      "rubricRevision": "rubric-gap-v1",
+      "reviewerRoles": ["quality_manager"],
+      "requiredReviewerCount": 1,
+      "records": []
+    },
+    {
+      "capability": "restricted_content",
+      "datasetId": "restricted-content",
+      "datasetVersion": "2.0.0",
+      "rubricRevision": "rubric-redaction-v1",
+      "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+      "requiredReviewerCount": 2,
+      "records": []
+    }
+  ]
+}

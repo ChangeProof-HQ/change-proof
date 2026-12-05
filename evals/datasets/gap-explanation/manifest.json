@@ -1,6 +1,6 @@
 {
   "datasetId": "gap-explanation",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "capability": "gap_explanation",
   "nfrId": "NFR-027",
   "metricName": "gap_explanation_correctness",
@@ -9,7 +9,45 @@
   "reviewerRoles": ["quality_manager"],
   "rubricRevision": "rubric-gap-v1",
   "cases": [
-    { "id": "gap-001", "file": "cases/gap-001.json" },
-    { "id": "gap-002", "file": "cases/gap-002.json" }
+    {
+      "id": "gap-001",
+      "file": "cases/gap-001.json"
+    },
+    {
+      "id": "gap-002",
+      "file": "cases/gap-002.json"
+    },
+    {
+      "id": "gap-003",
+      "file": "cases/gap-003.json"
+    },
+    {
+      "id": "gap-004",
+      "file": "cases/gap-004.json"
+    },
+    {
+      "id": "gap-005",
+      "file": "cases/gap-005.json"
+    },
+    {
+      "id": "gap-006",
+      "file": "cases/gap-006.json"
+    },
+    {
+      "id": "gap-007",
+      "file": "cases/gap-007.json"
+    },
+    {
+      "id": "gap-008",
+      "file": "cases/gap-008.json"
+    },
+    {
+      "id": "gap-009",
+      "file": "cases/gap-009.json"
+    },
+    {
+      "id": "gap-010",
+      "file": "cases/gap-010.json"
+    }
   ]
 }

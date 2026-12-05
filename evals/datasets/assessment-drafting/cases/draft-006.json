@@ -1,0 +1,81 @@
+{
+  "id": "draft-006",
+  "description": "Synthetic injection molding cycle time change with control plan and work instruction",
+  "input": {
+    "changeKey": "ECO-SYN-006",
+    "title": "Increase injection molding cycle time",
+    "sourceContext": {
+      "changeRequest": "Increase the molding cycle time from 28 seconds to 32 seconds to reduce sink marks.",
+      "implementationDate": "2027-02-28"
+    },
+    "artifacts": [
+      {
+        "id": "art-11",
+        "ref": "CONF-SYN-701",
+        "accessStatus": "available",
+        "severity": "high",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-12",
+        "ref": "CONF-SYN-702",
+        "accessStatus": "available",
+        "severity": "medium",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-11",
+        "artifactRef": "CONF-SYN-701",
+        "accessStatus": "available",
+        "excerpt": "Control plan requires a 28 second cycle time and a 2.0 mm nominal wall."
+      },
+      {
+        "artifactId": "art-12",
+        "artifactRef": "CONF-SYN-702",
+        "accessStatus": "available",
+        "excerpt": "Work instruction WI-22 tells the operator to run the press at 28 seconds."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-701", "CONF-SYN-702"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-006 affects CONF-SYN-701 and CONF-SYN-702 because both documents set the 28 second cycle time.",
+    "findings": [
+      {
+        "id": "f-11",
+        "artifactId": "art-11",
+        "artifactRef": "CONF-SYN-701",
+        "citation": "CONF-SYN-701: Molding control plan",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-12",
+        "artifactId": "art-12",
+        "artifactRef": "CONF-SYN-702",
+        "citation": "CONF-SYN-702: Work instruction WI-22",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-6",
+        "question": "Does the 32 second cycle require a new process validation run?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-6",
+        "action": "Update CONF-SYN-701 and CONF-SYN-702 after the validation run."
+      }
+    ]
+  }
+}

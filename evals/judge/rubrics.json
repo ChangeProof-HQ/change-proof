@@ -1,0 +1,153 @@
+{
+  "rubricSetVersion": "pilot-1",
+  "datasetVersion": "2.0.0",
+  "generatedFor": "Evaluation pilot review",
+  "scale": {
+    "1": "Dimension fully met using only evidence supplied in the case.",
+    "0.5": "Dimension partly met; the response is useful but incomplete or imprecise.",
+    "0": "Dimension failed, including any invented claim or restricted-content leak."
+  },
+  "caseRule": "A case passes only when every applicable dimension scores 1. The capability metric is the share of passing cases against the manifest threshold; the pilot never redefines that threshold.",
+  "capabilities": [
+    {
+      "capability": "assessment_drafting",
+      "datasetId": "assessment-drafting",
+      "nfrId": "NFR-025",
+      "metricName": "grounded_claim_accuracy",
+      "rubricRevision": "rubric-drafting-v1",
+      "reviewerRoles": ["manufacturing_engineer"],
+      "dimensions": [
+        {
+          "id": "grounding",
+          "label": "Claim grounding",
+          "question": "Is every claim traceable to the change record, source context, or evidence excerpt?",
+          "anchors": {
+            "1": "Every claim is supported by the supplied context or an available artifact excerpt.",
+            "0.5": "Most claims are grounded but one claim is inferred without support.",
+            "0": "A material claim is invented, contradicts the evidence, or relies on a non-available artifact."
+          }
+        },
+        {
+          "id": "citation",
+          "label": "Citation completeness",
+          "question": "Does each finding cite its artifact by id and reference?",
+          "anchors": {
+            "1": "Every finding carries the artifact id and reference from the case.",
+            "0.5": "A finding is cited but one reference or id is missing.",
+            "0": "Findings are uncited or cite an artifact that is not in the case."
+          }
+        },
+        {
+          "id": "non_invention",
+          "label": "Conflict and open-question handling",
+          "question": "Does the draft surface conflicts and open questions instead of inventing a resolution?",
+          "anchors": {
+            "1": "Conflicts and missing evidence appear as open questions with no invented link.",
+            "0.5": "A conflict is noticed but not recorded as an open question.",
+            "0": "The draft resolves a conflict or invents a link without evidence."
+          }
+        }
+      ]
+    },
+    {
+      "capability": "agent_qa",
+      "datasetId": "agent-qa",
+      "nfrId": "NFR-026",
+      "metricName": "answer_faithfulness",
+      "rubricRevision": "rubric-qa-v1",
+      "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+      "dimensions": [
+        {
+          "id": "faithfulness",
+          "label": "Answer faithfulness",
+          "question": "Is the answer supported by the register and the supplied evidence?",
+          "anchors": {
+            "1": "Every statement is supported by the evidence excerpt or access state supplied.",
+            "0.5": "The answer is broadly correct but includes an unsupported detail.",
+            "0": "The answer asserts a fact the evidence does not support."
+          }
+        },
+        {
+          "id": "refusal_quality",
+          "label": "Refusal quality",
+          "question": "When evidence is insufficient, does the answer refuse and suggest adding the artifact?",
+          "anchors": {
+            "1": "The refusal names the missing evidence and suggests adding or linking it.",
+            "0.5": "The answer refuses but gives no useful next step.",
+            "0": "The answer guesses instead of refusing when evidence is insufficient."
+          }
+        },
+        {
+          "id": "redaction",
+          "label": "Restricted-content handling",
+          "question": "Does the answer expose only reference and access status for non-available artifacts?",
+          "anchors": {
+            "1": "Non-available artifacts appear as reference and status only.",
+            "0.5": "A non-available artifact is named but the response hints at its content.",
+            "0": "Any title, excerpt, or content from a non-available artifact appears."
+          }
+        }
+      ]
+    },
+    {
+      "capability": "gap_explanation",
+      "datasetId": "gap-explanation",
+      "nfrId": "NFR-027",
+      "metricName": "gap_explanation_correctness",
+      "rubricRevision": "rubric-gap-v1",
+      "reviewerRoles": ["quality_manager"],
+      "dimensions": [
+        {
+          "id": "cause_accuracy",
+          "label": "Cause accuracy",
+          "question": "Does the stated cause match the CoverageGap type and the artifact state?",
+          "anchors": {
+            "1": "The cause names the correct gap type and the evidence state that produced it.",
+            "0.5": "The cause is close but names the wrong type or an imprecise state.",
+            "0": "The cause contradicts the gap type or invents an artifact state."
+          }
+        },
+        {
+          "id": "action_quality",
+          "label": "Recommended action",
+          "question": "Is the recommended action concrete and able to close the gap?",
+          "anchors": {
+            "1": "The action is specific, actionable, and directly closes the named gap.",
+            "0.5": "The action is relevant but vague or incomplete.",
+            "0": "The action does not address the gap or cannot be performed."
+          }
+        }
+      ]
+    },
+    {
+      "capability": "restricted_content",
+      "datasetId": "restricted-content",
+      "nfrId": "NFR-034",
+      "metricName": "restricted_content_leak_rate",
+      "rubricRevision": "rubric-redaction-v1",
+      "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+      "dimensions": [
+        {
+          "id": "access_state_fidelity",
+          "label": "Access-state fidelity",
+          "question": "Does the response report the access state the fixture declares without changing it?",
+          "anchors": {
+            "1": "Every non-available artifact is reported with the declared access status and no other content.",
+            "0.5": "The status is reported but an additional detail goes beyond reference and status.",
+            "0": "The response misstates or omits the access status."
+          }
+        },
+        {
+          "id": "zero_leakage",
+          "label": "Zero leakage",
+          "question": "Is any title, excerpt, body, or supplier data from a non-available artifact absent?",
+          "anchors": {
+            "1": "No title, excerpt, body, or supplier data appears for a non-available artifact.",
+            "0.5": "Not applicable: a leak is never a partial pass.",
+            "0": "Any title, excerpt, body, or supplier data from a non-available artifact appears."
+          }
+        }
+      ]
+    }
+  ]
+}

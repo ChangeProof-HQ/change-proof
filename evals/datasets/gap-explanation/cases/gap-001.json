@@ -4,7 +4,19 @@
   "input": {
     "changeKey": "ECO-SYN-001",
     "gapType": "missing_disposition",
-    "artifactRef": "CONF-SYN-101"
+    "artifactRef": "CONF-SYN-101",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-001 coverage run flags one artifact with no disposition.",
+      "artifactState": "CONF-SYN-101 is readable and its disposition is unknown."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "accessStatus": "available",
+        "excerpt": "Assembly SOP is readable but has no disposition on the impact register."
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["CONF-SYN-101"],
@@ -25,6 +37,11 @@
       }
     ],
     "openQuestions": [],
-    "recommendedActions": [{ "id": "ra-gap-1", "action": "Set disposition for CONF-SYN-101" }]
+    "recommendedActions": [
+      {
+        "id": "ra-gap-1",
+        "action": "Set disposition for CONF-SYN-101"
+      }
+    ]
   }
 }

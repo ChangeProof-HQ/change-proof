@@ -1,0 +1,81 @@
+{
+  "id": "draft-005",
+  "description": "Synthetic fastener supplier change with quality agreement and PPAP evidence",
+  "input": {
+    "changeKey": "ECO-SYN-005",
+    "title": "Replace fastener supplier for the bracket kit",
+    "sourceContext": {
+      "changeRequest": "Move bracket fasteners from Supplier A to Supplier B without changing the part number.",
+      "implementationDate": "2027-05-01"
+    },
+    "artifacts": [
+      {
+        "id": "art-9",
+        "ref": "CONF-SYN-601",
+        "accessStatus": "available",
+        "severity": "critical",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-10",
+        "ref": "CONF-SYN-602",
+        "accessStatus": "available",
+        "severity": "high",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-9",
+        "artifactRef": "CONF-SYN-601",
+        "accessStatus": "available",
+        "excerpt": "Supplier quality agreement names the approved fastener supplier and escalation contact."
+      },
+      {
+        "artifactId": "art-10",
+        "artifactRef": "CONF-SYN-602",
+        "accessStatus": "available",
+        "excerpt": "PPAP evidence records the fastener dimensional report and material certificate."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-601", "CONF-SYN-602"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-005 affects CONF-SYN-601 and CONF-SYN-602 because the supplier change alters the approved supplier and the PPAP evidence set.",
+    "findings": [
+      {
+        "id": "f-9",
+        "artifactId": "art-9",
+        "artifactRef": "CONF-SYN-601",
+        "citation": "CONF-SYN-601: Supplier quality agreement",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-10",
+        "artifactId": "art-10",
+        "artifactRef": "CONF-SYN-602",
+        "citation": "CONF-SYN-602: PPAP evidence",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-5",
+        "question": "Has Supplier B completed PPAP approval before the implementation date?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-5",
+        "action": "Update CONF-SYN-601 and attach the Supplier B PPAP record."
+      }
+    ]
+  }
+}

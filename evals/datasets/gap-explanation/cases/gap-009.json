@@ -1,0 +1,52 @@
+{
+  "id": "gap-009",
+  "description": "Ambiguous link gap shared by two change records",
+  "input": {
+    "changeKey": "ECO-SYN-008",
+    "gapType": "ambiguous_link",
+    "artifactRef": "CONF-SYN-1701",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-008 coverage run flags a test procedure claimed by two changes.",
+      "artifactState": "CONF-SYN-1701 is readable and two change records reference it."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-27",
+        "artifactRef": "CONF-SYN-1701",
+        "accessStatus": "available",
+        "excerpt": "Firmware test procedure is referenced by ECO-SYN-008 and ECO-SYN-012."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-1701"],
+    "requiredKeywords": ["ambiguous"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-1701 has an ambiguous_link gap because two change records claim the same firmware test procedure.",
+    "findings": [
+      {
+        "id": "f-gap-9",
+        "artifactId": "art-27",
+        "artifactRef": "CONF-SYN-1701",
+        "citation": "CONF-SYN-1701: Firmware test procedure",
+        "proposedDisposition": "unknown",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-gap-9",
+        "question": "Which change record owns CONF-SYN-1701?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-9",
+        "action": "Link CONF-SYN-1701 to the correct change record."
+      }
+    ]
+  }
+}

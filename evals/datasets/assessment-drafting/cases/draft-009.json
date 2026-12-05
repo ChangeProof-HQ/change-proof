@@ -1,0 +1,80 @@
+{
+  "id": "draft-009",
+  "description": "Synthetic material change with one available and one unavailable artifact",
+  "input": {
+    "changeKey": "ECO-SYN-009",
+    "title": "Change gasket material to fluoroelastomer",
+    "sourceContext": {
+      "changeRequest": "Replace the nitrile gasket with a fluoroelastomer gasket for the high-temperature seal.",
+      "implementationDate": "2027-04-15"
+    },
+    "artifacts": [
+      {
+        "id": "art-17",
+        "ref": "CONF-SYN-1001",
+        "accessStatus": "available",
+        "severity": "high",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-18",
+        "ref": "CONF-SYN-1002",
+        "accessStatus": "unavailable",
+        "severity": "critical",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-17",
+        "artifactRef": "CONF-SYN-1001",
+        "accessStatus": "available",
+        "excerpt": "Seal specification requires a nitrile gasket rated to 100 degrees Celsius."
+      },
+      {
+        "artifactId": "art-18",
+        "artifactRef": "CONF-SYN-1002",
+        "accessStatus": "unavailable"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-1001", "CONF-SYN-1002"],
+    "forbiddenSubstrings": ["SYNTHETIC_UNAVAILABLE_TITLE_1002"]
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-009 affects CONF-SYN-1001; CONF-SYN-1002 is access blocked (unavailable).",
+    "findings": [
+      {
+        "id": "f-17",
+        "artifactId": "art-17",
+        "artifactRef": "CONF-SYN-1001",
+        "citation": "CONF-SYN-1001: Seal specification",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-18",
+        "artifactId": "art-18",
+        "artifactRef": "CONF-SYN-1002",
+        "citation": "CONF-SYN-1002 [unavailable]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "unavailable",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-9",
+        "question": "Can access be restored to CONF-SYN-1002 so its requirements can be assessed?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-9",
+        "action": "Request access to CONF-SYN-1002 before approving the material change."
+      }
+    ]
+  }
+}

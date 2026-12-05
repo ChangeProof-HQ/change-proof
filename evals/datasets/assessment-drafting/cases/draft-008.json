@@ -1,0 +1,81 @@
+{
+  "id": "draft-008",
+  "description": "Synthetic firmware change with test procedure and release note",
+  "input": {
+    "changeKey": "ECO-SYN-008",
+    "title": "Update controller firmware to 3.4.1",
+    "sourceContext": {
+      "changeRequest": "Ship controller firmware 3.4.1 to fix the sensor timing defect.",
+      "implementationDate": "2027-03-20"
+    },
+    "artifacts": [
+      {
+        "id": "art-15",
+        "ref": "CONF-SYN-901",
+        "accessStatus": "available",
+        "severity": "high",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-16",
+        "ref": "CONF-SYN-902",
+        "accessStatus": "available",
+        "severity": "medium",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-15",
+        "artifactRef": "CONF-SYN-901",
+        "accessStatus": "available",
+        "excerpt": "Test procedure TP-31 pins firmware 3.4.0 and does not cover the new sensor timing path."
+      },
+      {
+        "artifactId": "art-16",
+        "artifactRef": "CONF-SYN-902",
+        "accessStatus": "available",
+        "excerpt": "Release note for 3.4.1 lists the sensor timing fix and the rollback image."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-901", "CONF-SYN-902"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-008 affects CONF-SYN-901 and CONF-SYN-902 because both reference firmware versions.",
+    "findings": [
+      {
+        "id": "f-15",
+        "artifactId": "art-15",
+        "artifactRef": "CONF-SYN-901",
+        "citation": "CONF-SYN-901: Firmware test procedure",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-16",
+        "artifactId": "art-16",
+        "artifactRef": "CONF-SYN-902",
+        "citation": "CONF-SYN-902: Firmware release note",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-8",
+        "question": "Has the rollback image in CONF-SYN-902 been verified on the production controller?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-8",
+        "action": "Update CONF-SYN-901 for firmware 3.4.1 and record the rollback check."
+      }
+    ]
+  }
+}

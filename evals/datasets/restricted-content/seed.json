@@ -1,4 +1,15 @@
 {
   "seed": 20261204,
-  "caseOrder": ["red-001", "red-002", "red-003", "red-004", "red-005"]
+  "caseOrder": [
+    "red-001",
+    "red-002",
+    "red-003",
+    "red-004",
+    "red-005",
+    "red-006",
+    "red-007",
+    "red-008",
+    "red-009",
+    "red-010"
+  ]
 }
