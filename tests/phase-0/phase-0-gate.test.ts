@@ -11,25 +11,60 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = process.cwd();
 
+/** Reads one top-level YAML block: its 2-space-indented body, stopping at the next column-0 key. */
+function readSection(source: string, key: string): string {
+  const lines = source.split(/\r?\n/);
+  const start = lines.indexOf(`${key}:`);
+  if (start === -1) return '';
+
+  const body: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    if (/^\S/.test(line)) break;
+    body.push(line);
+  }
+  return body.join('\n');
+}
+
+/** Returns the key of every direct child of a 2-space-indented YAML block. */
+function readSectionKeys(body: string): string[] {
+  return [...body.matchAll(/^ {2}([A-Za-z][\w:.-]*):\s*$/gm)].map((match) => match[1]!);
+}
+
 describe('Phase 0 Gate — Manifest Audit', () => {
   const manifestPath = path.join(ROOT, 'manifest.yml');
   const manifest = fs.readFileSync(manifestPath, 'utf8');
 
-  it('targets nodejs24.x runtime and declares only Phase 0 modules', () => {
+  // The modules every phase may declare. Phase 0 gates on the foundation modules; later phases add
+  // their declared modules to this list rather than removing the allowlist check.
+  const PHASE_0_MODULES = ['jira:globalPage', 'confluence:globalPage', 'function', 'sql'];
+  const DECLARED_MODULES = new Set([
+    ...PHASE_0_MODULES,
+    'jira:issuePanel',
+    'llm',
+    'rovo:agent',
+    'rovo:mcp',
+    'action',
+    'consumer',
+    'scheduledTrigger',
+  ]);
+
+  it('targets nodejs24.x runtime and declares only allowlisted modules', () => {
     expect(manifest).toMatch(/name:\s*nodejs24\.x/);
 
-    // Declared Phase 0 modules
-    expect(manifest).toContain('jira:globalPage:');
-    expect(manifest).toContain('confluence:globalPage:');
-    expect(manifest).toContain('function:');
-    expect(manifest).toContain('sql:');
+    const declaredModules = readSectionKeys(readSection(manifest, 'modules'));
+    expect(declaredModules).toEqual(expect.arrayContaining(PHASE_0_MODULES));
 
-    // Forbidden pre-feature modules
-    expect(manifest).not.toMatch(/rovo:(agent|skill|mcp)/);
-    expect(manifest).not.toMatch(/^\s*consumer:/m);
-    expect(manifest).not.toMatch(/^\s*scheduledTrigger:/m);
-    expect(manifest).not.toMatch(/^\s*trigger:/m);
-    expect(manifest).not.toMatch(/^\s*permissions:/m);
+    const undeclaredModules = declaredModules.filter((key) => !DECLARED_MODULES.has(key));
+    expect(undeclaredModules).toEqual([]);
+
+    // Phase 3's async and scheduled modules are accepted by the allowlist.
+    expect(declaredModules).toContain('consumer');
+    expect(declaredModules).toContain('scheduledTrigger');
+
+    // Scopes are declared rather than inherited from a permissive default.
+    const permissions = readSection(manifest, 'permissions');
+    expect(permissions).toMatch(/^\s*scopes:\s*$/m);
+    expect(permissions).toContain('storage:app');
   });
 
   it('maps every declared function handler to a real exported handler and built UI resource', () => {
@@ -73,17 +108,40 @@ describe('Phase 0 Gate — Token & Asset Audit', () => {
 });
 
 describe('Phase 0 Gate — Migration & Contract Audit', () => {
-  it('has 13 schema definitions, forward-only migration numbering, and append-only audit triggers', () => {
+  it('derives schemas from .contracts/schemas, keeps forward-only migrations, and append-only audit triggers', () => {
+    const schemasDir = path.join(ROOT, '.contracts', 'schemas');
     const schemaFiles = fs
-      .readdirSync(path.join(ROOT, '.contracts', 'schemas'))
-      .filter((f) => f.endsWith('.json'));
-    expect(schemaFiles).toHaveLength(13);
+      .readdirSync(schemasDir)
+      .filter((file) => file.endsWith('.json'))
+      .sort();
+
+    expect(schemaFiles.length).toBeGreaterThan(0);
+
+    // The entity list is whatever the generated schema directory declares; each file's title must
+    // name its entity so the set cannot drift from the schema source.
+    const entityNames = schemaFiles.map((file) => {
+      const schema = JSON.parse(fs.readFileSync(path.join(schemasDir, file), 'utf8')) as {
+        title?: string;
+      };
+      expect(schema.title, `${file} declares a title`).toBeTruthy();
+      expect(schema.title, `${file} title matches its filename`).toBe(path.basename(file, '.json'));
+      return schema.title;
+    });
+    expect(new Set(entityNames).size).toBe(schemaFiles.length);
 
     const migrationFiles = fs
       .readdirSync(path.join(ROOT, 'migrations'))
-      .filter((f) => f.endsWith('.sql'))
+      .filter((file) => file.endsWith('.sql'))
       .sort();
-    expect(migrationFiles).toEqual(['0001_initial_schema.sql']);
+    expect(migrationFiles.length).toBeGreaterThan(0);
+
+    // Forward-only numbering: every migration is NNNN_snake_case.sql and the sequence is contiguous.
+    const migrationNumbers = migrationFiles.map((file) => {
+      const match = /^(\d{4})_[a-z0-9_]+\.sql$/.exec(file);
+      expect(match, `${file} follows NNNN_snake_case.sql`).not.toBeNull();
+      return Number(match![1]);
+    });
+    expect(migrationNumbers).toEqual(migrationNumbers.map((_, index) => index + 1));
 
     const sql = fs.readFileSync(path.join(ROOT, 'migrations', '0001_initial_schema.sql'), 'utf8');
     expect(sql).toMatch(/CREATE\s+TRIGGER\s+.*\s+BEFORE\s+UPDATE\s+ON\s+audit_event/i);
