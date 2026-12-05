@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  AttachPartBackingBaseSchema,
   ClearCertificationDocumentInputSchema,
   CreateCertificationBaseSchema,
   CreatePartInputSchema,
@@ -60,6 +61,18 @@ export const DeletePartRequestSchema = DeletePartInputSchema.omit(ContextFields)
 export const LinkPartBackingRequestSchema = LinkPartBackingInputSchema.omit(ContextFields)
   .extend(Idempotency)
   .strict();
+export const AttachPartBackingRequestSchema = AttachPartBackingBaseSchema.omit(ContextFields)
+  .extend(Idempotency)
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!value.jiraIssueKey && !value.confluencePageId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jiraIssueKey'],
+        message: 'Enter a Jira issue key, a Confluence page identifier, or both.',
+      });
+    }
+  });
 
 export const CreateSupplierRequestSchema = CreateSupplierInputSchema.omit(ContextFields)
   .extend(Idempotency)

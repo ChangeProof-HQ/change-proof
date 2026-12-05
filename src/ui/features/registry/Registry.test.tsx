@@ -411,6 +411,44 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     expect(await screen.findByText('Backing record attached.')).toBeInTheDocument();
   });
 
+  it('shows an inline validation error when a part backing reference does not resolve (FEAT-009)', async () => {
+    const user = userEvent.setup();
+    const failure = Object.assign(new Error('The backing record could not be resolved.'), {
+      code: 'VALIDATION_ERROR',
+      details: [
+        {
+          path: 'jiraIssueKey',
+          message: 'That Jira issue could not be found. Check the key and try again.',
+        },
+      ],
+    });
+    const attachPartBacking = vi.fn().mockRejectedValue(failure);
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({ items: [PART], total: 1, limit: 25, offset: 0 }),
+      getPart: vi.fn().mockResolvedValue(PART_DETAIL),
+      attachPartBacking,
+    });
+
+    renderRegistry(apiClient);
+    await user.click(await screen.findByRole('button', { name: 'PN-100' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Part detail' });
+    await user.click(within(drawer).getByRole('button', { name: 'Attach backing' }));
+    const modal = await screen.findByRole('dialog', { name: 'Attach backing' });
+
+    await user.type(within(modal).getByLabelText('Jira issue key'), 'PART-404');
+    await user.click(within(modal).getByRole('button', { name: 'Attach backing' }));
+
+    expect(
+      await within(modal).findByText(
+        'That Jira issue could not be found. Check the key and try again.',
+      ),
+    ).toBeInTheDocument();
+    expect(within(modal).getByLabelText('Jira issue key')).toHaveAttribute('aria-invalid', 'true');
+    // A field validation failure is not a transient error, so no retry banner renders.
+    expect(within(modal).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
   it('shows a part backing record in its detail drawer (FEAT-009)', async () => {
     const user = userEvent.setup();
     const apiClient = baseClient({

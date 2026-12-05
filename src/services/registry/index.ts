@@ -3,6 +3,7 @@ import { ZodError } from 'zod';
 import { normalizeHeader, parseCsv, readMappedValue } from './csv';
 import { createRegistryRepository } from './repository';
 import {
+  AttachPartBackingInputSchema,
   ClearCertificationDocumentInputSchema,
   CreateCertificationInputSchema,
   CreatePartInputSchema,
@@ -876,6 +877,123 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
         return { ok: true, value: updated };
       } catch {
         return errorResult('DEPENDENCY_UNAVAILABLE', 'Unable to create the backing record.');
+      }
+    },
+
+    async attachPartBacking(rawInput) {
+      const started = Date.now();
+      const parsed = AttachPartBackingInputSchema.safeParse(rawInput);
+      if (!parsed.success) return { ok: false, error: toValidationError(parsed.error) };
+      const data = parsed.data;
+      const correlationId = data.correlationId ?? generateId();
+      if (!deps.backingLinks) {
+        return errorResult(
+          'DEPENDENCY_UNAVAILABLE',
+          'Jira and Confluence backing records are not available right now.',
+        );
+      }
+      try {
+        const existing = await repo.findPartById(data.cloudId, data.partId);
+        if (!existing) return errorResult('NOT_FOUND', 'Part record not found.');
+
+        const details: Array<{ path: string; message: string }> = [];
+        const patch: {
+          jiraIssueKey?: string | null;
+          confluencePageId?: string | null;
+          updatedAt: string;
+        } = { updatedAt: now() };
+
+        // FEAT-009: an entered reference must resolve; a deleted backing item is rejected
+        // instead of being stored as if it existed.
+        if (data.jiraIssueKey !== undefined) {
+          if (data.jiraIssueKey === null) {
+            patch.jiraIssueKey = null;
+          } else {
+            let reachability: BackingReachability;
+            try {
+              ({ reachability } = await deps.backingLinks.resolveBackingReference({
+                cloudId: data.cloudId,
+                correlationId,
+                target: 'jira',
+                reference: data.jiraIssueKey,
+              }));
+            } catch {
+              return errorResult(
+                'DEPENDENCY_UNAVAILABLE',
+                'Unable to verify the Jira issue right now.',
+              );
+            }
+            if (reachability === 'missing') {
+              details.push({
+                path: 'jiraIssueKey',
+                message: 'That Jira issue could not be found. Check the key and try again.',
+              });
+            } else {
+              patch.jiraIssueKey = data.jiraIssueKey;
+            }
+          }
+        }
+
+        if (data.confluencePageId !== undefined) {
+          if (data.confluencePageId === null) {
+            patch.confluencePageId = null;
+          } else {
+            let reachability: BackingReachability;
+            try {
+              ({ reachability } = await deps.backingLinks.resolveBackingReference({
+                cloudId: data.cloudId,
+                correlationId,
+                target: 'confluence',
+                reference: data.confluencePageId,
+              }));
+            } catch {
+              return errorResult(
+                'DEPENDENCY_UNAVAILABLE',
+                'Unable to verify the Confluence page right now.',
+              );
+            }
+            if (reachability === 'missing') {
+              details.push({
+                path: 'confluencePageId',
+                message:
+                  'That Confluence page could not be found. Check the identifier and try again.',
+              });
+            } else {
+              patch.confluencePageId = data.confluencePageId;
+            }
+          }
+        }
+
+        if (details.length > 0) {
+          return errorResult('VALIDATION_ERROR', 'The backing record could not be resolved.', {
+            details,
+          });
+        }
+
+        const updated = await deps.db.withTransaction(async (tx) =>
+          repo.updatePart(data.cloudId, data.partId, patch, tx),
+        );
+        if (!updated) return errorResult('NOT_FOUND', 'Part record not found.');
+        logSafely(deps.logger, 'info', 'Part backing record attached.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'registry',
+          operation: 'attachPartBacking',
+          outcome: 'success',
+          durationMs: Date.now() - started,
+        });
+        return { ok: true, value: updated };
+      } catch {
+        logSafely(deps.logger, 'error', 'Part backing record attachment failed.', {
+          correlationId,
+          cloudId: data.cloudId,
+          service: 'registry',
+          operation: 'attachPartBacking',
+          outcome: 'error',
+          errorCode: 'INTERNAL_ERROR',
+          durationMs: Date.now() - started,
+        });
+        return errorResult('INTERNAL_ERROR', 'Unable to attach the backing record.');
       }
     },
 

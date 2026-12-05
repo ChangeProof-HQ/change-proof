@@ -458,6 +458,118 @@ describe('RegistryService', () => {
     }
   });
 
+  it('attaches part backing only when each reference resolves and keeps restricted or unknown references (FEAT-009)', async () => {
+    const backing = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      backingLinks: {
+        async createBackingLink() {
+          return {};
+        },
+        async resolveBackingReference({ reference }) {
+          if (reference === 'GONE-404') return { reachability: 'missing' as const };
+          if (reference === 'HIDDEN-1') return { reachability: 'restricted' as const };
+          if (reference.startsWith('UNKNOWN')) return { reachability: 'unknown' as const };
+          return { reachability: 'available' as const };
+        },
+      },
+    });
+
+    const part = await createPart();
+
+    const attached = await backing.attachPartBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      jiraIssueKey: 'PART-77',
+      confluencePageId: '900',
+    });
+    expect(attached.ok).toBe(true);
+    if (attached.ok) {
+      expect(attached.value.jiraIssueKey).toBe('PART-77');
+      expect(attached.value.confluencePageId).toBe('900');
+    }
+
+    const restricted = await backing.attachPartBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      jiraIssueKey: 'HIDDEN-1',
+      confluencePageId: 'UNKNOWN-2',
+    });
+    expect(restricted.ok).toBe(true);
+
+    const detail = await backing.getPart({ cloudId: CLOUD, partId: part.id });
+    expect(detail.ok).toBe(true);
+    if (detail.ok) {
+      expect(detail.value.backing.references).toEqual([
+        { target: 'jira', reference: 'HIDDEN-1', reachability: 'restricted' },
+        { target: 'confluence', reference: 'UNKNOWN-2', reachability: 'unknown' },
+      ]);
+    }
+
+    const rejected = await backing.attachPartBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      jiraIssueKey: 'GONE-404',
+    });
+    expect(rejected.ok).toBe(false);
+    if (!rejected.ok) {
+      expect(rejected.error.code).toBe('VALIDATION_ERROR');
+      expect(rejected.error.details?.[0]?.path).toBe('jiraIssueKey');
+    }
+
+    // A rejected attach writes nothing; the previously stored reference survives.
+    const unchanged = await backing.getPart({ cloudId: CLOUD, partId: part.id });
+    expect(unchanged.ok).toBe(true);
+    if (unchanged.ok) {
+      expect(unchanged.value.part.jiraIssueKey).toBe('HIDDEN-1');
+      expect(unchanged.value.part.confluencePageId).toBe('UNKNOWN-2');
+    }
+
+    const cleared = await backing.attachPartBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: part.id,
+      jiraIssueKey: 'UNKNOWN-1',
+      confluencePageId: null,
+    });
+    expect(cleared.ok).toBe(true);
+    if (cleared.ok) {
+      expect(cleared.value.jiraIssueKey).toBe('UNKNOWN-1');
+      expect(cleared.value.confluencePageId).toBeUndefined();
+    }
+  });
+
+  it('rejects a part backing attach when the part does not exist (FEAT-009)', async () => {
+    const backing = createRegistryService({
+      db: testDb.db,
+      now: () => FIXED_NOW,
+      generateId: () => `id-${++idCounter}`,
+      backingLinks: {
+        async createBackingLink() {
+          return {};
+        },
+        async resolveBackingReference() {
+          return { reachability: 'available' };
+        },
+      },
+    });
+
+    const missing = await backing.attachPartBacking({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: 'part-unknown',
+      jiraIssueKey: 'PART-77',
+    });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) {
+      expect(missing.error.code).toBe('NOT_FOUND');
+    }
+  });
+
   it('imports valid rows and rejects only invalid rows with reasons (FEAT-009)', async () => {
     const csv = [
       'partNumber,name,lifecycleStatus,ownerId',

@@ -26,6 +26,35 @@ export interface AttachBackingModalProps {
 }
 
 /**
+ * Reads field-level details off a resolver failure so the unresolved input renders its
+ * inline error instead of only a banner (FEAT-009, 04-registry.md).
+ */
+function fieldErrorsFromError(error: unknown): Record<string, string> {
+  if (!(error instanceof Error)) {
+    return {};
+  }
+  const details = (error as Error & { details?: unknown }).details;
+  if (!Array.isArray(details)) {
+    return {};
+  }
+  const fieldErrors: Record<string, string> = {};
+  for (const detail of details) {
+    if (
+      detail &&
+      typeof detail === 'object' &&
+      typeof (detail as { path?: unknown }).path === 'string' &&
+      typeof (detail as { message?: unknown }).message === 'string'
+    ) {
+      const path = (detail as { path: string }).path;
+      if (path === 'jiraIssueKey' || path === 'confluencePageId') {
+        fieldErrors[path] = (detail as { message: string }).message;
+      }
+    }
+  }
+  return fieldErrors;
+}
+
+/**
  * Attach-backing modal shared by part and supplier detail (FEAT-009, 04-registry.md).
  * Attaches an existing Jira issue, a Confluence page, or both; an emptied field clears that
  * reference. Nothing saves until the platform confirms the reference resolves.
@@ -65,7 +94,15 @@ export function AttachBackingModal({
       onClose();
     },
     onError: (error) => {
-      setSubmitError(formatDisplayError(error, 'Unable to attach the backing record.'));
+      const fieldErrors = fieldErrorsFromError(error);
+      setErrors(fieldErrors);
+      // An unresolved reference is a field validation error, not a transient failure:
+      // show it on the input rather than a retry banner.
+      setSubmitError(
+        Object.keys(fieldErrors).length > 0
+          ? null
+          : formatDisplayError(error, 'Unable to attach the backing record.'),
+      );
     },
   });
 

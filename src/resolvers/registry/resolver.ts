@@ -6,6 +6,7 @@ import { AppError, ERROR_CODES } from '../lib/errors';
 import { executeIdempotent, type IdempotencyStore } from '../lib/idempotency';
 import { createLogger } from '../lib/logger';
 import {
+  AttachPartBackingRequestSchema,
   CertificationDetailOutputSchema,
   CertificationOutputSchema,
   ClearCertificationDocumentRequestSchema,
@@ -255,6 +256,29 @@ export function createRegistryResolvers(deps: RegistryResolverDependencies) {
         async () =>
           unwrap(
             await deps.registryService.linkPartBacking({
+              cloudId: ctx.cloudId,
+              accountId: ctx.accountId,
+              correlationId: ctx.correlationId,
+              ...input,
+            }),
+          ),
+      );
+      return PartRecordOutputSchema.parse(result);
+    },
+
+    async attachPartBacking(req: ResolverRequest): Promise<PartRecordOutput> {
+      const parsed = AttachPartBackingRequestSchema.parse(req.payload ?? {});
+      const ctx = extractRequestContext(req.context);
+      await authorize(ctx);
+      const { idempotencyKey, ...input } = parsed;
+      const result = await withIdempotency(
+        ctx,
+        idempotencyKey,
+        'attachPartBacking',
+        input,
+        async () =>
+          unwrap(
+            await deps.registryService.attachPartBacking({
               cloudId: ctx.cloudId,
               accountId: ctx.accountId,
               correlationId: ctx.correlationId,

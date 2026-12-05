@@ -208,6 +208,29 @@ export const LinkSupplierBackingInputSchema = LinkSupplierBackingBaseSchema.supe
   },
 );
 
+/**
+ * Attaches an existing Jira issue, Confluence page, or both to a part (FEAT-009).
+ * A null clears that reference; at least one reference must remain.
+ */
+export const AttachPartBackingBaseSchema = MutationScopeSchema.extend({
+  partId: z.string().min(1).max(64),
+  jiraIssueKey: SupplierJiraIssueKeySchema.nullable().optional(),
+  confluencePageId: SupplierConfluencePageIdSchema.nullable().optional(),
+}).strict();
+
+export const AttachPartBackingInputSchema = AttachPartBackingBaseSchema.superRefine(
+  (value, ctx) => {
+    const references = [value.jiraIssueKey, value.confluencePageId];
+    if (references.every((reference) => reference === undefined || reference === null)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jiraIssueKey'],
+        message: 'Enter a Jira issue key, a Confluence page identifier, or both.',
+      });
+    }
+  },
+);
+
 const InlineSupplierSchema = z
   .object({
     supplierCode: z.string().trim().min(1).max(50),
@@ -434,6 +457,7 @@ export const ServiceLogFieldsSchema = z
       'updatePart',
       'deletePart',
       'linkPartBacking',
+      'attachPartBacking',
       'createSupplier',
       'getSupplier',
       'listSuppliers',
@@ -480,6 +504,7 @@ export type CreateSupplierInput = z.infer<typeof CreateSupplierInputSchema>;
 export type ListSuppliersInput = z.infer<typeof ListSuppliersInputSchema>;
 export type UpdateSupplierInput = z.infer<typeof UpdateSupplierInputSchema>;
 export type LinkSupplierBackingInput = z.infer<typeof LinkSupplierBackingInputSchema>;
+export type AttachPartBackingInput = z.infer<typeof AttachPartBackingInputSchema>;
 export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
 export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
 export type ListCertificationsInput = z.infer<typeof ListCertificationsInputSchema>;

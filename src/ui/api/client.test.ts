@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { invoke } from '@forge/bridge';
-import { createBridgeSettingsClient, createBridgeImpactWorkspaceClient } from './client';
+import {
+  createBridgeRegistryClient,
+  createBridgeSettingsClient,
+  createBridgeImpactWorkspaceClient,
+} from './client';
 
 const mockInvoke = vi.mocked(invoke);
 
@@ -60,5 +64,30 @@ describe('api client response parsing', () => {
       } as never),
     ).rejects.toThrow();
     expect(mockInvoke).not.toHaveBeenCalled();
+  });
+
+  it('attaches part backing through its own resolver so the reference is resolved (FEAT-009)', async () => {
+    mockInvoke.mockResolvedValueOnce({
+      id: 'part-1',
+      partNumber: 'PN-100',
+      name: 'Housing',
+      lifecycleStatus: 'active',
+      ownerId: 'acc-maya',
+      jiraIssueKey: 'PART-77',
+      createdAt: '2026-01-15T09:00:00.000Z',
+      updatedAt: '2026-01-15T09:00:00.000Z',
+    });
+    const client = createBridgeRegistryClient();
+    const result = await client.attachPartBacking({
+      partId: 'part-1',
+      jiraIssueKey: 'PART-77',
+      confluencePageId: null,
+    });
+
+    expect(result.jiraIssueKey).toBe('PART-77');
+    expect(mockInvoke).toHaveBeenCalledWith(
+      'attachPartBacking',
+      expect.objectContaining({ partId: 'part-1', jiraIssueKey: 'PART-77' }),
+    );
   });
 });
