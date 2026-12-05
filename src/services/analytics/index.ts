@@ -1,6 +1,7 @@
 import { createHmac, randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import { findForbiddenField, ProductEventSchema } from './catalog';
+import { createEvaluationOperations } from './evaluation/evaluation';
 import { createAnalyticsRepository } from './repository';
 import {
   EmitProductEventInputSchema,
@@ -19,15 +20,36 @@ import type {
 
 export type {
   AnalyticsConfigPort,
+  AnalyticsEvaluationDependencies,
   AnalyticsRepository,
   AnalyticsSaltPort,
   AnalyticsService,
   AnalyticsServiceDependencies,
   EmitProductEventResult,
   EraseSubjectResult,
+  EvaluationArtifactStorePort,
+  EvaluationAuditPort,
+  EvaluationCapability,
+  EvaluationCaseFixture,
+  EvaluationCaseResult,
+  EvaluationDataset,
+  EvaluationModelCaseResult,
+  EvaluationModelPort,
+  EvaluationRateLimitDecision,
+  EvaluationRateLimitPort,
+  EvaluationReviewerRole,
+  EvaluationRunArtifact,
+  EvaluationRunRow,
+  EvaluationRunStatus,
+  EvaluationStructuredValidation,
+  HumanScoreEntry,
+  IngestEvaluationScoresInput,
+  IngestEvaluationScoresResult,
   ProductEventName,
   ProductEventPlatform,
   RetentionRunResult,
+  RunEvaluationInput,
+  RunEvaluationResult,
   ServiceError,
   ServiceErrorCode,
   Result,
@@ -42,7 +64,12 @@ export type {
 export {
   EmitProductEventInputSchema,
   EraseSubjectInputSchema,
+  EvaluationCapabilitySchema,
+  EvaluationReviewerRoleSchema,
+  HumanScoreEntrySchema,
+  IngestEvaluationScoresInputSchema,
   ProductEventPlatformSchema,
+  RunEvaluationInputSchema,
   RunRetentionInputSchema,
   ServiceLogFieldsSchema,
 } from './schemas';
@@ -52,6 +79,18 @@ export {
   ProductEventSchema,
   type ProductEvent,
 } from './catalog';
+export {
+  ALL_EVALUATION_DATASETS,
+  EVALUATION_DATASETS_BY_CAPABILITY,
+  findEvaluationCase,
+  findEvaluationDataset,
+} from './evaluation/datasets';
+export { evaluateHumanScoreSheet, type HumanScoreMetric } from './evaluation/metrics';
+export type {
+  EvaluationCaseExpectation,
+  EvaluationDatasetCapability,
+} from './evaluation/dataset-contracts';
+export { SERVICE_EVALUATION_CAPABILITIES } from './evaluation/dataset-contracts';
 
 /** The catalog's retention window (NFR-033). */
 export const PRODUCT_EVENT_RETENTION_MONTHS = 25;
@@ -118,6 +157,14 @@ export function createAnalyticsService(deps: AnalyticsServiceDependencies): Anal
   const defaultPlatform = deps.defaultPlatform ?? 'jira';
   const defaultAppVersion = deps.defaultAppVersion ?? '0.1.0';
   const defaultLocale = deps.defaultLocale ?? 'en';
+  const evaluation = createEvaluationOperations({
+    repo,
+    db: deps.db,
+    evaluation: deps.evaluation,
+    logger: deps.logger,
+    now,
+    generateId,
+  });
 
   async function consentFor(cloudId: string, correlationId?: string): Promise<boolean> {
     try {
@@ -307,6 +354,9 @@ export function createAnalyticsService(deps: AnalyticsServiceDependencies): Anal
         return errorResult('INTERNAL_ERROR', 'Data-subject erasure could not complete.');
       }
     },
+
+    runEvaluation: evaluation.runEvaluation,
+    ingestEvaluationScores: evaluation.ingestEvaluationScores,
   };
 }
 

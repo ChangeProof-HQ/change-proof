@@ -112,6 +112,9 @@ export interface RegisteredResolvers {
   // Product events (architecture.md Product Events, NFR-033).
   trackEvent?: ResolverFn;
   eraseSubjectAnalytics?: ResolverFn;
+  // Model quality evaluation (NFR-025..NFR-027, ADR-004).
+  runEvaluation?: ResolverFn;
+  ingestEvaluationScores?: ResolverFn;
 }
 
 let activeResolvers: RegisteredResolvers = {};
@@ -327,6 +330,11 @@ resolver.define('trackEvent', withErrorBoundary('trackEvent', dispatch('trackEve
 resolver.define(
   'eraseSubjectAnalytics',
   withErrorBoundary('eraseSubjectAnalytics', dispatch('eraseSubjectAnalytics')),
+);
+resolver.define('runEvaluation', withErrorBoundary('runEvaluation', dispatch('runEvaluation')));
+resolver.define(
+  'ingestEvaluationScores',
+  withErrorBoundary('ingestEvaluationScores', dispatch('ingestEvaluationScores')),
 );
 
 export const handler = resolver.getDefinitions();

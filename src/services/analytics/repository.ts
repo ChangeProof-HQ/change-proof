@@ -1,5 +1,7 @@
 import type {
   AnalyticsRepository,
+  EvaluationRunRow,
+  EvaluationRunStatus,
   ProductEventRow,
   ProductEventSummaryRow,
   SqlDatabase,
@@ -44,6 +46,49 @@ const STRIP_ACTOR_SQL = `UPDATE product_event SET actor_ref = NULL
   WHERE cloud_id = ? AND actor_ref = ? AND anonymized = 0`;
 
 const LIST_INSTALLATIONS_SQL = `SELECT DISTINCT cloud_id FROM product_event ORDER BY cloud_id`;
+
+const FIND_EVALUATION_RUN_SQL = `SELECT * FROM evaluation_run WHERE cloud_id = ? AND id = ? LIMIT 1`;
+
+const INSERT_EVALUATION_RUN_SQL = `INSERT INTO evaluation_run (
+  cloud_id, id, model_id, capability, dataset_version, case_count, pass_count,
+  metric_name, metric_value, threshold, status, run_by, run_at, notes
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+
+interface EvaluationRunDbRow {
+  cloud_id: string;
+  id: string;
+  model_id: string;
+  capability: string;
+  dataset_version: string;
+  case_count: number;
+  pass_count: number;
+  metric_name: string;
+  metric_value: number;
+  threshold: number;
+  status: string;
+  run_by: string;
+  run_at: string;
+  notes: string | null;
+}
+
+function mapEvaluationRun(row: EvaluationRunDbRow): EvaluationRunRow {
+  return {
+    cloudId: row.cloud_id,
+    id: row.id,
+    modelId: row.model_id,
+    capability: row.capability as EvaluationRunRow['capability'],
+    datasetVersion: row.dataset_version,
+    caseCount: Number(row.case_count),
+    passCount: Number(row.pass_count),
+    metricName: row.metric_name,
+    metricValue: Number(row.metric_value),
+    threshold: Number(row.threshold),
+    status: row.status as EvaluationRunStatus,
+    runBy: row.run_by,
+    runAt: row.run_at,
+    ...(row.notes !== null ? { notes: row.notes } : {}),
+  };
+}
 
 interface ExpiredGroupRow {
   event_name: string;
@@ -144,6 +189,53 @@ export function createAnalyticsRepository(db: SqlDatabase): AnalyticsRepository 
     async listInstallations(): Promise<string[]> {
       const result = await db.query<{ cloud_id: string }>(LIST_INSTALLATIONS_SQL, []);
       return result.rows.map((row) => row.cloud_id);
+    },
+
+    async insertEvaluationRun(row: EvaluationRunRow, tx?: SqlExecutor): Promise<boolean> {
+      const executor = tx ?? db;
+      const existing = await executor.query<{ id: string }>(FIND_EVALUATION_RUN_SQL, [
+        row.cloudId,
+        row.id,
+      ]);
+      if (existing.rows.length > 0) {
+        return false;
+      }
+      try {
+        await executor.execute(INSERT_EVALUATION_RUN_SQL, [
+          row.cloudId,
+          row.id,
+          row.modelId,
+          row.capability,
+          row.datasetVersion,
+          row.caseCount,
+          row.passCount,
+          row.metricName,
+          row.metricValue,
+          row.threshold,
+          row.status,
+          row.runBy,
+          row.runAt,
+          row.notes ?? null,
+        ]);
+        return true;
+      } catch (err) {
+        // A concurrent replay can lose the insert race; the primary key is the
+        // idempotency boundary, so an existing row means the run already exists.
+        const existingAfterRace = await executor.query<{ id: string }>(FIND_EVALUATION_RUN_SQL, [
+          row.cloudId,
+          row.id,
+        ]);
+        if (existingAfterRace.rows.length > 0) {
+          return false;
+        }
+        throw err;
+      }
+    },
+
+    async findEvaluationRun(cloudId: string, id: string): Promise<EvaluationRunRow | null> {
+      const result = await db.query<EvaluationRunDbRow>(FIND_EVALUATION_RUN_SQL, [cloudId, id]);
+      const row = result.rows[0];
+      return row ? mapEvaluationRun(row) : null;
     },
   };
 }
