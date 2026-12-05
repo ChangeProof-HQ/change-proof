@@ -1462,6 +1462,30 @@ export const AttachSupplierBackingInputSchema = z
     }
   });
 
+/** Attaches or replaces a part's optional Jira/Confluence backing record (FEAT-009). */
+export const AttachPartBackingInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    partId: z.string().min(1).max(64),
+    jiraIssueKey: JiraIssueKeySchema.nullable().optional(),
+    confluencePageId: z
+      .string()
+      .trim()
+      .max(100, 'Use 100 characters or fewer.')
+      .nullable()
+      .optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (!value.jiraIssueKey && !value.confluencePageId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['jiraIssueKey'],
+        message: 'Enter a Jira issue key, a Confluence page identifier, or both.',
+      });
+    }
+  });
+
 export const LinkSupplierInputSchema = z
   .object({
     idempotencyKey: z.string().min(1).optional(),
@@ -1596,6 +1620,7 @@ export type ListSuppliersResponse = z.infer<typeof ListSuppliersResponseSchema>;
 export type CreatePartInput = z.infer<typeof CreatePartInputSchema>;
 export type CreateSupplierInput = z.infer<typeof CreateSupplierInputSchema>;
 export type AttachSupplierBackingInput = z.infer<typeof AttachSupplierBackingInputSchema>;
+export type AttachPartBackingInput = z.infer<typeof AttachPartBackingInputSchema>;
 export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
 export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
 export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSchema>;

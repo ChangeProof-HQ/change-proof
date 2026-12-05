@@ -15,6 +15,7 @@ import {
   RenewCertificationInputSchema,
   SupplierRiskTierSchema,
   SupplierStatusSchema,
+  AttachPartBackingInputSchema,
   AttachSupplierBackingInputSchema,
   type Backing,
   type BackingReachability,
@@ -253,6 +254,19 @@ export function validateSupplierBackingDraft(draft: SupplierBackingDraft): Recor
   return fieldErrors(
     AttachSupplierBackingInputSchema.safeParse({
       supplierId: 'draft',
+      jiraIssueKey: jiraIssueKey || null,
+      confluencePageId: confluencePageId || null,
+    }),
+  );
+}
+
+/** Applies the same attach rules to a part's backing references (FEAT-009). */
+export function validatePartBackingDraft(draft: SupplierBackingDraft): Record<string, string> {
+  const jiraIssueKey = draft.jiraIssueKey.trim();
+  const confluencePageId = draft.confluencePageId.trim();
+  return fieldErrors(
+    AttachPartBackingInputSchema.safeParse({
+      partId: 'draft',
       jiraIssueKey: jiraIssueKey || null,
       confluencePageId: confluencePageId || null,
     }),

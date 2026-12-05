@@ -10,6 +10,21 @@ const standaloneSupplierBacking = new Map<
 >();
 
 /**
+ * Part backing references attached while the UI runs standalone, so the part drawer refetch
+ * after a save shows what was stored instead of the seed fixture (FEAT-009).
+ */
+const standalonePartBacking = new Map<
+  string,
+  { jiraIssueKey?: string; confluencePageId?: string }
+>();
+
+/**
+ * Standalone fixture key for a change whose linked artifacts drifted after its assessment
+ * (FEAT-011). The Change Workspace and CCB Packet screens expose their stale states from it.
+ */
+const STANDALONE_STALE_CHANGE_KEY = 'ECO-104';
+
+/**
  * Document review saved while the UI runs standalone, so the drawer refetch after flagging or
  * clearing shows the stored review instead of the seed fixture (FEAT-010).
  */
@@ -68,7 +83,7 @@ export async function invokeBridge<T>(functionKey: string, payload?: unknown): P
  * preview). Shapes mirror the resolvers so screens render against plausible data without the
  * platform; nothing here reaches a real Atlassian API.
  */
-function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T {
+export function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T {
   const now = new Date().toISOString();
   const p = (payload as Record<string, unknown>) ?? {};
   const day = (offsetDays: number): string =>
@@ -183,7 +198,18 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     }
   }
 
-  const mockParts = [
+  const mockParts: Array<{
+    id: string;
+    partNumber: string;
+    name: string;
+    description?: string;
+    lifecycleStatus: string;
+    ownerId: string;
+    jiraIssueKey?: string;
+    confluencePageId?: string;
+    createdAt: string;
+    updatedAt: string;
+  }> = [
     {
       id: 'part-1',
       partNumber: 'PN-100',
@@ -279,6 +305,165 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     },
   ];
 
+  // FEAT-011 stale fixtures: one change whose linked artifacts drifted after assessment, so
+  // the Change Workspace stale banner and the CCB Packet override-with-reason dialog are
+  // renderable in the standalone preview.
+  const staleChange = {
+    id: STANDALONE_STALE_CHANGE_KEY,
+    jiraIssueKey: STANDALONE_STALE_CHANGE_KEY,
+    projectId: '10001',
+    title: 'Switch bracket material to 6061-T6',
+    description:
+      'Move the actuator bracket from 5052 to 6061-T6 so the mount meets the higher load case.',
+    changeType: 'material',
+    partId: 'part-1',
+    reason: 'The current alloy no longer meets the actuator load case.',
+    disposition: 'pending',
+    status: 'in_review',
+    ownerId: 'acc-maya',
+    createdBy: 'acc-maya',
+    implementationDate: day(24),
+    riskLevel: 'high',
+    coveragePercent: 50,
+    coverageStatus: 'stale',
+    lastScanAt: day(-5),
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  const staleArtifacts = [
+    {
+      id: 'art-stale-1',
+      changeId: STANDALONE_STALE_CHANGE_KEY,
+      artifactType: 'confluence_page',
+      artifactRef: 'PAGE-2201',
+      title: 'Bracket assembly process sheet',
+      relationships: ['documents'],
+      accessStatus: 'available',
+      accessStatusCheckedAt: now,
+      accessStatusSource: 'drift_check',
+      accessStatusContext: 'user',
+      disposition: 'affected',
+      severity: 'high',
+      ownerId: 'acc-maya',
+      source: 'link_scan',
+      createdAt: day(-14),
+      updatedAt: now,
+    },
+    {
+      id: 'art-stale-2',
+      changeId: STANDALONE_STALE_CHANGE_KEY,
+      artifactType: 'jira_work_item',
+      artifactRef: 'SUP-118',
+      title: 'Aluminium stock certificate',
+      relationships: ['supplies'],
+      accessStatus: 'available',
+      accessStatusCheckedAt: day(-5),
+      accessStatusSource: 'scan',
+      accessStatusContext: 'user',
+      disposition: 'not_affected',
+      severity: 'medium',
+      ownerId: 'acc-darius',
+      source: 'graph_scan',
+      createdAt: day(-14),
+      updatedAt: day(-5),
+    },
+  ];
+
+  const staleCoverageSummary = {
+    changeId: STANDALONE_STALE_CHANGE_KEY,
+    artifactCount: 2,
+    readableCount: 2,
+    coveredCount: 2,
+    undispositionedCount: 0,
+    unreadableCount: 0,
+    affectedCount: 1,
+    notAffectedCount: 1,
+    coveragePercent: 50,
+    coverageThreshold: 80,
+    meetsThreshold: false,
+    openGapCount: 0,
+    totalGapCount: 0,
+    isComplete: false,
+    coverageStatus: 'stale',
+    packetBlocked: false,
+    allNotAffectedWarning: false,
+    certificateExpiryEvaluation: 'evaluated',
+    isPartialCoverage: false,
+    gaps: [],
+    statementLines: [
+      'Coverage was complete before the linked artifacts changed; re-scan to refresh it.',
+    ],
+  };
+
+  const stalePacket = {
+    packet: {
+      id: 'pkt-stale-2',
+      changeId: STANDALONE_STALE_CHANGE_KEY,
+      version: 2,
+      coverageRunId: 'run-stale-1',
+      status: 'draft',
+      generatedBy: 'acc-darius',
+      generatedAt: day(-5),
+      summary:
+        'Board packet for the bracket material change. Linked artifacts changed after the assessment; the board may accept the stale register with a recorded reason.',
+      requiredRoles: [
+        { role: 'quality', required: true, assigneeId: 'acc-sam' },
+        { role: 'engineering', required: true, assigneeId: 'acc-maya' },
+        { role: 'manufacturing', required: true },
+      ],
+      approvalDueAt: `${day(7)}T23:59:59.000Z`,
+      createdAt: day(-5),
+    },
+    change: {
+      id: staleChange.id,
+      jiraIssueKey: staleChange.jiraIssueKey,
+      title: staleChange.title,
+      changeType: staleChange.changeType,
+      riskLevel: staleChange.riskLevel,
+      disposition: staleChange.disposition,
+      status: staleChange.status,
+      ownerId: staleChange.ownerId,
+      implementationDate: staleChange.implementationDate,
+    },
+    part: {
+      id: 'part-1',
+      partNumber: 'PN-100',
+      name: 'Bracket assembly',
+      status: 'present',
+    },
+    coverageSummary: staleCoverageSummary,
+    coverageStatement: {
+      headline: '2 of 2 artifacts checked, 1 affected',
+      checkedSummary: '2 artifacts checked.',
+      notCheckedSummary: '0 artifacts not checked.',
+      unreadableSummary: '0 unreadable artifacts.',
+      unreadableArtifacts: [],
+      gaps: [],
+      lines: ['Coverage is stale because linked artifacts changed after the assessment.'],
+    },
+    isConditional: false,
+    conditionalReasons: [],
+    isRetrospective: false,
+    isSuperseded: false,
+    supersededReasons: [],
+    artifactSummary: staleArtifacts.map((artifact) => ({
+      id: artifact.id,
+      artifactType: artifact.artifactType,
+      artifactRef: artifact.artifactRef,
+      title: artifact.title,
+      relationships: artifact.relationships,
+      accessStatus: artifact.accessStatus,
+      disposition: artifact.disposition,
+      severity: artifact.severity,
+      ownerId: artifact.ownerId,
+    })),
+    totalArtifactCount: staleArtifacts.length,
+    registerTruncated: false,
+    evidenceLinks: [],
+    confluenceStatus: 'not_configured',
+  };
+
   switch (functionKey) {
     case 'listParts': {
       const search = typeof p.search === 'string' ? p.search.toLowerCase() : '';
@@ -297,7 +482,9 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     }
 
     case 'getPart': {
-      const part = mockParts.find((item) => item.id === p.partId) ?? mockParts[0];
+      const storedPart = mockParts.find((item) => item.id === p.partId) ?? mockParts[0];
+      const override = storedPart ? standalonePartBacking.get(storedPart.id) : undefined;
+      const part = storedPart && override ? { ...storedPart, ...override } : storedPart;
       const partSuppliers = links.filter((link) => link.partId === part?.id);
       return {
         part,
@@ -305,7 +492,7 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         openChanges: [
           {
             id: 'chg-1',
-            jiraIssueKey: 'ECO-104',
+            jiraIssueKey: STANDALONE_STALE_CHANGE_KEY,
             title: 'Switch bracket material to 6061-T6',
             status: 'in_review',
           },
@@ -313,9 +500,20 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         certifications: mockCertifications.filter((cert) => cert.partId === part?.id),
         missingSupplier: partSuppliers.length === 0,
         backing: {
-          references: part?.jiraIssueKey
-            ? [{ target: 'jira', reference: part.jiraIssueKey, reachability: 'available' }]
-            : [],
+          references: [
+            ...(part?.jiraIssueKey
+              ? [{ target: 'jira', reference: part.jiraIssueKey, reachability: 'available' }]
+              : []),
+            ...(part?.confluencePageId
+              ? [
+                  {
+                    target: 'confluence',
+                    reference: part.confluencePageId,
+                    reachability: 'available',
+                  },
+                ]
+              : []),
+          ],
         },
       } as unknown as T;
     }
@@ -331,6 +529,35 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         createdAt: now,
         updatedAt: now,
       } as unknown as T;
+
+    case 'updatePart': {
+      // FEAT-009: the attach-backing modal edits a part's Jira and Confluence references
+      // through the part update, so the standalone drawer refetch shows them.
+      const storedPart = mockParts.find((item) => item.id === p.partId) ?? mockParts[0];
+      const current = (storedPart && standalonePartBacking.get(storedPart.id)) ?? {
+        jiraIssueKey: storedPart?.jiraIssueKey,
+        confluencePageId: storedPart?.confluencePageId,
+      };
+      const next = {
+        jiraIssueKey:
+          p.jiraIssueKey === null
+            ? undefined
+            : ((p.jiraIssueKey as string | undefined) ?? current.jiraIssueKey),
+        confluencePageId:
+          p.confluencePageId === null
+            ? undefined
+            : ((p.confluencePageId as string | undefined) ?? current.confluencePageId),
+      };
+      if (storedPart) {
+        standalonePartBacking.set(storedPart.id, next);
+      }
+      return {
+        ...storedPart,
+        ...(next.jiraIssueKey ? { jiraIssueKey: next.jiraIssueKey } : {}),
+        ...(next.confluencePageId ? { confluencePageId: next.confluencePageId } : {}),
+        updatedAt: now,
+      } as unknown as T;
+    }
 
     case 'listSuppliers': {
       const search = typeof p.search === 'string' ? p.search.toLowerCase() : '';
@@ -606,13 +833,23 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
         updatedAt: now,
       } as unknown as T;
 
-    case 'listChanges':
+    case 'listChanges': {
+      const search = typeof p.search === 'string' ? p.search.toLowerCase() : '';
+      const status = typeof p.status === 'string' ? p.status : '';
+      const riskLevel = typeof p.riskLevel === 'string' ? p.riskLevel : '';
+      const items = [staleChange].filter(
+        (change) =>
+          (!search || `${change.jiraIssueKey} ${change.title}`.toLowerCase().includes(search)) &&
+          (!status || change.status === status) &&
+          (!riskLevel || change.riskLevel === riskLevel),
+      );
       return {
-        items: [],
-        total: 0,
+        items,
+        total: items.length,
         limit: (p.limit as number) ?? 25,
         offset: (p.offset as number) ?? 0,
       } as unknown as T;
+    }
 
     case 'createChange': {
       const jiraKey = (p.jiraIssueKey as string) ?? 'ECO-1';
@@ -641,6 +878,9 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
 
     case 'getChange': {
       const changeKey = (p.changeId as string) ?? 'ECO-1';
+      if (changeKey === STANDALONE_STALE_CHANGE_KEY) {
+        return staleChange as unknown as T;
+      }
       return {
         id: changeKey,
         cloudId: 'cloud-standalone',
@@ -746,16 +986,28 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
       } as unknown as T;
     }
 
-    case 'listImpactArtifacts':
+    case 'listImpactArtifacts': {
+      const changeId = (p.changeId as string) ?? '';
+      const disposition = typeof p.disposition === 'string' ? p.disposition : '';
+      const items =
+        changeId === STANDALONE_STALE_CHANGE_KEY
+          ? staleArtifacts.filter(
+              (artifact) => !disposition || artifact.disposition === disposition,
+            )
+          : [];
       return {
-        items: [],
-        total: 0,
+        items,
+        total: items.length,
         limit: (p.limit as number) ?? 50,
         offset: (p.offset as number) ?? 0,
       } as unknown as T;
+    }
 
     case 'getCoverageSummary': {
       const changeId = (p.changeId as string) ?? 'ECO-1';
+      if (changeId === STANDALONE_STALE_CHANGE_KEY) {
+        return staleCoverageSummary as unknown as T;
+      }
       return {
         changeId,
         artifactCount: 0,
@@ -847,6 +1099,10 @@ function getStandaloneMockResponse<T>(functionKey: string, payload?: unknown): T
     case 'generatePacket':
     case 'issuePacket': {
       const changeId = (p.changeId as string) ?? 'ECO-1';
+      // FEAT-011: the stale packet fixture exposes the override-with-reason issue dialog.
+      if (functionKey === 'getPacket' && changeId === STANDALONE_STALE_CHANGE_KEY) {
+        return stalePacket as unknown as T;
+      }
       return {
         packet: {
           id: 'pkt-standalone-1',

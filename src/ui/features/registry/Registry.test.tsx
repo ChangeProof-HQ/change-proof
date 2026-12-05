@@ -9,6 +9,7 @@ import type { RegistryApiClient } from '../../api/client';
 import type {
   CertificationRecord,
   PartDetail,
+  PartRecord,
   SupplierDetail,
   SupplierRecord,
   Watchlist,
@@ -182,6 +183,7 @@ function baseClient(overrides: Partial<RegistryApiClient> = {}): RegistryApiClie
     listParts: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
     getPart: vi.fn().mockResolvedValue(PART_DETAIL),
     createPart: vi.fn().mockResolvedValue(PART),
+    attachPartBacking: vi.fn().mockResolvedValue(PART),
     listSuppliers: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
     getSupplier: vi.fn().mockResolvedValue(SUPPLIER_DETAIL),
     createSupplier: vi.fn().mockResolvedValue(SUPPLIER),
@@ -361,6 +363,52 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     expect(within(panel).getByText(/You do not have access to read this item/)).toBeInTheDocument();
     expect(within(panel).queryByRole('link', { name: /NOVA-9/ })).not.toBeInTheDocument();
     expect(within(panel).queryByRole('link', { name: /98412/ })).not.toBeInTheDocument();
+  });
+
+  it('attaches a part backing reference from part detail (FEAT-009)', async () => {
+    const user = userEvent.setup();
+    let resolveAttach: (value: PartRecord) => void = () => {};
+    const attachPartBacking = vi.fn(
+      () =>
+        new Promise<PartRecord>((resolve) => {
+          resolveAttach = resolve;
+        }),
+    );
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({ items: [PART], total: 1, limit: 25, offset: 0 }),
+      getPart: vi.fn().mockResolvedValue(PART_DETAIL),
+      attachPartBacking,
+    });
+
+    renderRegistry(apiClient);
+    await user.click(await screen.findByRole('button', { name: 'PN-100' }));
+
+    const drawer = await screen.findByRole('dialog', { name: 'Part detail' });
+    expect(within(drawer).getByText('No backing')).toBeInTheDocument();
+
+    await user.click(within(drawer).getByRole('button', { name: 'Attach backing' }));
+    const modal = await screen.findByRole('dialog', { name: 'Attach backing' });
+    await user.click(within(modal).getByRole('button', { name: 'Attach backing' }));
+    expect(
+      await within(modal).findByText(
+        'Enter a Jira issue key, a Confluence page identifier, or both.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.type(within(modal).getByLabelText('Jira issue key'), 'PART-200');
+    await user.click(within(modal).getByRole('button', { name: 'Attach backing' }));
+
+    expect(await within(modal).findByRole('button', { name: 'Attaching…' })).toBeDisabled();
+    expect(within(modal).getByLabelText('Jira issue key')).toBeDisabled();
+    expect(within(modal).getByLabelText('Confluence page identifier')).toBeDisabled();
+
+    resolveAttach({ ...PART, jiraIssueKey: 'PART-200' });
+    await waitFor(() => {
+      expect(attachPartBacking).toHaveBeenCalledWith(
+        expect.objectContaining({ partId: 'part-1', jiraIssueKey: 'PART-200' }),
+      );
+    });
+    expect(await screen.findByText('Backing record attached.')).toBeInTheDocument();
   });
 
   it('shows a part backing record in its detail drawer (FEAT-009)', async () => {
