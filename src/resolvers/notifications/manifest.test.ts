@@ -56,7 +56,7 @@ const REQUIRED_KEYS = [
 ] as const;
 
 describe('manifest scheduled triggers (FEAT-011, FEAT-012, NFR-033)', () => {
-  it('stays within Forge\'s five scheduled-trigger limit', () => {
+  it("stays within Forge's five scheduled-trigger limit", () => {
     const triggers = readScheduledTriggers();
     expect(triggers).toHaveLength(5);
     expect(new Set(triggers.map((trigger) => trigger.key)).size).toBe(triggers.length);
