@@ -40,7 +40,14 @@ for (const file of sqlFiles) {
 
   // Disallow destructive statements or audit_event mutation. A documented table rebuild
   // (`-- Rebuild: <table>`) may replace that one table while preserving its rows and shape.
+  // The append-only audit table is the one exception to "audit_event is never dropped":
+  // a CHECK constraint cannot be widened in place, so its rebuild must also declare a
+  // row-preservation assertion (`-- Row preservation: audit_event`) and prove it in the
+  // migration test. Every other drop touching audit_event still fails.
   const rebuildTable = /^--\s*Rebuild:\s*([a-z0-9_]+)\s*$/im.exec(content)?.[1]?.toLowerCase();
+  const preservedTable = /^--\s*Row preservation:\s*([a-z0-9_]+)\s*$/im
+    .exec(content)?.[1]
+    ?.toLowerCase();
   const dropStatements = [
     ...stripped.matchAll(/\bDROP\s+(TABLE|INDEX|TRIGGER)\s+(?:IF\s+EXISTS\s+)?([a-z0-9_]+)/gi),
   ];
@@ -52,7 +59,7 @@ for (const file of sqlFiles) {
         kind === 'table' &&
         target !== undefined &&
         target === rebuildTable &&
-        target !== 'audit_event';
+        (target !== 'audit_event' || preservedTable === 'audit_event');
       if (!isDocumentedRebuild) {
         errors.push(
           `${file}: destructive DROP ${kind?.toUpperCase() ?? ''} statement is not allowed`,

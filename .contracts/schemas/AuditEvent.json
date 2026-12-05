@@ -35,9 +35,11 @@
         "export_generated",
         "permission_denied",
         "model_fallback",
+        "evaluation_run",
+        "evaluation_scores_ingested",
         "access_status_changed"
       ],
-      "description": "Action that produced the event."
+      "description": "Action that produced the event. evaluation_run and evaluation_scores_ingested are administrator-only model-quality actions."
     },
     "targetType": {
       "type": "string",
@@ -47,9 +49,10 @@
         "gap",
         "packet",
         "config",
-        "certification"
+        "certification",
+        "evaluation"
       ],
-      "description": "Type of target the action changed."
+      "description": "Type of target the action changed. For evaluation_run and evaluation_scores_ingested the target is evaluation and targetId is the evaluation run identifier."
     },
     "targetId": {
       "type": "string",
