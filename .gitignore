@@ -11,6 +11,10 @@ coverage/
 # Test output
 .vitest/
 
+# Evaluation run artifacts; the published baseline stays tracked
+evals/results/*
+!evals/results/baseline/
+
 # Forge local state and secrets
 .env
 .env.*
