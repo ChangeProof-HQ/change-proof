@@ -33,6 +33,7 @@ export type {
   EvaluationCaseFixture,
   EvaluationCaseResult,
   EvaluationDataset,
+  EvaluationMetricRunResult,
   EvaluationModelCaseResult,
   EvaluationModelPort,
   EvaluationRateLimitDecision,
@@ -41,6 +42,7 @@ export type {
   EvaluationRunArtifact,
   EvaluationRunRow,
   EvaluationRunStatus,
+  EvaluationScoreSheet,
   EvaluationStructuredValidation,
   HumanScoreEntry,
   IngestEvaluationScoresInput,
@@ -66,9 +68,11 @@ export {
   EraseSubjectInputSchema,
   EvaluationCapabilitySchema,
   EvaluationReviewerRoleSchema,
+  EvaluationScoreSheetSchema,
   HumanScoreEntrySchema,
   IngestEvaluationScoresInputSchema,
   ProductEventPlatformSchema,
+  ReviewerReferenceSchema,
   RunEvaluationInputSchema,
   RunRetentionInputSchema,
   ServiceLogFieldsSchema,
@@ -84,8 +88,22 @@ export {
   EVALUATION_DATASETS_BY_CAPABILITY,
   findEvaluationCase,
   findEvaluationDataset,
+  findEvaluationDatasetByCapability,
 } from './evaluation/datasets';
-export { evaluateHumanScoreSheet, type HumanScoreMetric } from './evaluation/metrics';
+export {
+  CAPABILITY_METRICS,
+  CASE_PASS_MARK,
+  REVIEWER_COVERAGE,
+  evaluateEvaluationGroup,
+  type CapabilityMetricSpec,
+  type ReviewerRequirement,
+} from './evaluation/metrics';
+export {
+  archiveEvaluationScoreSheet,
+  archiveEvaluationScoreSheets,
+  type ArchivedEvaluationScoreSheet,
+  type ArchivedHumanScoreEntry,
+} from './evaluation/score-sheet';
 export type {
   EvaluationCaseExpectation,
   EvaluationDatasetCapability,

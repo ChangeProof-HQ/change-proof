@@ -4,11 +4,8 @@
  *        schema.md (EvaluationRun), NFR-024, NFR-025..NFR-027, NFR-033, NFR-034.
  */
 
-import type {
-  EvaluationCapability,
-  EvaluationCaseFixture,
-  EvaluationReviewerRole,
-} from './evaluation/dataset-contracts';
+import type { EvaluationCapability, EvaluationCaseFixture } from './evaluation/dataset-contracts';
+import type { EvaluationRunStatus, IngestEvaluationScoresResult } from './evaluation/score-sheet';
 
 export type {
   EvaluationCapability,
@@ -16,6 +13,16 @@ export type {
   EvaluationDataset,
   EvaluationReviewerRole,
 } from './evaluation/dataset-contracts';
+export type {
+  ArchivedEvaluationScoreSheet,
+  ArchivedHumanScoreEntry,
+  EvaluationMetricRunResult,
+  EvaluationRunStatus,
+  EvaluationScoreSheet,
+  HumanScoreEntry,
+  IngestEvaluationScoresInput,
+  IngestEvaluationScoresResult,
+} from './evaluation/score-sheet';
 
 export type ProductEventName =
   | 'change_created'
@@ -61,11 +68,11 @@ export interface ProductEventSummaryRow {
   earliestOccurredAt: string;
 }
 
-export type EvaluationRunStatus = 'pass' | 'fail';
-
 export interface EvaluationRunRow {
   cloudId: string;
   id: string;
+  /** Every metric run from one capability evaluation shares this group id. */
+  evaluationGroupId: string;
   modelId: string;
   capability: EvaluationCapability;
   datasetVersion: string;
@@ -151,40 +158,6 @@ export interface RunEvaluationResult {
   modelId: string;
   caseCount: number;
   completedAt: string;
-  duplicate: boolean;
-}
-
-export interface HumanScoreEntry {
-  caseId: string;
-  reviewerRole: EvaluationReviewerRole;
-  score: number;
-  notes?: string;
-  reviewedAt?: string;
-}
-
-export interface IngestEvaluationScoresInput {
-  cloudId: string;
-  accountId: string;
-  correlationId?: string;
-  capability: EvaluationCapability;
-  datasetVersion: string;
-  rubricRevision: string;
-  modelId?: string;
-  notes?: string;
-  scores: HumanScoreEntry[];
-  idempotencyKey?: string;
-}
-
-export interface IngestEvaluationScoresResult {
-  evaluationRunId: string;
-  capability: EvaluationCapability;
-  datasetVersion: string;
-  caseCount: number;
-  passCount: number;
-  metricName: string;
-  metricValue: number;
-  threshold: number;
-  status: EvaluationRunStatus;
   duplicate: boolean;
 }
 

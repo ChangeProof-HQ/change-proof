@@ -2,12 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://changeproof.example/schema/evaluation-run.schema.json",
   "title": "EvaluationRun",
-  "description": "An internal record of a model quality evaluation against the judged bar.",
+  "description": "An internal record of one judged metric within a model quality evaluation against the judged bar.",
   "type": "object",
   "properties": {
     "id": {
       "type": "string",
-      "description": "Stable identifier for the evaluation."
+      "description": "Stable identifier for this metric run."
+    },
+    "evaluationGroupId": {
+      "type": "string",
+      "description": "Identifier shared by every metric run produced by one execution of a capability's evaluation. Runs sharing this value form one capability evaluation and share the capability and pinned model; each run keeps its own dataset version and cases."
     },
     "modelId": {
       "type": "string",
@@ -25,31 +29,31 @@
     },
     "datasetVersion": {
       "type": "string",
-      "description": "Golden-set version.",
+      "description": "Golden-set version the run's cases came from.",
       "maxLength": 50
     },
     "caseCount": {
       "type": "integer",
       "minimum": 1,
-      "description": "Number of cases in the evaluation."
+      "description": "Number of cases the metric covers."
     },
     "passCount": {
       "type": "integer",
       "minimum": 0,
-      "description": "Number of cases that met the threshold."
+      "description": "Number of cases that met the case pass mark."
     },
     "metricName": {
       "type": "string",
-      "description": "Metric used for the evaluation.",
+      "description": "Metric this run measures.",
       "maxLength": 100
     },
     "metricValue": {
       "type": "number",
-      "description": "Measured metric value."
+      "description": "Measured value of the metric."
     },
     "threshold": {
       "type": "number",
-      "description": "Threshold the metric had to meet."
+      "description": "Threshold this metric had to meet."
     },
     "status": {
       "type": "string",
@@ -57,7 +61,7 @@
         "pass",
         "fail"
       ],
-      "description": "Whether the evaluation passed."
+      "description": "Whether this metric met its threshold in this run."
     },
     "runBy": {
       "type": "string",
@@ -66,7 +70,7 @@
     "runAt": {
       "type": "string",
       "format": "date-time",
-      "description": "Time the evaluation ran in UTC."
+      "description": "Time the run completed in UTC."
     },
     "notes": {
       "type": "string",
@@ -76,6 +80,7 @@
   },
   "required": [
     "id",
+    "evaluationGroupId",
     "modelId",
     "capability",
     "datasetVersion",

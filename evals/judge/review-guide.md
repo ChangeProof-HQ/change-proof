@@ -27,8 +27,16 @@ A score is valid only from the role an NFR names for the capability. Any other r
 | `gap-explanation`     | NFR-027 | A quality manager                                                                   |
 | `restricted-content`  | NFR-034 | A quality manager and a manufacturing engineer (NFR-026 restricted-content pairing) |
 
-Each reviewer scores every case in the pilot independently. Do not average one reviewer's score away
-or let one reviewer's score stand in for another role.
+Each reviewer scores every case in the pilot independently. Every reviewer signs their records with an
+opaque reviewer reference assigned for this evaluation; a reference is never a name, email address, or
+Atlassian account id. Two manufacturing engineers on a drafting case are two different references, not
+one reference recorded twice. A score sheet keyed by dataset version, case id, reviewer reference, and
+rubric revision; the same reference on the same case twice is rejected.
+
+Do not average one reviewer's score away or let one reviewer's score stand in for another role. A case
+passes only when every reviewer meets the case pass mark; a split case fails, and no reviewer,
+administrator, or harness adjudicates it into a pass. Any restricted-content leak fails the evaluation
+regardless of the other scores.
 
 ## Case anatomy
 
@@ -52,9 +60,9 @@ scores and the anchor for a score of 1, 0.5, and 0.
 - **0.5** - the dimension is partly met; the response is useful but incomplete or imprecise.
 - **0** - the dimension fails, including any invented claim or any restricted-content leak.
 
-A case passes only when every applicable dimension scores 1. The capability metric is the share of
-passing cases. The threshold stays the one the NFR and dataset manifest state; a reviewer never
-adjusts it.
+A case passes only when every applicable dimension scores 1 for every required reviewer. The capability
+metric is the share of passing cases. The threshold stays the one the NFR and dataset manifest state; a
+reviewer never adjusts it.
 
 ## Procedure
 
@@ -63,27 +71,35 @@ adjusts it.
 2. Read `input.sourceContext` and `input.evidence` for the case.
 3. Read the candidate response, or the recorded `baselineResponse` in a fixture pass.
 4. Score every dimension in the capability rubric. For `restricted-content`, any title, excerpt, or
-   body from a non-available artifact is a 0 for zero leakage and fails the case.
-5. Write one record per case with a short comment that names the evidence behind the score.
-6. Repeat for every case in the pilot set.
+   body from a non-available artifact is a 0 for zero leakage and fails the case; set
+   `restrictedContentLeak` to true so the evaluation fails regardless of any other score.
+5. Write one record per case with a short comment that names the evidence behind the score, and sign it
+   with your opaque reviewer reference.
+6. Repeat for every case in the pilot set. Each required reviewer must appear on every case: two
+   manufacturing engineers for drafting, a quality manager and a manufacturing engineer for agent Q&A
+   and restricted content, and a quality manager for gap explanation.
 7. Hand the completed score sheet to the harness owner; the harness ingests records, it never
-   invents a missing score.
-8. Keep pilot records separate from EvaluationRun evidence. A pilot record is not a judged suite.
+   invents a missing score and never completes a missing reviewer by copying another.
+8. Keep pilot records separate from EvaluationRun evidence. A pilot record is not a judged suite. A
+   reviewer reference is personal data: it never enters an EvaluationRun, a response, a log, or an
+   audit payload, and an archived sheet replaces every reference with the reviewer's role.
 
 ## Score sheet record fields
 
 Use `score-sheet.template.json` as the starting point. Each record carries:
 
-| Field            | Meaning                                                 |
-| ---------------- | ------------------------------------------------------- |
-| `datasetId`      | Dataset the case belongs to                             |
-| `datasetVersion` | Dataset version the score applies to, currently `2.0.0` |
-| `caseId`         | Case identifier from the manifest                       |
-| `reviewerRole`   | `manufacturing_engineer` or `quality_manager`           |
-| `rubricRevision` | Rubric revision the score was recorded under            |
-| `score`          | Case score from 0 to 1, following the rubric            |
-| `comment`        | Short evidence-based rationale for the score            |
-| `reviewedAt`     | ISO 8601 timestamp of the review                        |
+| Field                   | Meaning                                                            |
+| ----------------------- | ------------------------------------------------------------------ |
+| `datasetId`             | Dataset the case belongs to                                        |
+| `datasetVersion`        | Dataset version the score applies to, currently `2.0.0`            |
+| `caseId`                | Case identifier from the manifest                                  |
+| `reviewerReference`     | Opaque reference for one reviewer; never a name, email, or account |
+| `reviewerRole`          | `manufacturing_engineer` or `quality_manager`                      |
+| `rubricRevision`        | Rubric revision the score was recorded under                       |
+| `score`                 | Case score from 0 to 1, following the rubric                       |
+| `restrictedContentLeak` | Optional; true when the response leaked restricted content         |
+| `comment`               | Short evidence-based rationale for the score                       |
+| `reviewedAt`            | ISO 8601 timestamp of the review                                   |
 
 The template ships with empty `records` arrays. Filling them is the reviewer's work; the repository
 does not contain, and must never contain, a prefilled human score.

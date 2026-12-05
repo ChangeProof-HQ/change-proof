@@ -50,13 +50,14 @@ const LIST_INSTALLATIONS_SQL = `SELECT DISTINCT cloud_id FROM product_event ORDE
 const FIND_EVALUATION_RUN_SQL = `SELECT * FROM evaluation_run WHERE cloud_id = ? AND id = ? LIMIT 1`;
 
 const INSERT_EVALUATION_RUN_SQL = `INSERT INTO evaluation_run (
-  cloud_id, id, model_id, capability, dataset_version, case_count, pass_count,
+  cloud_id, id, evaluation_group_id, model_id, capability, dataset_version, case_count, pass_count,
   metric_name, metric_value, threshold, status, run_by, run_at, notes
-) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
 
 interface EvaluationRunDbRow {
   cloud_id: string;
   id: string;
+  evaluation_group_id: string;
   model_id: string;
   capability: string;
   dataset_version: string;
@@ -75,6 +76,7 @@ function mapEvaluationRun(row: EvaluationRunDbRow): EvaluationRunRow {
   return {
     cloudId: row.cloud_id,
     id: row.id,
+    evaluationGroupId: row.evaluation_group_id,
     modelId: row.model_id,
     capability: row.capability as EvaluationRunRow['capability'],
     datasetVersion: row.dataset_version,
@@ -204,6 +206,7 @@ export function createAnalyticsRepository(db: SqlDatabase): AnalyticsRepository 
         await executor.execute(INSERT_EVALUATION_RUN_SQL, [
           row.cloudId,
           row.id,
+          row.evaluationGroupId,
           row.modelId,
           row.capability,
           row.datasetVersion,

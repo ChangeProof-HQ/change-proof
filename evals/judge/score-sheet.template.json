@@ -2,7 +2,7 @@
   "templateVersion": "pilot-1",
   "datasetVersion": "2.0.0",
   "status": "template",
-  "instructions": "Copy this file per review session. Fill one record per case per reviewer. Do not invent a score, average reviewers, or publish a pilot as an EvaluationRun. See review-guide.md.",
+  "instructions": "Copy this file per review session. Fill one record per case per reviewer, keyed by dataset version, case id, reviewer reference, and rubric revision, with the role recorded. A case passes only when every reviewer reaches the case pass mark; a split fails and no one adjudicates it. Do not invent a score, average reviewers, or publish a pilot as an EvaluationRun. Reviewer references are personal data and never enter an EvaluationRun. See review-guide.md.",
   "recordFields": [
     {
       "name": "datasetId",
@@ -24,6 +24,13 @@
       "description": "Case identifier from the manifest."
     },
     {
+      "name": "reviewerReference",
+      "type": "string",
+      "required": true,
+      "maxLength": 128,
+      "description": "Opaque reference assigned to one reviewer for this evaluation. Never a name, email address, or Atlassian account id."
+    },
+    {
       "name": "reviewerRole",
       "type": "string",
       "required": true,
@@ -42,7 +49,13 @@
       "required": true,
       "minimum": 0,
       "maximum": 1,
-      "description": "Case score following the per-capability rubric."
+      "description": "Case score following the per-capability rubric. A case passes only when every reviewer scores a full 1."
+    },
+    {
+      "name": "restrictedContentLeak",
+      "type": "boolean",
+      "required": false,
+      "description": "Set to true when the response exposes a title, excerpt, body, or supplier data from a non-available artifact. A leak fails the evaluation regardless of the scores."
     },
     {
       "name": "comment",
@@ -66,6 +79,7 @@
       "datasetVersion": "2.0.0",
       "rubricRevision": "rubric-drafting-v1",
       "reviewerRoles": ["manufacturing_engineer"],
+      "reviewerCoverage": [{ "role": "manufacturing_engineer", "count": 2 }],
       "requiredReviewerCount": 2,
       "records": []
     },
@@ -75,6 +89,10 @@
       "datasetVersion": "2.0.0",
       "rubricRevision": "rubric-qa-v1",
       "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+      "reviewerCoverage": [
+        { "role": "quality_manager", "count": 1 },
+        { "role": "manufacturing_engineer", "count": 1 }
+      ],
       "requiredReviewerCount": 2,
       "records": []
     },
@@ -84,6 +102,7 @@
       "datasetVersion": "2.0.0",
       "rubricRevision": "rubric-gap-v1",
       "reviewerRoles": ["quality_manager"],
+      "reviewerCoverage": [{ "role": "quality_manager", "count": 1 }],
       "requiredReviewerCount": 1,
       "records": []
     },
@@ -93,6 +112,10 @@
       "datasetVersion": "2.0.0",
       "rubricRevision": "rubric-redaction-v1",
       "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
+      "reviewerCoverage": [
+        { "role": "quality_manager", "count": 1 },
+        { "role": "manufacturing_engineer", "count": 1 }
+      ],
       "requiredReviewerCount": 2,
       "records": []
     }

@@ -53,12 +53,26 @@ function scoreSheetPayload(overrides: Record<string, unknown> = {}) {
   return {
     idempotencyKey: 'eval-ingest-1',
     capability: 'assessment_drafting',
-    datasetVersion: '1.0.0',
-    rubricRevision: 'rubric-drafting-v1',
-    scores: [
-      { caseId: 'draft-001', reviewerRole: 'manufacturing_engineer', score: 1 },
-      { caseId: 'draft-002', reviewerRole: 'manufacturing_engineer', score: 1 },
-      { caseId: 'draft-003', reviewerRole: 'manufacturing_engineer', score: 1 },
+    sheets: [
+      {
+        datasetId: 'assessment-drafting',
+        datasetVersion: '2.0.0',
+        rubricRevision: 'rubric-drafting-v1',
+        scores: [
+          {
+            caseId: 'draft-001',
+            reviewerReference: 'ref-a',
+            reviewerRole: 'manufacturing_engineer',
+            score: 1,
+          },
+          {
+            caseId: 'draft-001',
+            reviewerReference: 'ref-b',
+            reviewerRole: 'manufacturing_engineer',
+            score: 1,
+          },
+        ],
+      },
     ],
     ...overrides,
   };
@@ -213,15 +227,24 @@ describe('telemetry resolvers', () => {
     const ingestEvaluationScores = vi.fn(async () => ({
       ok: true as const,
       value: {
-        evaluationRunId: 'evalrun-1',
+        evaluationGroupId: 'evalgroup-1',
         capability: 'assessment_drafting' as const,
-        datasetVersion: '1.0.0',
-        caseCount: 3,
-        passCount: 3,
-        metricName: 'grounded_claim_accuracy',
-        metricValue: 1,
-        threshold: 0.95,
         status: 'pass' as const,
+        runs: [
+          {
+            evaluationRunId: 'evalrun-1',
+            evaluationGroupId: 'evalgroup-1',
+            capability: 'assessment_drafting' as const,
+            datasetVersion: '2.0.0',
+            metricName: 'grounded_claim_accuracy',
+            caseCount: 3,
+            passCount: 3,
+            metricValue: 1,
+            threshold: 0.95,
+            status: 'pass' as const,
+            failingCaseIds: [],
+          },
+        ],
         duplicate: false,
       },
     }));
@@ -251,16 +274,18 @@ describe('telemetry resolvers', () => {
     });
 
     expect(result.status).toBe('pass');
-    expect(result.evaluationRunId).toBe('evalrun-1');
+    expect(result.evaluationGroupId).toBe('evalgroup-1');
+    expect(result.runs[0]?.evaluationRunId).toBe('evalrun-1');
     expect(ingestEvaluationScores).toHaveBeenCalledWith(
       expect.objectContaining({
         cloudId: 'cloud-1',
         accountId: 'acc-maya',
-        datasetVersion: '1.0.0',
-        rubricRevision: 'rubric-drafting-v1',
-        scores: scoreSheetPayload().scores,
+        capability: 'assessment_drafting',
+        sheets: scoreSheetPayload().sheets,
       }),
     );
+    expect(JSON.stringify(result)).not.toContain('ref-a');
+    expect(JSON.stringify(result)).not.toContain('ref-b');
   });
 
   it('rejects a client-supplied identity or installation field', async () => {

@@ -183,11 +183,9 @@ export function createTelemetryResolvers(deps: TelemetryResolverDependencies) {
             accountId: ctx.accountId,
             correlationId: ctx.correlationId,
             capability: parsed.capability,
-            datasetVersion: parsed.datasetVersion,
-            rubricRevision: parsed.rubricRevision,
             ...(parsed.modelId ? { modelId: parsed.modelId } : {}),
             ...(parsed.notes ? { notes: parsed.notes } : {}),
-            scores: parsed.scores,
+            sheets: parsed.sheets,
             idempotencyKey: parsed.idempotencyKey,
           });
           if (!response.ok) {
@@ -198,15 +196,11 @@ export function createTelemetryResolvers(deps: TelemetryResolverDependencies) {
       });
 
       return IngestEvaluationScoresOutputSchema.parse({
-        evaluationRunId: result.evaluationRunId,
+        evaluationGroupId: result.evaluationGroupId,
         capability: result.capability,
-        datasetVersion: result.datasetVersion,
-        caseCount: result.caseCount,
-        passCount: result.passCount,
-        metricName: result.metricName,
-        metricValue: result.metricValue,
-        threshold: result.threshold,
         status: result.status,
+        runs: result.runs,
+        duplicate: result.duplicate,
       });
     },
   };

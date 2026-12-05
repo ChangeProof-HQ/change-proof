@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto';
 import { ZodError } from 'zod';
-import { findEvaluationDataset } from './datasets';
-import { evaluateHumanScoreSheet } from './metrics';
-import { IngestEvaluationScoresInputSchema, RunEvaluationInputSchema } from '../schemas';
+import { findEvaluationDataset, findEvaluationDatasetByCapability } from './datasets';
+import { computeEvaluationRuns, evaluateEvaluationGroup, validateScoreSheets } from './metrics';
+import { IngestEvaluationScoresInputSchema } from './score-sheet';
+import { RunEvaluationInputSchema } from '../schemas';
 import type {
   AnalyticsEvaluationDependencies,
   AnalyticsRepository,
@@ -298,83 +299,104 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
         );
       }
 
-      const dataset = findEvaluationDataset(data.capability, data.datasetVersion);
-      if (!dataset) {
-        return errorResult(
-          'VALIDATION_ERROR',
-          `No ${data.capability} evaluation dataset matches dataset version '${data.datasetVersion}'.`,
-        );
-      }
-      if (dataset.rubricRevision !== data.rubricRevision) {
-        return errorResult(
-          'VALIDATION_ERROR',
-          `Rubric revision '${data.rubricRevision}' does not match the dataset's '${dataset.rubricRevision}'.`,
-        );
-      }
-
-      const metric = evaluateHumanScoreSheet(dataset, data.scores);
-      if (!metric.ok) {
-        return metric;
+      const validated = validateScoreSheets({
+        capability: data.capability,
+        sheets: data.sheets,
+        findDataset: findEvaluationDatasetByCapability,
+        ...(data.notes ? { notes: data.notes } : {}),
+      });
+      if (!validated.ok) {
+        return validated;
       }
 
       const limited = await enforceRateLimit('ingest', data.cloudId, data.accountId, evaluation);
       if (limited) return limited;
 
-      const sortedScores = [...data.scores].sort((a, b) => {
-        const caseOrder = a.caseId.localeCompare(b.caseId);
-        return caseOrder !== 0 ? caseOrder : a.reviewerRole.localeCompare(b.reviewerRole);
-      });
-      const evaluationRunId = `evalrun-${stableHash({
+      // The group id is deterministic for a replay but never incorporates a
+      // reviewer reference, so the persisted identifier cannot carry the
+      // reviewer's personal data (nfr.md Reviewer identity).
+      const canonicalSheets = data.sheets
+        .map((sheet) => ({
+          datasetId: sheet.datasetId,
+          datasetVersion: sheet.datasetVersion,
+          rubricRevision: sheet.rubricRevision,
+          scores: [...sheet.scores]
+            .map((entry) => ({
+              caseId: entry.caseId,
+              reviewerRole: entry.reviewerRole,
+              score: entry.score,
+              leak: entry.restrictedContentLeak === true,
+            }))
+            .sort((a, b) => {
+              const caseOrder = a.caseId.localeCompare(b.caseId);
+              return caseOrder !== 0 ? caseOrder : a.reviewerRole.localeCompare(b.reviewerRole);
+            }),
+        }))
+        .sort((a, b) => a.datasetId.localeCompare(b.datasetId));
+
+      const evaluationGroupId = `evalgroup-${stableHash({
         cloudId: data.cloudId,
         capability: data.capability,
-        datasetVersion: data.datasetVersion,
-        rubricRevision: data.rubricRevision,
-        scores: sortedScores,
+        modelId,
+        sheets: canonicalSheets,
         ...(data.idempotencyKey ? { key: data.idempotencyKey } : {}),
       })}`;
+      const runIdFor = (metricName: string, datasetVersion: string) =>
+        `evalrun-${stableHash({ evaluationGroupId, metricName, datasetVersion })}`;
+
+      const runs = computeEvaluationRuns({
+        capability: data.capability,
+        evaluationGroupId,
+        validated: validated.value,
+        runIdFor,
+      });
+      const status = evaluateEvaluationGroup(data.capability, runs);
       const runAt = deps.now();
-      const row: EvaluationRunRow = {
+      const rows: EvaluationRunRow[] = runs.map((run) => ({
         cloudId: data.cloudId,
-        id: evaluationRunId,
+        id: run.evaluationRunId,
+        evaluationGroupId,
         modelId,
         capability: data.capability,
-        datasetVersion: dataset.version,
-        caseCount: metric.value.caseCount,
-        passCount: metric.value.passCount,
-        metricName: dataset.metricName,
-        metricValue: metric.value.metricValue,
-        threshold: dataset.threshold,
-        status: metric.value.status,
+        datasetVersion: run.datasetVersion,
+        caseCount: run.caseCount,
+        passCount: run.passCount,
+        metricName: run.metricName,
+        metricValue: run.metricValue,
+        threshold: run.threshold,
+        status: run.status,
         runBy: data.accountId,
         runAt,
         notes: [
-          `rubric=${dataset.rubricRevision}`,
-          `reviewers=${dataset.reviewerRoles.join(',')}`,
-          `failing=${metric.value.failingCaseIds.join(',') || 'none'}`,
+          `group=${evaluationGroupId}`,
+          `failing=${run.failingCaseIds.join(',') || 'none'}`,
           ...(data.notes ? [data.notes] : []),
         ].join('; '),
-      };
+      }));
 
-      let inserted = false;
+      const insertedRows: EvaluationRunRow[] = [];
       try {
         await deps.db.withTransaction(async (tx: SqlExecutor) => {
-          inserted = await deps.repo.insertEvaluationRun(row, tx);
-          if (!inserted) return;
-          if (!evaluation.audit) return;
-          const audit = await evaluation.audit.recordEvaluationEvent(
-            {
-              cloudId: data.cloudId,
-              actorId: data.accountId,
-              correlationId: data.correlationId ?? evaluationRunId,
-              targetId: evaluationRunId,
-              event: 'evaluation_scores_ingested',
-              occurredAt: runAt,
-              summary: `ingest capability=${data.capability} datasetVersion=${dataset.version} status=${metric.value.status} pass=${metric.value.passCount}/${metric.value.caseCount}`,
-            },
-            tx,
-          );
-          if (!audit.ok) {
-            throw new AuditUnavailableError();
+          for (const row of rows) {
+            const inserted = await deps.repo.insertEvaluationRun(row, tx);
+            if (!inserted) continue;
+            insertedRows.push(row);
+            if (!evaluation.audit) continue;
+            const audit = await evaluation.audit.recordEvaluationEvent(
+              {
+                cloudId: data.cloudId,
+                actorId: data.accountId,
+                correlationId: data.correlationId ?? evaluationGroupId,
+                targetId: row.id,
+                event: 'evaluation_scores_ingested',
+                occurredAt: runAt,
+                summary: `ingest group=${evaluationGroupId} metric=${row.metricName} status=${row.status} pass=${row.passCount}/${row.caseCount}`,
+              },
+              tx,
+            );
+            if (!audit.ok) {
+              throw new AuditUnavailableError();
+            }
           }
         });
       } catch (err) {
@@ -393,23 +415,18 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
         service: 'analytics',
         operation: 'ingestEvaluationScores',
         outcome: 'success',
-        count: metric.value.caseCount,
+        count: runs.length,
         durationMs: Math.max(0, Date.now() - startedMs),
       });
 
       return {
         ok: true,
         value: {
-          evaluationRunId,
+          evaluationGroupId,
           capability: data.capability,
-          datasetVersion: dataset.version,
-          caseCount: metric.value.caseCount,
-          passCount: metric.value.passCount,
-          metricName: dataset.metricName,
-          metricValue: metric.value.metricValue,
-          threshold: dataset.threshold,
-          status: metric.value.status,
-          duplicate: !inserted,
+          status,
+          runs,
+          duplicate: insertedRows.length === 0,
         },
       };
     },

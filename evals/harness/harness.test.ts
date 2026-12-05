@@ -58,30 +58,25 @@ describe('evals harness', () => {
   });
 
   it('validates human judge score sheets against rubricRevision and reviewerRole', () => {
+    const reference = {
+      datasetId: 'assessment-drafting',
+      datasetVersion: '1.0.0',
+      caseId: 'draft-001',
+      reviewerRole: 'manufacturing_engineer',
+      rubricRevision: 'rubric-drafting-v1',
+      score: 1,
+      reviewedAt: '2026-12-01T00:00:00.000Z',
+    };
     const valid = ingestHumanScoreSheet('assessment_drafting', [
-      {
-        datasetId: 'assessment-drafting',
-        datasetVersion: '1.0.0',
-        caseId: 'draft-001',
-        reviewerRole: 'manufacturing_engineer',
-        rubricRevision: 'rubric-drafting-v1',
-        score: 1,
-        reviewedAt: '2026-12-01T00:00:00.000Z',
-      },
+      { ...reference, reviewerReference: 'ref-a' },
+      { ...reference, reviewerReference: 'ref-b' },
     ]);
-    expect(valid).toHaveLength(1);
+    expect(valid).toHaveLength(2);
 
     expect(() =>
       ingestHumanScoreSheet('assessment_drafting', [
-        {
-          datasetId: 'assessment-drafting',
-          datasetVersion: '1.0.0',
-          caseId: 'draft-001',
-          reviewerRole: 'manufacturing_engineer',
-          rubricRevision: 'wrong-rubric',
-          score: 1,
-          reviewedAt: '2026-12-01T00:00:00.000Z',
-        },
+        { ...reference, reviewerReference: 'ref-a', rubricRevision: 'wrong-rubric' },
+        { ...reference, reviewerReference: 'ref-b', rubricRevision: 'wrong-rubric' },
       ]),
     ).toThrow(/Rubric revision mismatch/);
   });
