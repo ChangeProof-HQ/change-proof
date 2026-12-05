@@ -228,8 +228,11 @@ export function SupplierDetailDrawer({
 
       {attachOpen && detail ? (
         <AttachBackingModal
-          supplierId={detail.supplier.id}
-          supplierLabel={`${detail.supplier.supplierCode} · ${detail.supplier.name}`}
+          target={{
+            type: 'supplier',
+            id: detail.supplier.id,
+            label: `${detail.supplier.supplierCode} · ${detail.supplier.name}`,
+          }}
           backing={detail.backing}
           apiClient={client}
           onClose={() => setAttachOpen(false)}

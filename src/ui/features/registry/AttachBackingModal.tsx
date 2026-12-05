@@ -2,19 +2,23 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { createBridgeRegistryClient, type RegistryApiClient } from '../../api/client';
 import { invalidateRegistryWrites } from '../../api/queries';
-import type { Backing } from '../../api/schemas';
+import type { Backing, PartRecord, SupplierRecord } from '../../api/schemas';
 import { formatDisplayError } from '../../lib/format';
 import { Field, RegistryModal } from './RegistryModal';
 import {
   createSupplierBackingDraft,
   newRegistryIdempotencyKey,
+  validatePartBackingDraft,
   validateSupplierBackingDraft,
   type SupplierBackingDraft,
 } from './registry-model';
 
+/** The record whose backing references this modal edits (FEAT-009, 04-registry.md). */
+export type AttachBackingTarget =
+  { type: 'part'; id: string; label: string } | { type: 'supplier'; id: string; label: string };
+
 export interface AttachBackingModalProps {
-  supplierId: string;
-  supplierLabel: string;
+  target: AttachBackingTarget;
   backing: Backing;
   apiClient?: RegistryApiClient;
   onClose: () => void;
@@ -22,13 +26,12 @@ export interface AttachBackingModalProps {
 }
 
 /**
- * Attach-backing modal for a supplier (FEAT-009, 04-registry.md). Attaches an existing Jira
- * issue, a Confluence page, or both; an emptied field clears that reference. Nothing saves
- * until the platform confirms the reference resolves.
+ * Attach-backing modal shared by part and supplier detail (FEAT-009, 04-registry.md).
+ * Attaches an existing Jira issue, a Confluence page, or both; an emptied field clears that
+ * reference. Nothing saves until the platform confirms the reference resolves.
  */
 export function AttachBackingModal({
-  supplierId,
-  supplierLabel,
+  target,
   backing,
   apiClient,
   onClose,
@@ -43,15 +46,21 @@ export function AttachBackingModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const mutation = useMutation({
-    mutationFn: () =>
-      client.attachSupplierBacking({
-        supplierId,
+    mutationFn: (): Promise<PartRecord | SupplierRecord> => {
+      const references = {
         jiraIssueKey: draft.jiraIssueKey.trim() || null,
         confluencePageId: draft.confluencePageId.trim() || null,
-        idempotencyKey: newRegistryIdempotencyKey('attach-supplier-backing'),
-      }),
+        idempotencyKey: newRegistryIdempotencyKey(`attach-${target.type}-backing`),
+      };
+      return target.type === 'part'
+        ? client.attachPartBacking({ partId: target.id, ...references })
+        : client.attachSupplierBacking({ supplierId: target.id, ...references });
+    },
     onSuccess: async () => {
-      await invalidateRegistryWrites(queryClient, { supplierId });
+      await invalidateRegistryWrites(
+        queryClient,
+        target.type === 'part' ? { partId: target.id } : { supplierId: target.id },
+      );
       onAttached('Backing record attached.');
       onClose();
     },
@@ -62,7 +71,10 @@ export function AttachBackingModal({
 
   function submit() {
     setSubmitError(null);
-    const nextErrors = validateSupplierBackingDraft(draft);
+    const nextErrors =
+      target.type === 'part'
+        ? validatePartBackingDraft(draft)
+        : validateSupplierBackingDraft(draft);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) {
       return;
@@ -71,11 +83,12 @@ export function AttachBackingModal({
   }
 
   const busy = mutation.isPending;
+  const recordNoun = target.type === 'part' ? 'part' : 'supplier';
 
   return (
     <RegistryModal
       title="Attach backing"
-      description={`Attach a Jira issue, a Confluence page, or both to ${supplierLabel}. The reference must resolve before it is saved; clearing a field removes that backing reference.`}
+      description={`Attach a Jira issue, a Confluence page, or both to ${target.label}. The reference must resolve before it is saved; clearing a field removes that backing reference.`}
       busy={busy}
       onClose={onClose}
       footer={
@@ -108,7 +121,7 @@ export function AttachBackingModal({
           label="Jira issue key"
           htmlFor="registry-backing-jira"
           error={errors.jiraIssueKey}
-          hint="For example, SUP-104. Leave empty when the record is not backed by a Jira issue."
+          hint={`For example, SUP-104. Leave empty when the ${recordNoun} is not backed by a Jira issue.`}
         >
           <input
             id="registry-backing-jira"
@@ -125,7 +138,7 @@ export function AttachBackingModal({
           label="Confluence page identifier"
           htmlFor="registry-backing-confluence"
           error={errors.confluencePageId}
-          hint="The numeric page identifier or its URL. Leave empty when the record is not backed by a Confluence page."
+          hint={`The numeric page identifier or its URL. Leave empty when the ${recordNoun} is not backed by a Confluence page.`}
         >
           <input
             id="registry-backing-confluence"

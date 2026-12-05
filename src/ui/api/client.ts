@@ -4,6 +4,7 @@ import {
   AgentResponseSchema,
   AppConfigInputSchema,
   AppConfigSchema,
+  AttachPartBackingInputSchema,
   AttachSupplierBackingInputSchema,
   CalculateCoverageResponseSchema,
   CertificationDetailSchema,
@@ -56,6 +57,7 @@ import {
   type AppConfig,
   type AppConfigInput,
   type ArtifactDisposition,
+  type AttachPartBackingInput,
   type AttachSupplierBackingInput,
   type AuditAction,
   type AuditTargetType,
@@ -472,6 +474,7 @@ export interface RegistryApiClient {
   listParts: (params: Partial<ListPartsParams>) => Promise<ListPartsResponse>;
   getPart: (partId: string) => Promise<PartDetail>;
   createPart: (input: CreatePartInput) => Promise<PartRecord>;
+  attachPartBacking: (input: AttachPartBackingInput) => Promise<PartRecord>;
   listSuppliers: (params: Partial<ListSuppliersParams>) => Promise<ListSuppliersResponse>;
   getSupplier: (supplierId: string) => Promise<SupplierDetail>;
   createSupplier: (input: CreateSupplierInput) => Promise<SupplierRecord>;
@@ -511,6 +514,13 @@ export function createBridgeRegistryClient(): RegistryApiClient {
     async createPart(input: CreatePartInput): Promise<PartRecord> {
       const validated = CreatePartInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('createPart', validated);
+      return PartRecordSchema.parse(raw);
+    },
+    async attachPartBacking(input: AttachPartBackingInput): Promise<PartRecord> {
+      // FEAT-009: a part's backing references are part of its record, so the update
+      // resolver stores the entered Jira issue and Confluence page references.
+      const validated = AttachPartBackingInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('updatePart', validated);
       return PartRecordSchema.parse(raw);
     },
     async listSuppliers(params: Partial<ListSuppliersParams>): Promise<ListSuppliersResponse> {

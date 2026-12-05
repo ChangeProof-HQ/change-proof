@@ -911,6 +911,7 @@ export function Registry({ apiClient }: RegistryProps) {
           onClose={() => setSelectedPartId(null)}
           onLinkSupplier={(part) => setLinkPart(part)}
           onOpenCertification={(certificationId) => setSelectedCertificationId(certificationId)}
+          onBackingAttached={(message) => notify(message)}
         />
       ) : null}
 
