@@ -694,7 +694,11 @@ describe('RegistryService', () => {
       return detail.value.atRisk;
     }
 
-    async function recordCertificate(supplierId: string, certificateNumber: string, expiresAt: string) {
+    async function recordCertificate(
+      supplierId: string,
+      certificateNumber: string,
+      expiresAt: string,
+    ) {
       const created = await service.createCertification({
         cloudId: CLOUD,
         accountId: 'acc-sam',
