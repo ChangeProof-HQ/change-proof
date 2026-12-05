@@ -62,6 +62,13 @@ export interface DatasetCase {
   baselineResponse: EvalCandidateResponse;
 }
 
+/**
+ * How a suite's candidate responses were produced.
+ * `fixture-baseline` replays the recorded `baselineResponse` of each case, so it exercises the
+ * scorer and the reproducibility record but invokes no model; it never establishes NFR conformance.
+ */
+export type EvaluationMode = 'fixture-baseline' | 'model-backed';
+
 export interface CaseScore {
   caseId: string;
   passed: boolean;
@@ -79,6 +86,9 @@ export interface SuiteEvaluationResult {
   seed: number;
   timestamp: string;
   harnessRevision: string;
+  evaluationMode: EvaluationMode;
+  /** True only for runs whose responses came from the pinned model runtime. */
+  nfrConformanceClaimed: boolean;
   caseCount: number;
   passCount: number;
   failingCaseIds: string[];

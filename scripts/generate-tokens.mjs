@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { format, resolveConfig } from 'prettier';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -116,7 +117,17 @@ function fillNineShadeScale(prefix, rows) {
   return result;
 }
 
-function main() {
+/**
+ * Write generated output through Prettier so regeneration is byte-identical to the committed
+ * theme files, which the repository format check owns. The file extension picks the parser.
+ */
+async function writeFormatted(filePath, contents) {
+  const config = (await resolveConfig(filePath)) ?? {};
+  const formatted = await format(contents, { ...config, filepath: filePath });
+  fs.writeFileSync(filePath, formatted, 'utf8');
+}
+
+async function main() {
   if (!fs.existsSync(BRANDING_PATH)) {
     throw new Error(`Branding specification not found at ${BRANDING_PATH}`);
   }
@@ -387,11 +398,11 @@ function main() {
   ];
 
   fs.mkdirSync(OUT_DIR, { recursive: true });
-  fs.writeFileSync(TOKENS_CSS_PATH, cssLines.join('\n'), 'utf8');
-  fs.writeFileSync(THEME_TS_PATH, tsLines.join('\n'), 'utf8');
-  fs.writeFileSync(MANIFEST_JSON_PATH, `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  await writeFormatted(TOKENS_CSS_PATH, cssLines.join('\n'));
+  await writeFormatted(THEME_TS_PATH, tsLines.join('\n'));
+  await writeFormatted(MANIFEST_JSON_PATH, `${JSON.stringify(manifest, null, 2)}\n`);
 
   console.log(`Generated:\n  ${TOKENS_CSS_PATH}\n  ${THEME_TS_PATH}\n  ${MANIFEST_JSON_PATH}`);
 }
 
-main();
+await main();

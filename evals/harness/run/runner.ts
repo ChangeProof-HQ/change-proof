@@ -1,12 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { writeSuiteReport } from '../reporting/reporter';
-import { scoreCase, scoreSuite } from '../scoring/scorer';
+// Value imports carry the `.ts` extension so `node evals/harness/cli.ts` resolves them with
+// Node's native type stripping; type-only imports are erased and need no extension.
+import { writeSuiteReport } from '../reporting/reporter.ts';
+import { scoreCase, scoreSuite } from '../scoring/scorer.ts';
 import type {
   DatasetCase,
   DatasetManifest,
   DatasetSeed,
   EvalCandidateResponse,
+  EvaluationMode,
   SuiteEvaluationResult,
 } from '../types';
 
@@ -64,11 +67,13 @@ export async function runDatasetSuite(params: {
   modelId?: string;
   evaluator?: CandidateEvaluator;
   resultsDir?: string;
+  evaluationMode?: EvaluationMode;
   now?: () => string;
 }): Promise<SuiteEvaluationResult> {
   const { manifest, seed, cases } = loadDatasetSuite(params.datasetDir);
   const modelId = params.modelId ?? PINNED_EVAL_MODEL_ID;
   const evaluator = params.evaluator ?? baselineFixtureEvaluator;
+  const evaluationMode: EvaluationMode = params.evaluationMode ?? 'fixture-baseline';
   const timestamp = (params.now ?? (() => new Date().toISOString()))();
 
   const caseScores = [];
@@ -93,6 +98,8 @@ export async function runDatasetSuite(params: {
     seed: seed.seed,
     timestamp,
     harnessRevision: HARNESS_REVISION,
+    evaluationMode,
+    nfrConformanceClaimed: evaluationMode === 'model-backed',
     caseCount: summary.caseCount,
     passCount: summary.passCount,
     failingCaseIds: summary.failingCaseIds,

@@ -20,8 +20,10 @@
     "format:check": "prettier --check .",
     "lint:sql": "node --experimental-sqlite migrations/scripts/lint-sql.mjs",
     "validate:migrations": "node --experimental-sqlite migrations/scripts/validate-migrations.mjs",
-    "eval": "node -e \"console.log('Eval harness not yet configured')\"",
-    "tokens:generate": "node -e \"console.log('Token generator not yet configured')\""
+    "eval": "node evals/harness/cli.ts",
+    "eval:agent": "node evals/harness/cli.ts --dataset assessment-drafting --dataset agent-qa",
+    "eval:gaps": "node evals/harness/cli.ts --dataset gap-explanation",
+    "tokens:generate": "node scripts/generate-tokens.mjs"
   },
   "dependencies": {
     "@atlaskit/icon": "^38.3.0",
