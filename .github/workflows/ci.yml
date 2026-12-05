@@ -18,7 +18,7 @@ jobs:
   verify:
     name: Build, Lint, and Test
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository
@@ -55,3 +55,26 @@ jobs:
 
       - name: Validate migrations
         run: npm run validate:migrations
+
+      # Phase gate suites live under tests/phase-<n> with their own Vitest configs, which
+      # `npm test` intentionally excludes. Run each one explicitly so a gate regression
+      # fails CI. The Phase 0 gate audits the built UI, so these run after Build.
+      - name: Phase 0 gate suite
+        run: npx vitest run --config tests/phase-0/vitest.config.ts
+        env:
+          NODE_OPTIONS: --experimental-sqlite
+
+      - name: Phase 1 gate suite
+        run: npx vitest run --config tests/phase-1/vitest.config.ts
+        env:
+          NODE_OPTIONS: --experimental-sqlite
+
+      - name: Phase 2 gate suite
+        run: npx vitest run --config tests/phase-2/vitest.config.ts
+        env:
+          NODE_OPTIONS: --experimental-sqlite
+
+      - name: Phase 3 gate suite
+        run: npx vitest run --config tests/phase-3/vitest.config.ts
+        env:
+          NODE_OPTIONS: --experimental-sqlite
