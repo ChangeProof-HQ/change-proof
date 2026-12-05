@@ -1,5 +1,22 @@
 import { z } from 'zod';
 import { ProductEventSchema } from './catalog';
+import {
+  EvaluationCapabilitySchema,
+  EvaluationReviewerRoleSchema,
+  EvaluationScoreSheetSchema,
+  HumanScoreEntrySchema,
+  IngestEvaluationScoresInputSchema,
+  ReviewerReferenceSchema,
+} from './evaluation/score-sheet';
+
+export {
+  EvaluationCapabilitySchema,
+  EvaluationReviewerRoleSchema,
+  EvaluationScoreSheetSchema,
+  HumanScoreEntrySchema,
+  IngestEvaluationScoresInputSchema,
+  ReviewerReferenceSchema,
+};
 
 /**
  * Boundary schemas for the Analytics and Evaluation Service.
@@ -15,24 +32,6 @@ const IsoTimestampSchema = z
 
 export const ProductEventPlatformSchema = z.enum(['jira', 'confluence']);
 
-export const EvaluationCapabilitySchema = z.enum([
-  'assessment_drafting',
-  'agent_qa',
-  'gap_explanation',
-]);
-
-export const EvaluationReviewerRoleSchema = z.enum(['manufacturing_engineer', 'quality_manager']);
-
-export const HumanScoreEntrySchema = z
-  .object({
-    caseId: z.string().trim().min(1).max(128),
-    reviewerRole: EvaluationReviewerRoleSchema,
-    score: z.number().min(0).max(1),
-    notes: z.string().trim().max(1000).optional(),
-    reviewedAt: IsoTimestampSchema.optional(),
-  })
-  .strict();
-
 export const RunEvaluationInputSchema = z
   .object({
     cloudId: z.string().trim().min(1).max(128),
@@ -41,21 +40,6 @@ export const RunEvaluationInputSchema = z
     capability: EvaluationCapabilitySchema,
     datasetVersion: z.string().trim().min(1).max(50).optional(),
     modelId: z.string().trim().min(1).max(100).optional(),
-    idempotencyKey: z.string().trim().min(1).max(128).optional(),
-  })
-  .strict();
-
-export const IngestEvaluationScoresInputSchema = z
-  .object({
-    cloudId: z.string().trim().min(1).max(128),
-    accountId: z.string().trim().min(1).max(256),
-    correlationId: z.string().trim().min(1).max(128).optional(),
-    capability: EvaluationCapabilitySchema,
-    datasetVersion: z.string().trim().min(1).max(50),
-    rubricRevision: z.string().trim().min(1).max(100),
-    modelId: z.string().trim().min(1).max(100).optional(),
-    notes: z.string().trim().max(2000).optional(),
-    scores: z.array(HumanScoreEntrySchema).min(1).max(1000),
     idempotencyKey: z.string().trim().min(1).max(128).optional(),
   })
   .strict();

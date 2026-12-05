@@ -353,6 +353,7 @@ const DDL_STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS evaluation_run (
     cloud_id VARCHAR(64) NOT NULL,
     id VARCHAR(64) NOT NULL,
+    evaluation_group_id VARCHAR(128) NOT NULL DEFAULT '',
     model_id VARCHAR(100) NOT NULL,
     capability VARCHAR(64) NOT NULL,
     dataset_version VARCHAR(50) NOT NULL,

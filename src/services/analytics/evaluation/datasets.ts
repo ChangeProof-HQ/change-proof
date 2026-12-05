@@ -3,6 +3,7 @@ import type {
   EvaluationCapability,
   EvaluationCaseFixture,
   EvaluationDataset,
+  EvaluationDatasetCapability,
 } from './dataset-contracts';
 
 /**
@@ -22,6 +23,17 @@ export const EVALUATION_DATASETS_BY_CAPABILITY: ReadonlyMap<
 );
 
 export const ALL_EVALUATION_DATASETS: readonly EvaluationDataset[] = EVALUATION_DATASETS;
+
+/**
+ * Resolves a dataset by its own capability, including the restricted-content set
+ * that NFR-026's leak metric draws on. A service capability (NFR-025..027) is a
+ * strict subset of this union.
+ */
+export function findEvaluationDatasetByCapability(
+  capability: EvaluationDatasetCapability,
+): EvaluationDataset | undefined {
+  return EVALUATION_DATASETS.find((dataset) => dataset.capability === capability);
+}
 
 export function findEvaluationDataset(
   capability: EvaluationCapability,
