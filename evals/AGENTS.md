@@ -51,8 +51,8 @@ evals/
 - `judge/` — the human-review protocol for capabilities the specification assigns to manufacturing
   engineers, a quality manager, or both: review instructions, the per-capability rubric, and score
   sheets. A judge score enters only through a score sheet keyed to dataset version, case id,
-  reviewer role, and rubric revision. The harness ingests score sheets; it never invents a human
-  score.
+  reviewer reference, and rubric revision, recording the reviewer's role. The harness ingests score
+  sheets; it never invents a human score.
 
 ## Task rules
 
@@ -93,6 +93,20 @@ evals/
 - **Model upgrade gate.** A model change runs every required suite against the candidate pin and
   rolls out only when every suite meets its bar at that pin. Any miss, skipped suite, or missing
   reproducibility record keeps the prior pinned model in place; a partial sweep is never a pass.
+- **Reviewer coverage.** Assessment drafting requires two distinct manufacturing engineers on every
+  case; agent question answering requires one quality manager and one manufacturing engineer on
+  every case; gap explanation requires one quality manager on every case. A score sheet missing a
+  required reviewer for any case is rejected, never completed by inference or by copying another
+  reviewer's score.
+- **Consensus aggregation.** A case passes only when every required reviewer scored it at or above
+  the case pass mark. Reviewer scores are never averaged, weighted, or combined into a case score,
+  and no reviewer score is discarded. A split case fails, and no reviewer, administrator, or harness
+  adjudicates it into a pass.
+- **Reviewer identity.** A reviewer reference is an opaque identifier assigned to one person for the
+  evaluation and is personal data. A score sheet carries the reference and role only and is never
+  written to `EvaluationRun`. When a score sheet is archived after its run is ingested, each
+  reference is replaced with the reviewer's role, so retained records show which roles judged a case
+  and not who judged it.
 - **Immutable results and human judgment.** Judge scores keep the reviewer role and rubric revision
   they were recorded under, and the harness never infers, averages away, or upgrades a human score.
   A result artifact or published baseline is a read-only input to the release decision: corrected
