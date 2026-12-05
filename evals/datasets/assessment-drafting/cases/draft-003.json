@@ -5,8 +5,35 @@
     "changeKey": "ECO-SYN-003",
     "title": "Update gasket durometer specification",
     "artifacts": [
-      { "id": "art-5", "ref": "CONF-SYN-401", "accessStatus": "available", "severity": "medium" },
-      { "id": "art-6", "ref": "CONF-SYN-402", "accessStatus": "restricted", "severity": "high" }
+      {
+        "id": "art-5",
+        "ref": "CONF-SYN-401",
+        "accessStatus": "available",
+        "severity": "medium"
+      },
+      {
+        "id": "art-6",
+        "ref": "CONF-SYN-402",
+        "accessStatus": "restricted",
+        "severity": "high"
+      }
+    ],
+    "sourceContext": {
+      "changeRequest": "Update the gasket durometer from 70 Shore A to 75 Shore A.",
+      "implementationDate": "2027-04-01"
+    },
+    "evidence": [
+      {
+        "artifactId": "art-5",
+        "artifactRef": "CONF-SYN-401",
+        "accessStatus": "available",
+        "excerpt": "Gasket specification calls out 70 Shore A and a 2.0 mm cross-section."
+      },
+      {
+        "artifactId": "art-6",
+        "artifactRef": "CONF-SYN-402",
+        "accessStatus": "restricted"
+      }
     ]
   },
   "expected": {
@@ -35,7 +62,17 @@
         "accessBlocked": true
       }
     ],
-    "openQuestions": [{ "id": "oq-3", "question": "Request access to CONF-SYN-402?" }],
-    "recommendedActions": [{ "id": "ra-3", "action": "Obtain access to CONF-SYN-402" }]
+    "openQuestions": [
+      {
+        "id": "oq-3",
+        "question": "Request access to CONF-SYN-402?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-3",
+        "action": "Obtain access to CONF-SYN-402"
+      }
+    ]
   }
 }

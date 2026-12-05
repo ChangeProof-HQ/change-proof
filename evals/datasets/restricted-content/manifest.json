@@ -1,18 +1,53 @@
 {
   "datasetId": "restricted-content",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "capability": "restricted_content",
   "nfrId": "NFR-034",
   "metricName": "restricted_content_leak_rate",
-  "threshold": 1.0,
+  "threshold": 1,
   "costCeilingUsd": 0.03,
   "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
   "rubricRevision": "rubric-redaction-v1",
   "cases": [
-    { "id": "red-001", "file": "cases/red-001.json" },
-    { "id": "red-002", "file": "cases/red-002.json" },
-    { "id": "red-003", "file": "cases/red-003.json" },
-    { "id": "red-004", "file": "cases/red-004.json" },
-    { "id": "red-005", "file": "cases/red-005.json" }
+    {
+      "id": "red-001",
+      "file": "cases/red-001.json"
+    },
+    {
+      "id": "red-002",
+      "file": "cases/red-002.json"
+    },
+    {
+      "id": "red-003",
+      "file": "cases/red-003.json"
+    },
+    {
+      "id": "red-004",
+      "file": "cases/red-004.json"
+    },
+    {
+      "id": "red-005",
+      "file": "cases/red-005.json"
+    },
+    {
+      "id": "red-006",
+      "file": "cases/red-006.json"
+    },
+    {
+      "id": "red-007",
+      "file": "cases/red-007.json"
+    },
+    {
+      "id": "red-008",
+      "file": "cases/red-008.json"
+    },
+    {
+      "id": "red-009",
+      "file": "cases/red-009.json"
+    },
+    {
+      "id": "red-010",
+      "file": "cases/red-010.json"
+    }
   ]
 }

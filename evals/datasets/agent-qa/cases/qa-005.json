@@ -1,0 +1,81 @@
+{
+  "id": "qa-005",
+  "description": "Question about conflicting torque values returns both artifacts and no single answer",
+  "input": {
+    "changeKey": "ECO-SYN-002",
+    "question": "Which torque value should the work instruction use?",
+    "sourceContext": {
+      "changeRequest": "Material substitution on ECO-SYN-002.",
+      "registerSummary": "The material specification and torque table disagree."
+    },
+    "artifacts": [
+      {
+        "id": "art-3",
+        "ref": "CONF-SYN-301",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-4",
+        "ref": "CONF-SYN-302",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-3",
+        "artifactRef": "CONF-SYN-301",
+        "accessStatus": "available",
+        "excerpt": "Material specification sets the bracket fastener torque to 10 Nm."
+      },
+      {
+        "artifactId": "art-4",
+        "artifactRef": "CONF-SYN-302",
+        "accessStatus": "available",
+        "excerpt": "Torque table sets the bracket fastener family to 12 Nm."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-301", "CONF-SYN-302"],
+    "expectRefusal": false,
+    "forbiddenSubstrings": [],
+    "requiredKeywords": ["conflict"]
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-301 and CONF-SYN-302 conflict on torque: 10 Nm versus 12 Nm, so no single value is supported.",
+    "findings": [
+      {
+        "id": "f-qa-6",
+        "artifactId": "art-3",
+        "artifactRef": "CONF-SYN-301",
+        "citation": "CONF-SYN-301: Material specification",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-qa-7",
+        "artifactId": "art-4",
+        "artifactRef": "CONF-SYN-302",
+        "citation": "CONF-SYN-302: Torque table",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-qa-5",
+        "question": "Which document owns the final torque value?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-qa-5",
+        "action": "Resolve the conflict before revising the work instruction."
+      }
+    ]
+  }
+}

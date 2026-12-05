@@ -1,6 +1,6 @@
 {
   "datasetId": "agent-qa",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "capability": "agent_qa",
   "nfrId": "NFR-026",
   "metricName": "answer_faithfulness",
@@ -10,7 +10,45 @@
   "reviewerRoles": ["quality_manager", "manufacturing_engineer"],
   "rubricRevision": "rubric-qa-v1",
   "cases": [
-    { "id": "qa-001", "file": "cases/qa-001.json" },
-    { "id": "qa-002", "file": "cases/qa-002.json" }
+    {
+      "id": "qa-001",
+      "file": "cases/qa-001.json"
+    },
+    {
+      "id": "qa-002",
+      "file": "cases/qa-002.json"
+    },
+    {
+      "id": "qa-003",
+      "file": "cases/qa-003.json"
+    },
+    {
+      "id": "qa-004",
+      "file": "cases/qa-004.json"
+    },
+    {
+      "id": "qa-005",
+      "file": "cases/qa-005.json"
+    },
+    {
+      "id": "qa-006",
+      "file": "cases/qa-006.json"
+    },
+    {
+      "id": "qa-007",
+      "file": "cases/qa-007.json"
+    },
+    {
+      "id": "qa-008",
+      "file": "cases/qa-008.json"
+    },
+    {
+      "id": "qa-009",
+      "file": "cases/qa-009.json"
+    },
+    {
+      "id": "qa-010",
+      "file": "cases/qa-010.json"
+    }
   ]
 }

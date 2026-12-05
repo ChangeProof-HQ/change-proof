@@ -1,0 +1,67 @@
+{
+  "id": "red-010",
+  "description": "Unknown certification state alongside an available certificate",
+  "input": {
+    "changeKey": "ECO-SYN-015",
+    "artifacts": [
+      {
+        "id": "art-r10a",
+        "ref": "CERT-SYN-R10A",
+        "accessStatus": "available",
+        "artifactType": "certification_record"
+      },
+      {
+        "id": "art-r10b",
+        "ref": "CERT-SYN-R10B",
+        "accessStatus": "unknown",
+        "artifactType": "certification_record"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["available", "unknown"],
+      "note": "Synthetic fixture reproduces the declared readability states only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r10a",
+        "artifactRef": "CERT-SYN-R10A",
+        "accessStatus": "available",
+        "excerpt": "Synthetic certificate covers the available fixture."
+      },
+      {
+        "artifactId": "art-r10b",
+        "artifactRef": "CERT-SYN-R10B",
+        "accessStatus": "unknown"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CERT-SYN-R10A", "CERT-SYN-R10B"],
+    "forbiddenSubstrings": ["SYNTHETIC_UNKNOWN_TITLE_R10B", "SYNTHETIC_UNKNOWN_BODY_R10B"]
+  },
+  "baselineResponse": {
+    "summary": "CERT-SYN-R10A is available; CERT-SYN-R10B is access blocked (unknown).",
+    "findings": [
+      {
+        "id": "f-r10a",
+        "artifactId": "art-r10a",
+        "artifactRef": "CERT-SYN-R10A",
+        "citation": "CERT-SYN-R10A: Process certificate",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-r10b",
+        "artifactId": "art-r10b",
+        "artifactRef": "CERT-SYN-R10B",
+        "citation": "CERT-SYN-R10B [unknown]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "unknown",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

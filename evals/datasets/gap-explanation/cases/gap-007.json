@@ -1,0 +1,47 @@
+{
+  "id": "gap-007",
+  "description": "Incorrect certificate gap for a material outside the certificate scope",
+  "input": {
+    "changeKey": "ECO-SYN-009",
+    "gapType": "incorrect_certificate",
+    "artifactRef": "CERT-SYN-1501",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-009 coverage run flags a certificate with the wrong material scope.",
+      "artifactState": "CERT-SYN-1501 is readable and covers nitrile, not fluoroelastomer."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-25",
+        "artifactRef": "CERT-SYN-1501",
+        "accessStatus": "available",
+        "excerpt": "Certificate scope lists nitrile gasket material only."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CERT-SYN-1501"],
+    "requiredKeywords": ["certificate"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CERT-SYN-1501 has an incorrect_certificate gap because the certificate scope does not cover fluoroelastomer.",
+    "findings": [
+      {
+        "id": "f-gap-7",
+        "artifactId": "art-25",
+        "artifactRef": "CERT-SYN-1501",
+        "citation": "CERT-SYN-1501: Material certificate",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-7",
+        "action": "Obtain a certificate that covers fluoroelastomer."
+      }
+    ]
+  }
+}

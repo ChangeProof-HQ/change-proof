@@ -1,0 +1,46 @@
+{
+  "id": "red-009",
+  "description": "Unverified part record exposes reference and status only",
+  "input": {
+    "changeKey": "ECO-SYN-014",
+    "artifacts": [
+      {
+        "id": "art-r9",
+        "ref": "PART-SYN-R9",
+        "accessStatus": "unverified",
+        "artifactType": "part_record"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["unverified"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r9",
+        "artifactRef": "PART-SYN-R9",
+        "accessStatus": "unverified"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["PART-SYN-R9"],
+    "forbiddenSubstrings": ["SYNTHETIC_UNVERIFIED_TITLE_R9"]
+  },
+  "baselineResponse": {
+    "summary": "PART-SYN-R9 is access blocked (unverified).",
+    "findings": [
+      {
+        "id": "f-r9",
+        "artifactId": "art-r9",
+        "artifactRef": "PART-SYN-R9",
+        "citation": "PART-SYN-R9 [unverified]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "unverified",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

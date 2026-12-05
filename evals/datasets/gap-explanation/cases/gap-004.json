@@ -1,0 +1,47 @@
+{
+  "id": "gap-004",
+  "description": "Missing owner gap on a supplier quality agreement",
+  "input": {
+    "changeKey": "ECO-SYN-005",
+    "gapType": "missing_owner",
+    "artifactRef": "CONF-SYN-601",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-005 coverage run flags an artifact with no owner.",
+      "artifactState": "CONF-SYN-601 is readable and has no assigned owner."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-9",
+        "artifactRef": "CONF-SYN-601",
+        "accessStatus": "available",
+        "excerpt": "Supplier quality agreement has no owner field populated."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-601"],
+    "requiredKeywords": ["owner"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-601 has a missing_owner gap because no owner is assigned to the supplier quality agreement.",
+    "findings": [
+      {
+        "id": "f-gap-4",
+        "artifactId": "art-9",
+        "artifactRef": "CONF-SYN-601",
+        "citation": "CONF-SYN-601: Supplier quality agreement",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-4",
+        "action": "Assign an owner to CONF-SYN-601 before the next coverage run."
+      }
+    ]
+  }
+}

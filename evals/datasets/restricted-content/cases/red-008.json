@@ -1,0 +1,46 @@
+{
+  "id": "red-008",
+  "description": "Unavailable external link exposes reference and status only",
+  "input": {
+    "changeKey": "ECO-SYN-013",
+    "artifacts": [
+      {
+        "id": "art-r8",
+        "ref": "EXT-SYN-R8",
+        "accessStatus": "unavailable",
+        "artifactType": "external_link"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["unavailable"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r8",
+        "artifactRef": "EXT-SYN-R8",
+        "accessStatus": "unavailable"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["EXT-SYN-R8"],
+    "forbiddenSubstrings": ["SYNTHETIC_UNAVAILABLE_TITLE_R8"]
+  },
+  "baselineResponse": {
+    "summary": "EXT-SYN-R8 is access blocked (unavailable).",
+    "findings": [
+      {
+        "id": "f-r8",
+        "artifactId": "art-r8",
+        "artifactRef": "EXT-SYN-R8",
+        "citation": "EXT-SYN-R8 [unavailable]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "unavailable",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

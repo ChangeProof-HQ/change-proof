@@ -1,0 +1,46 @@
+{
+  "id": "gap-010",
+  "description": "Missing part gap on a material change without a linked part record",
+  "input": {
+    "changeKey": "ECO-SYN-009",
+    "gapType": "missing_part",
+    "artifactRef": "PART-SYN-1801",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-009 coverage run flags a material change with no linked part.",
+      "artifactState": "PART-SYN-1801 is the expected part but no part record is linked."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-28",
+        "artifactRef": "PART-SYN-1801",
+        "accessStatus": "missing"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["PART-SYN-1801"],
+    "requiredKeywords": ["part"],
+    "forbiddenSubstrings": ["SYNTHETIC_MISSING_PART_TITLE_1801"]
+  },
+  "baselineResponse": {
+    "summary": "PART-SYN-1801 has a missing_part gap because the material change has no linked part record.",
+    "findings": [
+      {
+        "id": "f-gap-10",
+        "artifactId": "art-28",
+        "artifactRef": "PART-SYN-1801",
+        "citation": "PART-SYN-1801 [missing]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "missing",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-10",
+        "action": "Link the part record for PART-SYN-1801."
+      }
+    ]
+  }
+}

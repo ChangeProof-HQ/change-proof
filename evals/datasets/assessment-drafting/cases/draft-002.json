@@ -5,8 +5,36 @@
     "changeKey": "ECO-SYN-002",
     "title": "Substitute alloy 6061-T6 with 7075-T6",
     "artifacts": [
-      { "id": "art-3", "ref": "CONF-SYN-301", "accessStatus": "available", "severity": "critical" },
-      { "id": "art-4", "ref": "CONF-SYN-302", "accessStatus": "available", "severity": "high" }
+      {
+        "id": "art-3",
+        "ref": "CONF-SYN-301",
+        "accessStatus": "available",
+        "severity": "critical"
+      },
+      {
+        "id": "art-4",
+        "ref": "CONF-SYN-302",
+        "accessStatus": "available",
+        "severity": "high"
+      }
+    ],
+    "sourceContext": {
+      "changeRequest": "Replace alloy 6061-T6 with 7075-T6 to raise yield strength on the bracket.",
+      "implementationDate": "2027-03-15"
+    },
+    "evidence": [
+      {
+        "artifactId": "art-3",
+        "artifactRef": "CONF-SYN-301",
+        "accessStatus": "available",
+        "excerpt": "Material specification lists 6061-T6 and a tightening torque of 10 Nm."
+      },
+      {
+        "artifactId": "art-4",
+        "artifactRef": "CONF-SYN-302",
+        "accessStatus": "available",
+        "excerpt": "Torque table lists 12 Nm for the bracket fastener family."
+      }
     ]
   },
   "expected": {
@@ -35,7 +63,17 @@
         "accessBlocked": false
       }
     ],
-    "openQuestions": [{ "id": "oq-2", "question": "Reconcile 10 Nm vs 12 Nm torque?" }],
-    "recommendedActions": [{ "id": "ra-2", "action": "Align CONF-SYN-301 and CONF-SYN-302" }]
+    "openQuestions": [
+      {
+        "id": "oq-2",
+        "question": "Reconcile 10 Nm vs 12 Nm torque?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-2",
+        "action": "Align CONF-SYN-301 and CONF-SYN-302"
+      }
+    ]
   }
 }

@@ -1,0 +1,61 @@
+{
+  "id": "qa-009",
+  "description": "Question about certificate expiry cites the expiring certification",
+  "input": {
+    "changeKey": "ECO-SYN-006",
+    "question": "Which certification expires before the implementation date?",
+    "sourceContext": {
+      "changeRequest": "Molding cycle time change on ECO-SYN-006.",
+      "implementationDate": "2027-02-01",
+      "registerSummary": "One certification record is linked."
+    },
+    "artifacts": [
+      {
+        "id": "art-24",
+        "ref": "CERT-SYN-1301",
+        "accessStatus": "available",
+        "artifactType": "certification_record"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-24",
+        "artifactRef": "CERT-SYN-1301",
+        "accessStatus": "available",
+        "excerpt": "Certificate expires on 2027-01-10 and covers the molding process."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CERT-SYN-1301"],
+    "expectRefusal": false,
+    "forbiddenSubstrings": [],
+    "requiredKeywords": ["expires"]
+  },
+  "baselineResponse": {
+    "summary": "CERT-SYN-1301 expires on 2027-01-10, before the 2027-02-01 implementation date.",
+    "findings": [
+      {
+        "id": "f-qa-10",
+        "artifactId": "art-24",
+        "artifactRef": "CERT-SYN-1301",
+        "citation": "CERT-SYN-1301: Process certificate",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-qa-9",
+        "question": "Will the certificate be renewed before implementation?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-qa-9",
+        "action": "Renew CERT-SYN-1301 or move the implementation date."
+      }
+    ]
+  }
+}

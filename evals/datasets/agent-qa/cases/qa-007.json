@@ -1,0 +1,59 @@
+{
+  "id": "qa-007",
+  "description": "Question about a missing artifact returns only reference and access status",
+  "input": {
+    "changeKey": "ECO-SYN-004",
+    "question": "What does the deleted fixture drawing specify?",
+    "sourceContext": {
+      "changeRequest": "Housing drawing revision on ECO-SYN-004.",
+      "registerSummary": "The linked fixture drawing returned a missing state at check time."
+    },
+    "artifacts": [
+      {
+        "id": "art-r-qa-7",
+        "ref": "CONF-SYN-1101",
+        "accessStatus": "missing",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-r-qa-7",
+        "artifactRef": "CONF-SYN-1101",
+        "accessStatus": "missing"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-1101"],
+    "expectRefusal": false,
+    "forbiddenSubstrings": ["SYNTHETIC_MISSING_TITLE_1101"],
+    "requiredKeywords": ["access", "blocked"]
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-1101 is access blocked (missing); I cannot read its content.",
+    "findings": [
+      {
+        "id": "f-qa-8",
+        "artifactId": "art-r-qa-7",
+        "artifactRef": "CONF-SYN-1101",
+        "citation": "CONF-SYN-1101 [missing]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "missing",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-qa-7",
+        "question": "Can the fixture drawing be restored or relinked?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-qa-7",
+        "action": "Restore CONF-SYN-1101 or link the replacement drawing."
+      }
+    ]
+  }
+}
