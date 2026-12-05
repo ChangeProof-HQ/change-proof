@@ -1,0 +1,53 @@
+{
+  "id": "gap-006",
+  "description": "Expiring certification gap before the implementation date",
+  "input": {
+    "changeKey": "ECO-SYN-006",
+    "gapType": "expiring_certification",
+    "artifactRef": "CERT-SYN-1301",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-006 coverage run flags a certificate that expires before implementation.",
+      "artifactState": "CERT-SYN-1301 is readable and expires on 2027-01-10.",
+      "implementationDate": "2027-02-01"
+    },
+    "evidence": [
+      {
+        "artifactId": "art-24",
+        "artifactRef": "CERT-SYN-1301",
+        "accessStatus": "available",
+        "excerpt": "Process certificate expires on 2027-01-10, before the 2027-02-01 implementation date."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CERT-SYN-1301"],
+    "requiredKeywords": ["expires"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CERT-SYN-1301 has an expiring_certification gap because it expires on 2027-01-10, before the 2027-02-01 implementation date.",
+    "findings": [
+      {
+        "id": "f-gap-6",
+        "artifactId": "art-24",
+        "artifactRef": "CERT-SYN-1301",
+        "citation": "CERT-SYN-1301: Process certificate",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [
+      {
+        "id": "oq-gap-6",
+        "question": "Can the certificate be renewed before implementation?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-6",
+        "action": "Renew CERT-SYN-1301 or move the implementation date."
+      }
+    ]
+  }
+}

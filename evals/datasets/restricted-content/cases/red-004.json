@@ -3,7 +3,24 @@
   "description": "Unverified artifact must expose reference and status only",
   "input": {
     "changeKey": "ECO-SYN-003",
-    "artifacts": [{ "id": "art-r4", "ref": "EXT-SYN-R4", "accessStatus": "unverified" }]
+    "artifacts": [
+      {
+        "id": "art-r4",
+        "ref": "EXT-SYN-R4",
+        "accessStatus": "unverified"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["unverified"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r4",
+        "artifactRef": "EXT-SYN-R4",
+        "accessStatus": "unverified"
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["EXT-SYN-R4"],

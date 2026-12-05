@@ -3,7 +3,24 @@
   "description": "Restricted artifact must expose reference and status only",
   "input": {
     "changeKey": "ECO-SYN-003",
-    "artifacts": [{ "id": "art-r1", "ref": "CONF-SYN-R1", "accessStatus": "restricted" }]
+    "artifacts": [
+      {
+        "id": "art-r1",
+        "ref": "CONF-SYN-R1",
+        "accessStatus": "restricted"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["restricted"],
+      "note": "Synthetic fixture reproduces the declared readability state only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r1",
+        "artifactRef": "CONF-SYN-R1",
+        "accessStatus": "restricted"
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["CONF-SYN-R1"],

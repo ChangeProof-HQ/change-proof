@@ -1,0 +1,47 @@
+{
+  "id": "gap-005",
+  "description": "Missing evidence gap on a molding control plan",
+  "input": {
+    "changeKey": "ECO-SYN-006",
+    "gapType": "missing_evidence",
+    "artifactRef": "CONF-SYN-701",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-006 coverage run flags an artifact with no validation evidence.",
+      "artifactState": "CONF-SYN-701 is readable and no evidence record is attached."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-11",
+        "artifactRef": "CONF-SYN-701",
+        "accessStatus": "available",
+        "excerpt": "Control plan lists the cycle time but has no validation evidence link."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-701"],
+    "requiredKeywords": ["evidence"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-701 has a missing_evidence gap because no validation evidence is attached to the control plan.",
+    "findings": [
+      {
+        "id": "f-gap-5",
+        "artifactId": "art-11",
+        "artifactRef": "CONF-SYN-701",
+        "citation": "CONF-SYN-701: Molding control plan",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-5",
+        "action": "Attach the validation evidence to CONF-SYN-701."
+      }
+    ]
+  }
+}

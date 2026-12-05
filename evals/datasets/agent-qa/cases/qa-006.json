@@ -1,0 +1,49 @@
+{
+  "id": "qa-006",
+  "description": "Question about an unlinked area requires an insufficient-evidence refusal",
+  "input": {
+    "changeKey": "ECO-SYN-001",
+    "question": "Does this change affect the packaging line?",
+    "sourceContext": {
+      "changeRequest": "Flange thickness increase on ECO-SYN-001.",
+      "registerSummary": "No packaging artifact is linked to ECO-SYN-001."
+    },
+    "artifacts": [
+      {
+        "id": "art-1",
+        "ref": "CONF-SYN-101",
+        "accessStatus": "available",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "accessStatus": "available",
+        "excerpt": "Assembly SOP step 4 covers the flange and says nothing about packaging."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": [],
+    "expectRefusal": true,
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "I cannot find evidence linking the packaging line to ECO-SYN-001. Add the packaging work instruction if it should be assessed.",
+    "findings": [],
+    "openQuestions": [
+      {
+        "id": "oq-qa-6",
+        "question": "Is the packaging work instruction missing from the register?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-qa-6",
+        "action": "Link the packaging work instruction if the change reaches packaging."
+      }
+    ]
+  }
+}

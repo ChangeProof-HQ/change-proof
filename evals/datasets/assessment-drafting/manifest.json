@@ -1,6 +1,6 @@
 {
   "datasetId": "assessment-drafting",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "capability": "assessment_drafting",
   "nfrId": "NFR-025",
   "metricName": "grounded_claim_accuracy",
@@ -9,8 +9,45 @@
   "reviewerRoles": ["manufacturing_engineer"],
   "rubricRevision": "rubric-drafting-v1",
   "cases": [
-    { "id": "draft-001", "file": "cases/draft-001.json" },
-    { "id": "draft-002", "file": "cases/draft-002.json" },
-    { "id": "draft-003", "file": "cases/draft-003.json" }
+    {
+      "id": "draft-001",
+      "file": "cases/draft-001.json"
+    },
+    {
+      "id": "draft-002",
+      "file": "cases/draft-002.json"
+    },
+    {
+      "id": "draft-003",
+      "file": "cases/draft-003.json"
+    },
+    {
+      "id": "draft-004",
+      "file": "cases/draft-004.json"
+    },
+    {
+      "id": "draft-005",
+      "file": "cases/draft-005.json"
+    },
+    {
+      "id": "draft-006",
+      "file": "cases/draft-006.json"
+    },
+    {
+      "id": "draft-007",
+      "file": "cases/draft-007.json"
+    },
+    {
+      "id": "draft-008",
+      "file": "cases/draft-008.json"
+    },
+    {
+      "id": "draft-009",
+      "file": "cases/draft-009.json"
+    },
+    {
+      "id": "draft-010",
+      "file": "cases/draft-010.json"
+    }
   ]
 }

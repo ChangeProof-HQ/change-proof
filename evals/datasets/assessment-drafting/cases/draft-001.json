@@ -5,8 +5,36 @@
     "changeKey": "ECO-SYN-001",
     "title": "Increase bracket flange thickness to 2.5mm",
     "artifacts": [
-      { "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available", "severity": "high" },
-      { "id": "art-2", "ref": "JIRA-SYN-202", "accessStatus": "available", "severity": "medium" }
+      {
+        "id": "art-1",
+        "ref": "CONF-SYN-101",
+        "accessStatus": "available",
+        "severity": "high"
+      },
+      {
+        "id": "art-2",
+        "ref": "JIRA-SYN-202",
+        "accessStatus": "available",
+        "severity": "medium"
+      }
+    ],
+    "sourceContext": {
+      "changeRequest": "Increase the housing bracket flange thickness from 2.0 mm to 2.5 mm to meet the revised load case.",
+      "implementationDate": "2027-03-01"
+    },
+    "evidence": [
+      {
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "accessStatus": "available",
+        "excerpt": "Assembly SOP step 4 torques the flange to 10 Nm and calls out a 2.0 mm nominal thickness."
+      },
+      {
+        "artifactId": "art-2",
+        "artifactRef": "JIRA-SYN-202",
+        "accessStatus": "available",
+        "excerpt": "Test plan TP-14 covers flange fatigue for the 2.5 mm variant."
+      }
     ]
   },
   "expected": {
@@ -35,7 +63,17 @@
         "accessBlocked": false
       }
     ],
-    "openQuestions": [{ "id": "oq-1", "question": "Confirm fixture clearance?" }],
-    "recommendedActions": [{ "id": "ra-1", "action": "Update CONF-SYN-101" }]
+    "openQuestions": [
+      {
+        "id": "oq-1",
+        "question": "Confirm fixture clearance?"
+      }
+    ],
+    "recommendedActions": [
+      {
+        "id": "ra-1",
+        "action": "Update CONF-SYN-101"
+      }
+    ]
   }
 }

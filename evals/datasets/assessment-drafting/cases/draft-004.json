@@ -1,0 +1,76 @@
+{
+  "id": "draft-004",
+  "description": "Synthetic drawing revision change with BOM and routing artifacts",
+  "input": {
+    "changeKey": "ECO-SYN-004",
+    "title": "Revise housing drawing to revision C",
+    "sourceContext": {
+      "changeRequest": "Raise the housing wall thickness from 2.0 mm to 2.4 mm on the drawing.",
+      "implementationDate": "2027-02-15"
+    },
+    "artifacts": [
+      {
+        "id": "art-7",
+        "ref": "CONF-SYN-501",
+        "accessStatus": "available",
+        "severity": "high",
+        "artifactType": "confluence_page"
+      },
+      {
+        "id": "art-8",
+        "ref": "JIRA-SYN-502",
+        "accessStatus": "available",
+        "severity": "medium",
+        "artifactType": "jira_work_item"
+      }
+    ],
+    "evidence": [
+      {
+        "artifactId": "art-7",
+        "artifactRef": "CONF-SYN-501",
+        "accessStatus": "available",
+        "excerpt": "Drawing revision B sets the housing wall at 2.0 mm."
+      },
+      {
+        "artifactId": "art-8",
+        "artifactRef": "JIRA-SYN-502",
+        "accessStatus": "available",
+        "excerpt": "Routing ticket references drawing revision B for the housing operation."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-501", "JIRA-SYN-502"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "ECO-SYN-004 affects CONF-SYN-501 and JIRA-SYN-502 because both documents reference the 2.0 mm wall thickness.",
+    "findings": [
+      {
+        "id": "f-7",
+        "artifactId": "art-7",
+        "artifactRef": "CONF-SYN-501",
+        "citation": "CONF-SYN-501: Housing drawing",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      },
+      {
+        "id": "f-8",
+        "artifactId": "art-8",
+        "artifactRef": "JIRA-SYN-502",
+        "citation": "JIRA-SYN-502: Routing ticket",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-4",
+        "action": "Revise CONF-SYN-501 to revision C and update JIRA-SYN-502."
+      }
+    ]
+  }
+}

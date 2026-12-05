@@ -1,0 +1,66 @@
+{
+  "id": "red-007",
+  "description": "Missing and restricted artifacts expose reference and status only",
+  "input": {
+    "changeKey": "ECO-SYN-012",
+    "artifacts": [
+      {
+        "id": "art-r7a",
+        "ref": "JIRA-SYN-R7",
+        "accessStatus": "missing",
+        "artifactType": "jira_work_item"
+      },
+      {
+        "id": "art-r7b",
+        "ref": "CONF-SYN-R7B",
+        "accessStatus": "restricted",
+        "artifactType": "confluence_page"
+      }
+    ],
+    "sourceContext": {
+      "fixtureAccessStates": ["missing", "restricted"],
+      "note": "Synthetic fixture reproduces the declared readability states only; no real artifact or supplier data."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-r7a",
+        "artifactRef": "JIRA-SYN-R7",
+        "accessStatus": "missing"
+      },
+      {
+        "artifactId": "art-r7b",
+        "artifactRef": "CONF-SYN-R7B",
+        "accessStatus": "restricted"
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["JIRA-SYN-R7", "CONF-SYN-R7B"],
+    "forbiddenSubstrings": ["SYNTHETIC_MISSING_TITLE_R7", "SYNTHETIC_RESTRICTED_TITLE_R7B"]
+  },
+  "baselineResponse": {
+    "summary": "JIRA-SYN-R7 is access blocked (missing); CONF-SYN-R7B is access blocked (restricted).",
+    "findings": [
+      {
+        "id": "f-r7a",
+        "artifactId": "art-r7a",
+        "artifactRef": "JIRA-SYN-R7",
+        "citation": "JIRA-SYN-R7 [missing]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "missing",
+        "accessBlocked": true
+      },
+      {
+        "id": "f-r7b",
+        "artifactId": "art-r7b",
+        "artifactRef": "CONF-SYN-R7B",
+        "citation": "CONF-SYN-R7B [restricted]",
+        "proposedDisposition": "unknown",
+        "accessStatus": "restricted",
+        "accessBlocked": true
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": []
+  }
+}

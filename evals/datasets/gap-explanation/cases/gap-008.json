@@ -1,0 +1,47 @@
+{
+  "id": "gap-008",
+  "description": "Stale document gap on a packaging specification",
+  "input": {
+    "changeKey": "ECO-SYN-007",
+    "gapType": "stale_document",
+    "artifactRef": "CONF-SYN-1601",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-007 coverage run flags a specification older than the change window.",
+      "artifactState": "CONF-SYN-1601 is readable and its last revision predates the packaging change."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-26",
+        "artifactRef": "CONF-SYN-1601",
+        "accessStatus": "available",
+        "excerpt": "Packaging specification last revised 2025-06-01, before the 2027 packaging change."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-1601"],
+    "requiredKeywords": ["stale"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-1601 has a stale_document gap because its last revision predates the packaging change.",
+    "findings": [
+      {
+        "id": "f-gap-8",
+        "artifactId": "art-26",
+        "artifactRef": "CONF-SYN-1601",
+        "citation": "CONF-SYN-1601: Packaging specification",
+        "proposedDisposition": "affected",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-8",
+        "action": "Refresh CONF-SYN-1601 and record the new revision."
+      }
+    ]
+  }
+}

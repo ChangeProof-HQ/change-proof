@@ -1,0 +1,47 @@
+{
+  "id": "gap-003",
+  "description": "Unlinked artifact gap on a readable drawing",
+  "input": {
+    "changeKey": "ECO-SYN-004",
+    "gapType": "unlinked_artifact",
+    "artifactRef": "CONF-SYN-501",
+    "sourceContext": {
+      "coverageRun": "ECO-SYN-004 coverage run flags a drawing with no relationship.",
+      "artifactState": "CONF-SYN-501 is readable but is not linked to the change record."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-7",
+        "artifactRef": "CONF-SYN-501",
+        "accessStatus": "available",
+        "excerpt": "Drawing revision B is readable but has no recorded relationship to the change."
+      }
+    ]
+  },
+  "expected": {
+    "requiredRefs": ["CONF-SYN-501"],
+    "requiredKeywords": ["link"],
+    "forbiddenSubstrings": []
+  },
+  "baselineResponse": {
+    "summary": "CONF-SYN-501 has an unlinked_artifact gap because no relationship links it to ECO-SYN-004.",
+    "findings": [
+      {
+        "id": "f-gap-3",
+        "artifactId": "art-7",
+        "artifactRef": "CONF-SYN-501",
+        "citation": "CONF-SYN-501: Housing drawing",
+        "proposedDisposition": "unknown",
+        "accessStatus": "available",
+        "accessBlocked": false
+      }
+    ],
+    "openQuestions": [],
+    "recommendedActions": [
+      {
+        "id": "ra-gap-3",
+        "action": "Link CONF-SYN-501 to the change record, then rerun coverage."
+      }
+    ]
+  }
+}

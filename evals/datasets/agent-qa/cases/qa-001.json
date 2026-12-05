@@ -4,7 +4,25 @@
   "input": {
     "changeKey": "ECO-SYN-001",
     "question": "What does this change touch?",
-    "artifacts": [{ "id": "art-1", "ref": "CONF-SYN-101", "accessStatus": "available" }]
+    "artifacts": [
+      {
+        "id": "art-1",
+        "ref": "CONF-SYN-101",
+        "accessStatus": "available"
+      }
+    ],
+    "sourceContext": {
+      "changeRequest": "Flange thickness increase on ECO-SYN-001.",
+      "registerSummary": "One available Confluence assembly SOP is linked."
+    },
+    "evidence": [
+      {
+        "artifactId": "art-1",
+        "artifactRef": "CONF-SYN-101",
+        "accessStatus": "available",
+        "excerpt": "Assembly SOP step 4 covers the flange and is linked to ECO-SYN-001."
+      }
+    ]
   },
   "expected": {
     "requiredRefs": ["CONF-SYN-101"],
