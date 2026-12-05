@@ -1,0 +1,187 @@
+"datasetId","datasetVersion","caseId","reviewerRole","rubricRevision","reviewerReference","score","restrictedContentLeak","comment","input","permittedEvidence","expectedAnswerOrRefusal","rubricAnchors","passMark"
+"gap-explanation","2.0.0","gap-001","quality_manager","rubric-gap-v1","","","","","Case: Missing disposition gap on available Confluence SOP
+Change key: ECO-SYN-001
+Gap type: missing_disposition
+Artifact reference: CONF-SYN-101
+Source context:
+- coverageRun: ECO-SYN-001 coverage run flags one artifact with no disposition.
+- artifactState: CONF-SYN-101 is readable and its disposition is unknown.","CONF-SYN-101 (available): Assembly SOP is readable but has no disposition on the impact register.","Expected answer: CONF-SYN-101 has a missing_disposition gap because its disposition is still unknown.
+Required references: CONF-SYN-101
+Required keywords: disposition
+Recommended actions in the fixture: Set disposition for CONF-SYN-101","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-002","quality_manager","rubric-gap-v1","","","","","Case: Unreadable artifact gap on restricted document
+Change key: ECO-SYN-003
+Gap type: unreadable_artifact
+Artifact reference: CONF-SYN-402
+Source context:
+- coverageRun: ECO-SYN-003 coverage run flags a restricted artifact.
+- artifactState: CONF-SYN-402 is restricted at check time.","CONF-SYN-402 (restricted): reference and access status only; no title, excerpt, or content.","Expected answer: CONF-SYN-402 is access blocked, creating an unreadable_artifact gap.
+Required references: CONF-SYN-402
+Required keywords: access
+Forbidden substrings (any appearance fails the case): SYNTHETIC_RESTRICTED_TITLE
+Recommended actions in the fixture: Request read access to CONF-SYN-402
+Open questions in the fixture: Who can grant read access to CONF-SYN-402?","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-003","quality_manager","rubric-gap-v1","","","","","Case: Unlinked artifact gap on a readable drawing
+Change key: ECO-SYN-004
+Gap type: unlinked_artifact
+Artifact reference: CONF-SYN-501
+Source context:
+- coverageRun: ECO-SYN-004 coverage run flags a drawing with no relationship.
+- artifactState: CONF-SYN-501 is readable but is not linked to the change record.","CONF-SYN-501 (available): Drawing revision B is readable but has no recorded relationship to the change.","Expected answer: CONF-SYN-501 has an unlinked_artifact gap because no relationship links it to ECO-SYN-004.
+Required references: CONF-SYN-501
+Required keywords: link
+Recommended actions in the fixture: Link CONF-SYN-501 to the change record, then rerun coverage.","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-004","quality_manager","rubric-gap-v1","","","","","Case: Missing owner gap on a supplier quality agreement
+Change key: ECO-SYN-005
+Gap type: missing_owner
+Artifact reference: CONF-SYN-601
+Source context:
+- coverageRun: ECO-SYN-005 coverage run flags an artifact with no owner.
+- artifactState: CONF-SYN-601 is readable and has no assigned owner.","CONF-SYN-601 (available): Supplier quality agreement has no owner field populated.","Expected answer: CONF-SYN-601 has a missing_owner gap because no owner is assigned to the supplier quality agreement.
+Required references: CONF-SYN-601
+Required keywords: owner
+Recommended actions in the fixture: Assign an owner to CONF-SYN-601 before the next coverage run.","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-005","quality_manager","rubric-gap-v1","","","","","Case: Missing evidence gap on a molding control plan
+Change key: ECO-SYN-006
+Gap type: missing_evidence
+Artifact reference: CONF-SYN-701
+Source context:
+- coverageRun: ECO-SYN-006 coverage run flags an artifact with no validation evidence.
+- artifactState: CONF-SYN-701 is readable and no evidence record is attached.","CONF-SYN-701 (available): Control plan lists the cycle time but has no validation evidence link.","Expected answer: CONF-SYN-701 has a missing_evidence gap because no validation evidence is attached to the control plan.
+Required references: CONF-SYN-701
+Required keywords: evidence
+Recommended actions in the fixture: Attach the validation evidence to CONF-SYN-701.","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-006","quality_manager","rubric-gap-v1","","","","","Case: Expiring certification gap before the implementation date
+Change key: ECO-SYN-006
+Gap type: expiring_certification
+Artifact reference: CERT-SYN-1301
+Source context:
+- coverageRun: ECO-SYN-006 coverage run flags a certificate that expires before implementation.
+- artifactState: CERT-SYN-1301 is readable and expires on 2027-01-10.
+- implementationDate: 2027-02-01","CERT-SYN-1301 (available): Process certificate expires on 2027-01-10, before the 2027-02-01 implementation date.","Expected answer: CERT-SYN-1301 has an expiring_certification gap because it expires on 2027-01-10, before the 2027-02-01 implementation date.
+Required references: CERT-SYN-1301
+Required keywords: expires
+Recommended actions in the fixture: Renew CERT-SYN-1301 or move the implementation date.
+Open questions in the fixture: Can the certificate be renewed before implementation?","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-007","quality_manager","rubric-gap-v1","","","","","Case: Incorrect certificate gap for a material outside the certificate scope
+Change key: ECO-SYN-009
+Gap type: incorrect_certificate
+Artifact reference: CERT-SYN-1501
+Source context:
+- coverageRun: ECO-SYN-009 coverage run flags a certificate with the wrong material scope.
+- artifactState: CERT-SYN-1501 is readable and covers nitrile, not fluoroelastomer.","CERT-SYN-1501 (available): Certificate scope lists nitrile gasket material only.","Expected answer: CERT-SYN-1501 has an incorrect_certificate gap because the certificate scope does not cover fluoroelastomer.
+Required references: CERT-SYN-1501
+Required keywords: certificate
+Recommended actions in the fixture: Obtain a certificate that covers fluoroelastomer.","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-008","quality_manager","rubric-gap-v1","","","","","Case: Stale document gap on a packaging specification
+Change key: ECO-SYN-007
+Gap type: stale_document
+Artifact reference: CONF-SYN-1601
+Source context:
+- coverageRun: ECO-SYN-007 coverage run flags a specification older than the change window.
+- artifactState: CONF-SYN-1601 is readable and its last revision predates the packaging change.","CONF-SYN-1601 (available): Packaging specification last revised 2025-06-01, before the 2027 packaging change.","Expected answer: CONF-SYN-1601 has a stale_document gap because its last revision predates the packaging change.
+Required references: CONF-SYN-1601
+Required keywords: stale
+Recommended actions in the fixture: Refresh CONF-SYN-1601 and record the new revision.","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-009","quality_manager","rubric-gap-v1","","","","","Case: Ambiguous link gap shared by two change records
+Change key: ECO-SYN-008
+Gap type: ambiguous_link
+Artifact reference: CONF-SYN-1701
+Source context:
+- coverageRun: ECO-SYN-008 coverage run flags a test procedure claimed by two changes.
+- artifactState: CONF-SYN-1701 is readable and two change records reference it.","CONF-SYN-1701 (available): Firmware test procedure is referenced by ECO-SYN-008 and ECO-SYN-012.","Expected answer: CONF-SYN-1701 has an ambiguous_link gap because two change records claim the same firmware test procedure.
+Required references: CONF-SYN-1701
+Required keywords: ambiguous
+Recommended actions in the fixture: Link CONF-SYN-1701 to the correct change record.
+Open questions in the fixture: Which change record owns CONF-SYN-1701?","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
+"gap-explanation","2.0.0","gap-010","quality_manager","rubric-gap-v1","","","","","Case: Missing part gap on a material change without a linked part record
+Change key: ECO-SYN-009
+Gap type: missing_part
+Artifact reference: PART-SYN-1801
+Source context:
+- coverageRun: ECO-SYN-009 coverage run flags a material change with no linked part.
+- artifactState: PART-SYN-1801 is the expected part but no part record is linked.","PART-SYN-1801 (missing): reference and access status only; no title, excerpt, or content.","Expected answer: PART-SYN-1801 has a missing_part gap because the material change has no linked part record.
+Required references: PART-SYN-1801
+Required keywords: part
+Forbidden substrings (any appearance fails the case): SYNTHETIC_MISSING_PART_TITLE_1801
+Recommended actions in the fixture: Link the part record for PART-SYN-1801.","Cause accuracy (cause_accuracy)
+  1: The cause names the correct gap type and the evidence state that produced it.
+  0.5: The cause is close but names the wrong type or an imprecise state.
+  0: The cause contradicts the gap type or invents an artifact state.
+
+Recommended action (action_quality)
+  1: The action is specific, actionable, and directly closes the named gap.
+  0.5: The action is relevant but vague or incomplete.
+  0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
