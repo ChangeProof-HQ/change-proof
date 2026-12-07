@@ -178,10 +178,10 @@ export function createChangeImpactService(
 
         const timestamp = now();
         const normalizedPartId = data.partId?.trim() ? data.partId.trim() : undefined;
-        // Ensure part exists in part_record so intake is not blocked by Phase 2/3 registry
-        if (normalizedPartId) {
-          await repo.ensurePart(data.cloudId, normalizedPartId, data.ownerId, timestamp);
-        }
+        // Ensure part exists in part_record and resolve partNumber -> part_record.id
+        const resolvedPartId = normalizedPartId
+          ? await repo.ensurePart(data.cloudId, normalizedPartId, data.ownerId, timestamp)
+          : undefined;
 
         const record: ChangeRecord = {
           id: generateId(),
@@ -190,7 +190,7 @@ export function createChangeImpactService(
           title: data.title,
           description: data.description,
           changeType: data.changeType,
-          ...(normalizedPartId ? { partId: normalizedPartId } : {}),
+          ...(resolvedPartId ? { partId: resolvedPartId } : {}),
           reason: data.reason,
           disposition: data.disposition ?? 'pending',
           status: 'draft',
@@ -340,15 +340,16 @@ export function createChangeImpactService(
 
         const timestamp = now();
         await deps.db.withTransaction(async (tx) => {
-          if (normalizedPatchPartId && normalizedPatchPartId !== existing.partId) {
-            await repo.ensurePart(
-              data.cloudId,
-              normalizedPatchPartId,
-              data.ownerId ?? existing.ownerId,
-              timestamp,
-              tx,
-            );
-          }
+          const resolvedPatchPartId =
+            normalizedPatchPartId && normalizedPatchPartId !== existing.partId
+              ? await repo.ensurePart(
+                  data.cloudId,
+                  normalizedPatchPartId,
+                  data.ownerId ?? existing.ownerId,
+                  timestamp,
+                  tx,
+                )
+              : normalizedPatchPartId;
 
           await repo.updateChange(
             data.cloudId,
@@ -357,7 +358,7 @@ export function createChangeImpactService(
               ...(data.title !== undefined ? { title: data.title } : {}),
               ...(data.description !== undefined ? { description: data.description } : {}),
               ...(data.changeType !== undefined ? { changeType: data.changeType } : {}),
-              ...(normalizedPatchPartId !== undefined ? { partId: normalizedPatchPartId } : {}),
+              ...(resolvedPatchPartId !== undefined ? { partId: resolvedPatchPartId } : {}),
               ...(data.reason !== undefined ? { reason: data.reason } : {}),
               ...(data.ownerId !== undefined ? { ownerId: data.ownerId } : {}),
               ...(data.implementationDate !== undefined

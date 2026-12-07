@@ -400,6 +400,27 @@ describe('ChangeImpactService', () => {
     if (!otherTenant.ok) {
       expect(otherTenant.error.code).toBe('NOT_FOUND');
     }
+
+    // Intake using an existing partNumber resolves to its existing part.id instead of inserting a duplicate
+    const byPartNumber = await service.createChange({
+      cloudId: 'cloud-1',
+      accountId: 'acc-maya',
+      correlationId: 'c-7',
+      jiraIssueKey: 'ECO-11',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Bracket Revision C',
+      description: 'Uses partNumber PN-100',
+      changeType: 'design',
+      partId: 'PN-100',
+      reason: 'Tolerance adjustment',
+      ownerId: 'acc-maya',
+      riskLevel: 'medium',
+    });
+    expect(byPartNumber.ok).toBe(true);
+    if (byPartNumber.ok) {
+      expect(byPartNumber.value.partId).toBe('part-1');
+    }
   });
 
   it('emits change, scan, and disposition product events at their trigger points', async () => {
