@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { AppShell } from '../../components/AppShell';
-import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
+import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { EmptyState } from '../../components/EmptyState';
 import { SemanticIcon, type SemanticIconName } from '../../components/icons';
@@ -541,7 +541,7 @@ export function CcbPacket({
         ) : undefined
       }
       backLink={{ to: `/changes/${encodeURIComponent(issueKey)}`, label: `Back to ${issueKey}` }}
-      navItems={PHASE_2_NAV_ITEMS}
+      navItems={FULL_NAV_ITEMS}
       actions={headerActions}
     >
       <div className="cp-packet">

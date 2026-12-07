@@ -14,7 +14,7 @@ import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench
 import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
 import { AppShell } from '../../components/AppShell';
-import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
+import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
@@ -1061,7 +1061,7 @@ export function ChangeWorkspace({
         ) : undefined
       }
       backLink={{ to: '/', label: 'Back to Workspace' }}
-      navItems={PHASE_2_NAV_ITEMS}
+      navItems={FULL_NAV_ITEMS}
       actions={headerActions}
     >
       <div className="cp-change-workspace">

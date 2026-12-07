@@ -12,7 +12,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { AppShell } from '../../components/AppShell';
-import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
+import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { FieldInfo } from '../../components/FieldInfo';
@@ -489,7 +489,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
             }
           : undefined
       }
-      navItems={PHASE_2_NAV_ITEMS}
+      navItems={FULL_NAV_ITEMS}
       actions={headerActions}
     >
       <div className="cp-impact-workspace">
