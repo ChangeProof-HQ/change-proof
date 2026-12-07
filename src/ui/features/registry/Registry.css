@@ -143,7 +143,7 @@
 
 .cp-registry-table th,
 .cp-registry-table td {
-  padding: var(--space-sm) var(--space-md);
+  padding: var(--space-sm);
   min-height: var(--table-row-height);
   text-align: left;
   border-bottom: var(--border-width) solid var(--border);
@@ -157,6 +157,7 @@
   font-weight: var(--text-body-strong-weight);
   text-transform: uppercase;
   letter-spacing: 0.03em;
+  white-space: nowrap;
 }
 
 .cp-registry-table tbody tr {
@@ -214,6 +215,19 @@
 .cp-registry-mono {
   font-family: var(--font-mono);
   font-size: var(--text-mono-size);
+  white-space: nowrap;
+}
+
+.cp-registry-primary-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-xs);
+}
+
+.cp-registry-primary-name {
+  color: var(--text-primary);
+  font-weight: var(--text-body-strong-weight);
 }
 
 .cp-registry-hint {
