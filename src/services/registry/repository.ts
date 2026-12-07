@@ -13,7 +13,9 @@ import type {
   CertificationType,
   DocumentIssue,
   DocumentStatus,
+  LinkedPartSummary,
   LinkedPartView,
+  LinkedSupplierSummary,
   LinkedSupplierView,
   OpenChangeView,
   PartLifecycleStatus,
@@ -416,6 +418,14 @@ export interface RegistryRepository {
   ): Promise<PartRecord | null>;
   deletePart(cloudId: string, id: string, executor: SqlExecutor): Promise<boolean>;
   listPartSuppliers(cloudId: string, partId: string): Promise<LinkedSupplierView[]>;
+  listPartSupplierSummaries(
+    cloudId: string,
+    partIds: readonly string[],
+  ): Promise<Map<string, { items: LinkedSupplierSummary[]; total: number }>>;
+  listSupplierPartSummaries(
+    cloudId: string,
+    supplierIds: readonly string[],
+  ): Promise<Map<string, { items: LinkedPartSummary[]; total: number }>>;
   listOpenChangesForPart(cloudId: string, partId: string): Promise<OpenChangeView[]>;
   listOpenChangesForSupplier(cloudId: string, supplierId: string): Promise<OpenChangeView[]>;
 
@@ -623,6 +633,74 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
         supplierStatus: row.supplier_status,
         riskTier: row.risk_tier,
       }));
+    },
+
+    async listPartSupplierSummaries(cloudId, partIds) {
+      const grouped = new Map<string, { items: LinkedSupplierSummary[]; total: number }>();
+      if (partIds.length === 0) {
+        return grouped;
+      }
+      const placeholders = partIds.map(() => '?').join(', ');
+      const result = await db.query<JoinedSupplierRow>(
+        `SELECT l.id, l.part_id, l.supplier_id, l.role, l.status, l.approved_at, l.created_at,
+                s.supplier_code, s.name AS supplier_name, s.status AS supplier_status, s.risk_tier
+         FROM part_supplier_link l
+         JOIN supplier_record s ON s.cloud_id = l.cloud_id AND s.id = l.supplier_id
+         WHERE l.cloud_id = ? AND l.part_id IN (${placeholders})
+         ORDER BY CASE l.role WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 ELSE 2 END,
+                  s.name ASC`,
+        [cloudId, ...partIds],
+      );
+      for (const row of result.rows) {
+        const entry = grouped.get(row.part_id) ?? { items: [], total: 0 };
+        entry.total += 1;
+        if (entry.items.length < 3) {
+          entry.items.push({
+            id: row.id,
+            supplierId: row.supplier_id,
+            supplierCode: row.supplier_code,
+            supplierName: row.supplier_name,
+            role: row.role,
+            status: row.status,
+          });
+        }
+        grouped.set(row.part_id, entry);
+      }
+      return grouped;
+    },
+
+    async listSupplierPartSummaries(cloudId, supplierIds) {
+      const grouped = new Map<string, { items: LinkedPartSummary[]; total: number }>();
+      if (supplierIds.length === 0) {
+        return grouped;
+      }
+      const placeholders = supplierIds.map(() => '?').join(', ');
+      const result = await db.query<JoinedPartRow>(
+        `SELECT l.id, l.part_id, l.supplier_id, l.role, l.status, l.approved_at, l.created_at,
+                p.part_number, p.name AS part_name, p.lifecycle_status
+         FROM part_supplier_link l
+         JOIN part_record p ON p.cloud_id = l.cloud_id AND p.id = l.part_id
+         WHERE l.cloud_id = ? AND l.supplier_id IN (${placeholders})
+         ORDER BY CASE l.role WHEN 'primary' THEN 0 WHEN 'secondary' THEN 1 ELSE 2 END,
+                  p.part_number ASC`,
+        [cloudId, ...supplierIds],
+      );
+      for (const row of result.rows) {
+        const entry = grouped.get(row.supplier_id) ?? { items: [], total: 0 };
+        entry.total += 1;
+        if (entry.items.length < 3) {
+          entry.items.push({
+            id: row.id,
+            partId: row.part_id,
+            partNumber: row.part_number,
+            partName: row.part_name,
+            role: row.role,
+            status: row.status,
+          });
+        }
+        grouped.set(row.supplier_id, entry);
+      }
+      return grouped;
     },
 
     async listOpenChangesForPart(cloudId, partId) {

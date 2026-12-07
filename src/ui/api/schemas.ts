@@ -1204,6 +1204,24 @@ export const RegistryEntityTypeSchema = z.enum(['part', 'supplier', 'certificati
 
 export const DuplicateStrategySchema = z.enum(['merge', 'link', 'reject']);
 
+export const LinkedSupplierSummarySchema = z.object({
+  id: z.string().min(1),
+  supplierId: z.string().min(1),
+  supplierCode: z.string().min(1),
+  supplierName: z.string().min(1),
+  role: z.enum(['primary', 'secondary', 'alternate']),
+  status: z.enum(['active', 'inactive']),
+});
+
+export const LinkedPartSummarySchema = z.object({
+  id: z.string().min(1),
+  partId: z.string().min(1),
+  partNumber: z.string().min(1),
+  partName: z.string().min(1),
+  role: z.enum(['primary', 'secondary', 'alternate']),
+  status: z.enum(['active', 'inactive']),
+});
+
 export const PartRecordSchema = z.object({
   id: z.string().min(1),
   partNumber: z.string().min(1),
@@ -1213,6 +1231,8 @@ export const PartRecordSchema = z.object({
   ownerId: z.string().min(1),
   jiraIssueKey: z.string().optional(),
   confluencePageId: z.string().optional(),
+  linkedSuppliers: z.array(LinkedSupplierSummarySchema).optional(),
+  linkedSupplierCount: z.number().int().min(0).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -1228,6 +1248,8 @@ export const SupplierRecordSchema = z.object({
   confluencePageId: z.string().optional(),
   contactName: z.string().optional(),
   contactEmail: z.string().optional(),
+  linkedParts: z.array(LinkedPartSummarySchema).optional(),
+  linkedPartCount: z.number().int().min(0).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

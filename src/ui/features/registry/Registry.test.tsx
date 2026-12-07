@@ -1134,4 +1134,105 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     });
     expect(await screen.findByText('Certificate verified.')).toBeInTheDocument();
   });
+
+  it('displays linked Suppliers in the Parts table and Linked parts in the Suppliers table', async () => {
+    const user = userEvent.setup();
+    const partUnlinked: PartRecord = {
+      ...PART,
+      id: 'part-unlinked',
+      partNumber: 'PN-000',
+      name: 'Unlinked Gasket',
+      linkedSuppliers: [],
+      linkedSupplierCount: 0,
+    };
+    const partDual: PartRecord = {
+      ...PART,
+      linkedSuppliers: [
+        {
+          id: 'link-1',
+          supplierId: 'sup-1',
+          supplierCode: 'ACM-01',
+          supplierName: 'Acme Precision',
+          role: 'primary',
+          status: 'active',
+        },
+        {
+          id: 'link-2',
+          supplierId: 'sup-2',
+          supplierCode: 'ORB-02',
+          supplierName: 'Orbit Castings',
+          role: 'alternate',
+          status: 'active',
+        },
+      ],
+      linkedSupplierCount: 2,
+    };
+    const supplierWithParts: SupplierRecord = {
+      ...SUPPLIER,
+      linkedParts: [
+        {
+          id: 'link-1',
+          partId: 'part-1',
+          partNumber: 'PN-100',
+          partName: 'Bracket assembly',
+          role: 'primary',
+          status: 'active',
+        },
+        {
+          id: 'link-3',
+          partId: 'part-2',
+          partNumber: 'PN-200',
+          partName: 'Housing',
+          role: 'secondary',
+          status: 'active',
+        },
+      ],
+      linkedPartCount: 2,
+    };
+    const supplierNoParts: SupplierRecord = {
+      ...SUPPLIER,
+      id: 'sup-2',
+      supplierCode: 'ORB-02',
+      name: 'Orbit Castings',
+      linkedParts: [],
+      linkedPartCount: 0,
+    };
+
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({
+        items: [partUnlinked, partDual],
+        total: 2,
+        limit: 25,
+        offset: 0,
+      }),
+      listSuppliers: vi.fn().mockResolvedValue({
+        items: [supplierWithParts, supplierNoParts],
+        total: 2,
+        limit: 25,
+        offset: 0,
+      }),
+    });
+
+    renderRegistry(apiClient);
+    expect(await screen.findByText('PN-100')).toBeInTheDocument();
+    const partsTable = screen.getByRole('table');
+    expect(within(partsTable).getByRole('columnheader', { name: 'Suppliers' })).toBeInTheDocument();
+    const unlinkedRow = screen.getByRole('button', { name: 'PN-000' }).closest('tr')!;
+    expect(within(unlinkedRow).getByText('Missing supplier')).toBeInTheDocument();
+    const dualRow = screen.getByRole('button', { name: 'PN-100' }).closest('tr')!;
+    expect(within(dualRow).getByText('Acme Precision')).toBeInTheDocument();
+    expect(within(dualRow).getByText('+1 more')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    expect(await screen.findByText('ACM-01')).toBeInTheDocument();
+    const suppliersTable = screen.getByRole('table');
+    expect(
+      within(suppliersTable).getByRole('columnheader', { name: 'Linked parts' }),
+    ).toBeInTheDocument();
+    const acmeRow = screen.getByRole('button', { name: 'ACM-01' }).closest('tr')!;
+    expect(within(acmeRow).getByText('PN-100')).toBeInTheDocument();
+    expect(within(acmeRow).getByText('+1 more')).toBeInTheDocument();
+    const orbitRow = screen.getByRole('button', { name: 'ORB-02' }).closest('tr')!;
+    expect(within(orbitRow).getByText('None')).toBeInTheDocument();
+  });
 });

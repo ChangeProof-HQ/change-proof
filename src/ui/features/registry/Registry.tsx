@@ -769,13 +769,15 @@ export function Registry({ apiClient }: RegistryProps) {
             <div className="cp-registry-table-wrap">
               <table className="cp-registry-table">
                 <caption className="cp-sr-only">
-                  Parts with number, name, lifecycle status, owner, and a detail action
+                  Parts with number, name, lifecycle status, linked suppliers, owner, and a detail
+                  action
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">Part number</th>
                     <th scope="col">Name</th>
                     <th scope="col">Lifecycle</th>
+                    <th scope="col">Suppliers</th>
                     <th scope="col">Owner</th>
                     <th scope="col">
                       <span className="cp-sr-only">Actions</span>
@@ -783,36 +785,59 @@ export function Registry({ apiClient }: RegistryProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {(partsQuery.data?.items ?? []).map((part) => (
-                    <tr key={part.id} className="cp-registry-row">
-                      <th scope="row" className="cp-registry-row-header">
-                        <button
-                          type="button"
-                          className="cp-registry-row-link cp-registry-mono"
-                          onClick={() => setSelectedPartId(part.id)}
-                        >
-                          {part.partNumber}
-                        </button>
-                      </th>
-                      <td>{part.name}</td>
-                      <td>
-                        <StatusBadge
-                          status={partLifecycleBadgeStatus(part.lifecycleStatus)}
-                          label={formatLabel(part.lifecycleStatus)}
-                        />
-                      </td>
-                      <td>{ownerNames[part.ownerId] ?? part.ownerId}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-ghost"
-                          onClick={() => setSelectedPartId(part.id)}
-                        >
-                          Open
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {(partsQuery.data?.items ?? []).map((part) => {
+                    const linkedSuppliers = part.linkedSuppliers;
+                    const supplierCount = part.linkedSupplierCount ?? linkedSuppliers?.length ?? 0;
+                    const firstSupplier = linkedSuppliers?.[0];
+                    return (
+                      <tr key={part.id} className="cp-registry-row">
+                        <th scope="row" className="cp-registry-row-header">
+                          <button
+                            type="button"
+                            className="cp-registry-row-link cp-registry-mono"
+                            onClick={() => setSelectedPartId(part.id)}
+                          >
+                            {part.partNumber}
+                          </button>
+                        </th>
+                        <td>{part.name}</td>
+                        <td>
+                          <StatusBadge
+                            status={partLifecycleBadgeStatus(part.lifecycleStatus)}
+                            label={formatLabel(part.lifecycleStatus)}
+                          />
+                        </td>
+                        <td>
+                          {linkedSuppliers === undefined ? (
+                            <span className="cp-registry-hint">—</span>
+                          ) : !firstSupplier ? (
+                            <StatusBadge status="missing" label="Missing supplier" />
+                          ) : (
+                            <div className="cp-registry-target-cell">
+                              <span className="cp-registry-target-name">
+                                {firstSupplier.supplierName}
+                              </span>
+                              {supplierCount > 1 ? (
+                                <span className="cp-registry-more-pill">
+                                  +{supplierCount - 1} more
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
+                        </td>
+                        <td>{ownerNames[part.ownerId] ?? part.ownerId}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-ghost"
+                            onClick={() => setSelectedPartId(part.id)}
+                          >
+                            Open
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -820,7 +845,8 @@ export function Registry({ apiClient }: RegistryProps) {
             <div className="cp-registry-table-wrap">
               <table className="cp-registry-table">
                 <caption className="cp-sr-only">
-                  Suppliers with code, name, status, risk tier, owner, and a detail action
+                  Suppliers with code, name, status, risk tier, linked parts, owner, and a detail
+                  action
                 </caption>
                 <thead>
                   <tr>
@@ -828,6 +854,7 @@ export function Registry({ apiClient }: RegistryProps) {
                     <th scope="col">Name</th>
                     <th scope="col">Status</th>
                     <th scope="col">Risk tier</th>
+                    <th scope="col">Linked parts</th>
                     <th scope="col">Owner</th>
                     <th scope="col">
                       <span className="cp-sr-only">Actions</span>
@@ -835,42 +862,63 @@ export function Registry({ apiClient }: RegistryProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {(suppliersQuery.data?.items ?? []).map((supplier) => (
-                    <tr key={supplier.id} className="cp-registry-row">
-                      <th scope="row" className="cp-registry-row-header">
-                        <button
-                          type="button"
-                          className="cp-registry-row-link cp-registry-mono"
-                          onClick={() => setSelectedSupplierId(supplier.id)}
-                        >
-                          {supplier.supplierCode}
-                        </button>
-                      </th>
-                      <td>{supplier.name}</td>
-                      <td>
-                        <StatusBadge
-                          status={supplierStatusBadgeStatus(supplier.status)}
-                          label={formatLabel(supplier.status)}
-                        />
-                      </td>
-                      <td>
-                        <span className="cp-registry-risk">
-                          <SemanticIcon name={riskTierIcon(supplier.riskTier)} size="sm" />
-                          <span>{formatLabel(supplier.riskTier)}</span>
-                        </span>
-                      </td>
-                      <td>{ownerNames[supplier.ownerId] ?? supplier.ownerId}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="cp-btn cp-btn-ghost"
-                          onClick={() => setSelectedSupplierId(supplier.id)}
-                        >
-                          Open
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                  {(suppliersQuery.data?.items ?? []).map((supplier) => {
+                    const linkedParts = supplier.linkedParts;
+                    const partCount = supplier.linkedPartCount ?? linkedParts?.length ?? 0;
+                    const firstPart = linkedParts?.[0];
+                    return (
+                      <tr key={supplier.id} className="cp-registry-row">
+                        <th scope="row" className="cp-registry-row-header">
+                          <button
+                            type="button"
+                            className="cp-registry-row-link cp-registry-mono"
+                            onClick={() => setSelectedSupplierId(supplier.id)}
+                          >
+                            {supplier.supplierCode}
+                          </button>
+                        </th>
+                        <td>{supplier.name}</td>
+                        <td>
+                          <StatusBadge
+                            status={supplierStatusBadgeStatus(supplier.status)}
+                            label={formatLabel(supplier.status)}
+                          />
+                        </td>
+                        <td>
+                          <span className="cp-registry-risk">
+                            <SemanticIcon name={riskTierIcon(supplier.riskTier)} size="sm" />
+                            <span>{formatLabel(supplier.riskTier)}</span>
+                          </span>
+                        </td>
+                        <td>
+                          {linkedParts === undefined ? (
+                            <span className="cp-registry-hint">—</span>
+                          ) : !firstPart ? (
+                            <span className="cp-registry-hint">None</span>
+                          ) : (
+                            <div className="cp-registry-target-cell">
+                              <span className="cp-registry-mono">{firstPart.partNumber}</span>
+                              {partCount > 1 ? (
+                                <span className="cp-registry-more-pill">
+                                  +{partCount - 1} more
+                                </span>
+                              ) : null}
+                            </div>
+                          )}
+                        </td>
+                        <td>{ownerNames[supplier.ownerId] ?? supplier.ownerId}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-ghost"
+                            onClick={() => setSelectedSupplierId(supplier.id)}
+                          >
+                            Open
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
