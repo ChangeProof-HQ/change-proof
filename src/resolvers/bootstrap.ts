@@ -1455,6 +1455,29 @@ export function getProductionServices(): ProductionServices {
       },
     },
     registryCoveragePort: createRegistryCoveragePort(registryService),
+    partReadPort: {
+      async getPart({ cloudId, correlationId, partId }) {
+        const res = await registryService.getPart({
+          cloudId,
+          ...(correlationId ? { correlationId } : {}),
+          partId,
+        });
+        if (!res.ok) {
+          if (res.error.code === 'NOT_FOUND') {
+            return { ok: true, value: null };
+          }
+          return res;
+        }
+        return {
+          ok: true,
+          value: {
+            id: res.value.part.id,
+            partNumber: res.value.part.partNumber,
+            name: res.value.part.name,
+          },
+        };
+      },
+    },
     certificationExpiryPort: createRegistryCertificationExpiryPort(registryService),
     notifications: {
       async approvalRequested({ cloudId, correlationId, changeId, packetId, recipientIds }) {
