@@ -449,14 +449,14 @@ export function ChangeWorkspace({
   });
 
   const registryPartsQuery = useQuery({
-    queryKey: registryPartsQueryKey({ limit: 200 }),
-    queryFn: () => registryClient!.listParts({ limit: 200 }),
+    queryKey: registryPartsQueryKey({ limit: 100 }),
+    queryFn: () => registryClient!.listParts({ limit: 100 }),
     enabled: Boolean(registryClient && change),
   });
 
   const registrySuppliersQuery = useQuery({
-    queryKey: registrySuppliersQueryKey({ limit: 200 }),
-    queryFn: () => registryClient!.listSuppliers({ limit: 200 }),
+    queryKey: registrySuppliersQueryKey({ limit: 100 }),
+    queryFn: () => registryClient!.listSuppliers({ limit: 100 }),
     enabled: Boolean(registryClient && change),
   });
 
