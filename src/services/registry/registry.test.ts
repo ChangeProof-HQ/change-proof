@@ -315,6 +315,14 @@ describe('RegistryService', () => {
     expect(detail.value.openChanges[0]?.jiraIssueKey).toBe('ECO-12');
     expect(detail.value.missingSupplier).toBe(false);
 
+    const byNumber = await service.getPart({ cloudId: CLOUD, partId: part.partNumber });
+    expect(byNumber.ok).toBe(true);
+    if (byNumber.ok) {
+      expect(byNumber.value.part.id).toBe(part.id);
+      expect(byNumber.value.suppliers).toHaveLength(1);
+      expect(byNumber.value.openChanges[0]?.jiraIssueKey).toBe('ECO-12');
+    }
+
     const unlink = await service.unlinkSupplier({
       cloudId: CLOUD,
       accountId: 'acc-elena',

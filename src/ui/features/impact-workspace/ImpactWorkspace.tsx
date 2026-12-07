@@ -22,10 +22,15 @@ import { Select } from '../../components/Select';
 import { Toast } from '../../components/Toast';
 import { UserPicker } from '../../components/UserPicker';
 import { JiraIssuePicker } from './JiraIssuePicker';
-import { createBridgeImpactWorkspaceClient, type ImpactWorkspaceApiClient } from '../../api/client';
+import {
+  createBridgeImpactWorkspaceClient,
+  createBridgeRegistryClient,
+  type ImpactWorkspaceApiClient,
+} from '../../api/client';
 import {
   changesListQueryKey,
   invalidateChangesList,
+  registryPartsQueryKey,
   resolveUsersQueryKey,
 } from '../../api/queries';
 import {
@@ -114,6 +119,10 @@ const STATUS_BADGE_ICON: Record<ChangeStatus, SemanticIconName> = {
  */
 export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
   const client = useMemo(() => apiClient ?? createBridgeImpactWorkspaceClient(), [apiClient]);
+  const registryClient = useMemo(
+    () => (apiClient ? null : createBridgeRegistryClient()),
+    [apiClient],
+  );
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -140,6 +149,11 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
     setSearchInput(searchTerm);
   }
   const isIntakeOpen = searchParams.get('create') === '1';
+  const partsQuery = useQuery({
+    queryKey: registryPartsQueryKey({ limit: 100 }),
+    queryFn: () => registryClient!.listParts({ limit: 100 }),
+    enabled: Boolean(registryClient && isIntakeOpen),
+  });
   const setIsIntakeOpen = useCallback(
     (open: boolean) => {
       setSearchParams((prev) => {
@@ -678,6 +692,7 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                   <input
                     id="intake-part-id"
                     type="text"
+                    list="intake-part-options"
                     className={
                       fieldErrors.partId
                         ? 'cp-impact-input cp-impact-input--error'
@@ -687,6 +702,13 @@ export function ImpactWorkspace({ apiClient }: ImpactWorkspaceProps) {
                     disabled={createMutation.isPending}
                     onChange={(event) => updateDraft('partId', event.target.value)}
                   />
+                  <datalist id="intake-part-options">
+                    {(partsQuery.data?.items ?? []).map((part) => (
+                      <option key={part.id} value={part.partNumber}>
+                        {part.name}
+                      </option>
+                    ))}
+                  </datalist>
                   {fieldErrors.partId ? (
                     <p className="cp-impact-error-text" role="alert">
                       {fieldErrors.partId}

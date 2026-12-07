@@ -729,12 +729,14 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
       const { cloudId, partId, correlationId } = parsed.data;
 
       try {
-        const part = await repo.findPartById(cloudId, partId);
+        const part =
+          (await repo.findPartById(cloudId, partId)) ??
+          (await repo.findPartByNumber(cloudId, partId));
         if (!part) return errorResult('NOT_FOUND', 'Part record not found.');
         const [suppliers, openChanges, certifications] = await Promise.all([
-          repo.listPartSuppliers(cloudId, partId),
-          repo.listOpenChangesForPart(cloudId, partId),
-          repo.listCertificationsForPart(cloudId, partId),
+          repo.listPartSuppliers(cloudId, part.id),
+          repo.listOpenChangesForPart(cloudId, part.id),
+          repo.listCertificationsForPart(cloudId, part.id),
         ]);
         const certificationViews = await buildCertificationViews(certifications, todayOf(now()));
         const backing = await buildBackingView(part, cloudId, correlationId ?? generateId());
