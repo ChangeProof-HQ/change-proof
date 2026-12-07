@@ -1645,6 +1645,14 @@ export const ClearCertificationDocumentInputSchema = z
   })
   .strict();
 
+export const VerifyCertificationInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    certificationId: z.string().min(1),
+    evidenceUrl: z.string().trim().url('Enter a valid evidence URL.').max(2048).optional(),
+  })
+  .strict();
+
 export const StartCsvImportInputSchema = z
   .object({
     idempotencyKey: z.string().min(1).optional(),
@@ -1698,6 +1706,7 @@ export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSche
 export type DocumentIssue = z.infer<typeof DocumentIssueSchema>;
 export type FlagCertificationDocumentInput = z.infer<typeof FlagCertificationDocumentInputSchema>;
 export type ClearCertificationDocumentInput = z.infer<typeof ClearCertificationDocumentInputSchema>;
+export type VerifyCertificationInput = z.infer<typeof VerifyCertificationInputSchema>;
 export type StartCsvImportInput = z.infer<typeof StartCsvImportInputSchema>;
 
 /**

@@ -436,6 +436,8 @@ export function Registry({ apiClient }: RegistryProps) {
 
   function renderCertificationRow(item: WatchlistItem) {
     const certification = item.certification;
+    const scopeKind = certification?.scope ?? 'supplier';
+    const scopeLabel = formatLabel(scopeKind);
     const rowClass =
       item.status === 'expiring'
         ? 'cp-registry-row cp-registry-row--expiring'
@@ -470,7 +472,14 @@ export function Registry({ apiClient }: RegistryProps) {
             <span className="cp-registry-hint">No certificate on record</span>
           )}
         </td>
-        <td>{watchlistTarget(item)}</td>
+        <td>
+          <div className="cp-registry-target-cell">
+            <span className={`cp-registry-scope-tag cp-registry-scope-tag--${scopeKind}`}>
+              {scopeLabel}
+            </span>
+            <span className="cp-registry-target-name">{watchlistTarget(item)}</span>
+          </div>
+        </td>
         <td>
           {item.expiresAt ? (
             <span className="cp-registry-expiry-cell">
@@ -700,6 +709,7 @@ export function Registry({ apiClient }: RegistryProps) {
               tab === 'certifications' ? (
                 <Select
                   id="registry-cert-scope-filter"
+                  inline
                   value={rawScope}
                   options={CERTIFICATION_SCOPE_FILTER_OPTIONS}
                   ariaLabel="Filter by certificate scope"
@@ -868,14 +878,14 @@ export function Registry({ apiClient }: RegistryProps) {
             <div className="cp-registry-table-wrap">
               <table className="cp-registry-table">
                 <caption className="cp-sr-only">
-                  Certificates with type, number, scope, expiry, status, evidence, and a detail
+                  Certificates with type, number, target, expiry, status, evidence, and a detail
                   action
                 </caption>
                 <thead>
                   <tr>
                     <th scope="col">Type</th>
                     <th scope="col">Certificate number</th>
-                    <th scope="col">Scope</th>
+                    <th scope="col">Applies to</th>
                     <th scope="col">Expires</th>
                     <th scope="col">Status</th>
                     <th scope="col">Evidence</th>

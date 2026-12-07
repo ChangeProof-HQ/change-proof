@@ -938,3 +938,44 @@
   align-items: center;
   gap: var(--space-xs);
 }
+
+.cp-registry-target-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.cp-registry-scope-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  border: var(--border-width) solid var(--border);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+  line-height: var(--text-body-line-height);
+  white-space: nowrap;
+}
+
+.cp-registry-scope-tag--supplier {
+  background-color: var(--primary-100);
+  border-color: var(--primary-300);
+  color: var(--primary-900);
+}
+
+.cp-registry-scope-tag--part {
+  background-color: var(--surface-secondary);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+.cp-registry-scope-tag--process {
+  background-color: var(--warning-100);
+  border-color: var(--warning-300);
+  color: var(--warning-900);
+}
+
+.cp-registry-target-name {
+  color: var(--text-primary);
+}

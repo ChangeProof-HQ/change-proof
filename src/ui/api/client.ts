@@ -54,6 +54,7 @@ import {
   UpdateChangeInputSchema,
   UpdatePartInputSchema,
   UpdateSupplierInputSchema,
+  VerifyCertificationInputSchema,
   WatchlistSchema,
   type AccessStatus,
   type AddManualArtifactInput,
@@ -112,6 +113,7 @@ import {
   type UpdateChangeInput,
   type UpdatePartInput,
   type UpdateSupplierInput,
+  type VerifyCertificationInput,
   type Watchlist,
 } from './schemas';
 
@@ -495,6 +497,7 @@ export interface RegistryApiClient {
   createCertification: (input: CreateCertificationInput) => Promise<CertificationRecord>;
   updateCertification?: (input: UpdateCertificationInput) => Promise<CertificationRecord>;
   renewCertification: (input: RenewCertificationInput) => Promise<CertificationRecord>;
+  verifyCertification?: (input: VerifyCertificationInput) => Promise<CertificationRecord>;
   flagCertificationDocument: (
     input: FlagCertificationDocumentInput,
   ) => Promise<CertificationRecord>;
@@ -597,6 +600,11 @@ export function createBridgeRegistryClient(): RegistryApiClient {
     async renewCertification(input: RenewCertificationInput): Promise<CertificationRecord> {
       const validated = RenewCertificationInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('renewCertification', validated);
+      return CertificationRecordSchema.parse(raw);
+    },
+    async verifyCertification(input: VerifyCertificationInput): Promise<CertificationRecord> {
+      const validated = VerifyCertificationInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('verifyCertification', validated);
       return CertificationRecordSchema.parse(raw);
     },
     async flagCertificationDocument(

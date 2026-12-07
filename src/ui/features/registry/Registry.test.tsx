@@ -1021,6 +1021,13 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     renderRegistry(apiClient, '/registry?tab=certifications');
     expect(await screen.findByText('ROHS-991')).toBeInTheDocument();
     expect(screen.getByText('ISO-EXP-01')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByRole('columnheader', { name: 'Applies to' })).toBeInTheDocument();
+    const partRow = screen.getByRole('button', { name: 'ROHS-991' }).closest('tr')!;
+    expect(within(partRow).getByText('Part')).toBeInTheDocument();
+    expect(within(partRow).getByText('PN-100')).toBeInTheDocument();
+    const supplierRow = screen.getByRole('button', { name: 'ISO-EXP-01' }).closest('tr')!;
+    expect(within(supplierRow).getByText('Supplier')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Filter by certificate scope' }));
     await user.click(screen.getByRole('option', { name: 'Part' }));
@@ -1036,5 +1043,95 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     expect(within(certModal).getByRole('button', { name: 'Certificate scope' })).toHaveTextContent(
       'Supplier',
     );
+  });
+
+  it('verifies unverified certificates when evidence is present and disables Verify when missing', async () => {
+    const user = userEvent.setup();
+    const unverifiedNoEvidence = certification({
+      id: 'cert-unv-no-ev',
+      certificateNumber: 'ISO-UNV-01',
+      status: 'unverified',
+      effectiveStatus: 'unverified',
+      evidenceUrl: undefined,
+      verifiedAt: undefined,
+      verifiedBy: undefined,
+      canClearGap: false,
+    });
+    const unverifiedWithEvidence = certification({
+      id: 'cert-unv-with-ev',
+      certificateNumber: 'ISO-UNV-02',
+      status: 'unverified',
+      effectiveStatus: 'unverified',
+      evidenceUrl: 'https://docs.example/unverified.pdf',
+      verifiedAt: undefined,
+      verifiedBy: undefined,
+      canClearGap: false,
+    });
+    const verifyCertification = vi
+      .fn()
+      .mockResolvedValue(certification({ id: 'cert-unv-with-ev', status: 'valid' }));
+
+    const apiClient = baseClient({
+      getCertificationWatchlist: vi.fn().mockResolvedValue(
+        watchlist([
+          {
+            status: 'unverified',
+            effectiveStatus: 'unverified',
+            documentStatus: 'accepted',
+            certification: unverifiedNoEvidence,
+            supplierId: 'sup-1',
+            supplierName: 'Acme Precision',
+            expiresAt: '2027-06-01',
+            daysUntilExpiry: 180,
+          },
+          {
+            status: 'unverified',
+            effectiveStatus: 'unverified',
+            documentStatus: 'accepted',
+            certification: unverifiedWithEvidence,
+            supplierId: 'sup-1',
+            supplierName: 'Acme Precision',
+            expiresAt: '2027-06-01',
+            daysUntilExpiry: 180,
+          },
+        ]),
+      ),
+      getCertification: vi
+        .fn()
+        .mockResolvedValueOnce({
+          certification: unverifiedNoEvidence,
+          supplier: SUPPLIER,
+          linkedChanges: [],
+        })
+        .mockResolvedValueOnce({
+          certification: unverifiedWithEvidence,
+          supplier: SUPPLIER,
+          linkedChanges: [],
+        }),
+      verifyCertification,
+    });
+
+    renderRegistry(apiClient, '/registry?tab=certifications');
+
+    await user.click(await screen.findByRole('button', { name: 'ISO-UNV-01' }));
+    const drawer1 = await screen.findByRole('dialog', { name: 'Certificate detail' });
+    expect(within(drawer1).getByRole('button', { name: 'Verify certificate' })).toBeDisabled();
+    expect(
+      within(drawer1).getByText('Add an evidence URL before verifying this certificate.'),
+    ).toBeInTheDocument();
+    await user.click(within(drawer1).getByRole('button', { name: 'Close' }));
+
+    await user.click(screen.getByRole('button', { name: 'ISO-UNV-02' }));
+    const drawer2 = await screen.findByRole('dialog', { name: 'Certificate detail' });
+    const verifyBtn = within(drawer2).getByRole('button', { name: 'Verify certificate' });
+    expect(verifyBtn).toBeEnabled();
+    await user.click(verifyBtn);
+
+    await waitFor(() => {
+      expect(verifyCertification).toHaveBeenCalledWith(
+        expect.objectContaining({ certificationId: 'cert-unv-with-ev' }),
+      );
+    });
+    expect(await screen.findByText('Certificate verified.')).toBeInTheDocument();
   });
 });
