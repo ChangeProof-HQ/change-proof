@@ -23,13 +23,20 @@ import { openExternalUrl } from '../../bootstrap/forge';
 import { useForgeRuntimeContext } from '../../bootstrap/forgeContext';
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import { formatDateTime, formatLabel } from '../../lib/format';
-import { createBridgeCcbPacketClient, type CcbPacketApiClient } from '../../api/client';
+import {
+  createBridgeCcbPacketClient,
+  createBridgeRegistryClient,
+  type CcbPacketApiClient,
+} from '../../api/client';
 import {
   ccbPacketQueryKey,
   failFastQueryOptions,
   invalidateApprovalWrites,
   invalidatePacketViews,
   packetApprovalsQueryKey,
+  registryPartsQueryKey,
+  registrySuppliersQueryKey,
+  registryWatchlistQueryKey,
   resolveUsersQueryKey,
 } from '../../api/queries';
 import {
@@ -173,6 +180,10 @@ export function CcbPacket({
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeCcbPacketClient(), [apiClient]);
+  const registryClient = useMemo(
+    () => (apiClient ? null : createBridgeRegistryClient()),
+    [apiClient],
+  );
   const queryClient = useQueryClient();
 
   const [generateSource, setGenerateSource] = useState<'header' | 'banner' | 'empty' | null>(null);
@@ -217,6 +228,48 @@ export function CcbPacket({
 
   const approvalsData = approvalsQuery.data;
   const approvals = approvalsData?.items ?? [];
+
+  const registryPartsQuery = useQuery({
+    queryKey: registryPartsQueryKey({ limit: 100 }),
+    queryFn: () => registryClient!.listParts({ limit: 100 }),
+    enabled: Boolean(registryClient && packetDoc),
+  });
+
+  const registrySuppliersQuery = useQuery({
+    queryKey: registrySuppliersQueryKey({ limit: 100 }),
+    queryFn: () => registryClient!.listSuppliers({ limit: 100 }),
+    enabled: Boolean(registryClient && packetDoc),
+  });
+
+  const registryWatchlistQuery = useQuery({
+    queryKey: registryWatchlistQueryKey('all'),
+    queryFn: () => registryClient!.getCertificationWatchlist({ limit: 500 }),
+    enabled: Boolean(registryClient && packetDoc),
+  });
+
+  const registryCodeById = useMemo(() => {
+    const map = new Map<string, { code: string; name?: string }>();
+    for (const part of registryPartsQuery.data?.items ?? []) {
+      map.set(part.id, { code: part.partNumber, name: part.name });
+    }
+    for (const supplier of registrySuppliersQuery.data?.items ?? []) {
+      map.set(supplier.id, { code: supplier.supplierCode, name: supplier.name });
+    }
+    for (const item of registryWatchlistQuery.data?.items ?? []) {
+      if (item.certification) {
+        map.set(item.certification.id, { code: item.certification.certificateNumber });
+      }
+    }
+    return map;
+  }, [
+    registryPartsQuery.data?.items,
+    registrySuppliersQuery.data?.items,
+    registryWatchlistQuery.data?.items,
+  ]);
+
+  function resolveRegistryCode(ref: string): string {
+    return registryCodeById.get(ref)?.code ?? ref;
+  }
 
   const accountIds = useMemo(() => {
     const ids = new Set<string>();
@@ -720,7 +773,7 @@ export function CcbPacket({
                     <ul className="cp-packet-banner-list">
                       {packetDoc.coverageStatement.unreadableArtifacts.map((item) => (
                         <li key={item.id}>
-                          <span className="cp-packet-mono">{item.artifactRef}</span> —{' '}
+                          <span className="cp-packet-mono">{resolveRegistryCode(item.artifactRef)}</span> —{' '}
                           <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
                           {item.reason})
                         </li>
@@ -778,9 +831,18 @@ export function CcbPacket({
                   <span className="cp-packet-part-chip">
                     {packetDoc.part.status === 'not_applicable'
                       ? 'Not applicable'
-                      : packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
-                        ? `${packetDoc.part.partNumber} (${packetDoc.part.name})`
-                        : packetDoc.part.partNumber}
+                      : (() => {
+                          const resolved = registryCodeById.get(packetDoc.part.id);
+                          const displayNumber = resolved?.code ?? packetDoc.part.partNumber;
+                          const displayName =
+                            resolved?.name ??
+                            (packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
+                              ? packetDoc.part.name
+                              : undefined);
+                          return displayName && displayName !== displayNumber
+                            ? `${displayNumber} (${displayName})`
+                            : displayNumber;
+                        })()}
                   </span>
                   {packetDoc.part.status === 'missing' ? (
                     <StatusBadge status="missing" label="Missing" />
@@ -1152,7 +1214,7 @@ export function CcbPacket({
                     <ul className="cp-packet-banner-list">
                       {packetDoc.coverageStatement.unreadableArtifacts.map((item) => (
                         <li key={item.id}>
-                          <span className="cp-packet-mono">{item.artifactRef}</span> —{' '}
+                          <span className="cp-packet-mono">{resolveRegistryCode(item.artifactRef)}</span> —{' '}
                           <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
                           {item.reason})
                         </li>
@@ -1242,11 +1304,15 @@ export function CcbPacket({
                                 ) : isAvailable && artifact.title ? (
                                   <span>{artifact.title}</span>
                                 ) : (
-                                  <span className="cp-packet-mono">{artifact.artifactRef}</span>
+                                  <span className="cp-packet-mono">
+                                    {resolveRegistryCode(artifact.artifactRef)}
+                                  </span>
                                 )}
                               </div>
                               <div className="cp-packet-artifact-meta">
-                                <span className="cp-packet-mono">{artifact.artifactRef}</span>
+                                <span className="cp-packet-mono">
+                                  {resolveRegistryCode(artifact.artifactRef)}
+                                </span>
                                 <span className="cp-packet-type-tag">
                                   {formatLabel(artifact.artifactType)}
                                 </span>
