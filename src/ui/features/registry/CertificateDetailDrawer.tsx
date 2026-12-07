@@ -2,12 +2,13 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { createBridgeRegistryClient, type RegistryApiClient } from '../../api/client';
-import { registryCertificationQueryKey } from '../../api/queries';
+import { registryCertificationQueryKey, resolveUsersQueryKey } from '../../api/queries';
 import type { CertificationRecord } from '../../api/schemas';
 import { formatDisplayError, formatDateTime, formatLabel } from '../../lib/format';
 import { SemanticIcon } from '../../components/icons';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ClearIncorrectDocumentModal } from './ClearIncorrectDocumentModal';
+import { EditRecordModal } from './EditRecordModal';
 import { FlagIncorrectDocumentModal } from './FlagIncorrectDocumentModal';
 import {
   certificationBadgeStatus,
@@ -42,6 +43,7 @@ export function CertificateDetailDrawer({
   const client = useMemo(() => apiClient ?? createBridgeRegistryClient(), [apiClient]);
   const [flagOpen, setFlagOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const query = useQuery({
     queryKey: registryCertificationQueryKey(certificationId),
     queryFn: () => client.getCertification(certificationId),
@@ -49,6 +51,19 @@ export function CertificateDetailDrawer({
 
   const detail = query.data;
   const certification = detail?.certification;
+  const userIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (certification?.verifiedBy) ids.add(certification.verifiedBy);
+    if (certification?.documentFlaggedBy) ids.add(certification.documentFlaggedBy);
+    return Array.from(ids).sort();
+  }, [certification]);
+
+  const usersQuery = useQuery<Record<string, string>>({
+    queryKey: resolveUsersQueryKey(userIds),
+    queryFn: () => (client.resolveUsers ? client.resolveUsers(userIds) : Promise.resolve({})),
+    enabled: userIds.length > 0 && Boolean(client.resolveUsers),
+  });
+  const userNames = usersQuery.data ?? {};
   const contactEmail = detail?.supplier?.contactEmail;
   const renewalMailto =
     contactEmail && certification
@@ -106,7 +121,9 @@ export function CertificateDetailDrawer({
                 </p>
                 <p className="cp-registry-hint">
                   Flagged
-                  {certification.documentFlaggedBy ? ` by ${certification.documentFlaggedBy}` : ''}
+                  {certification.documentFlaggedBy
+                    ? ` by ${userNames[certification.documentFlaggedBy] ?? certification.documentFlaggedBy}`
+                    : ''}
                   {certification.documentFlaggedAt
                     ? ` on ${formatDateTime(certification.documentFlaggedAt)}`
                     : ''}
@@ -168,7 +185,9 @@ export function CertificateDetailDrawer({
                   <dd>
                     {certification.verifiedAt
                       ? `${formatDateTime(certification.verifiedAt)}${
-                          certification.verifiedBy ? ` · ${certification.verifiedBy}` : ''
+                          certification.verifiedBy
+                            ? ` · ${userNames[certification.verifiedBy] ?? certification.verifiedBy}`
+                            : ''
                         }`
                       : 'Not verified'}
                   </dd>
@@ -234,6 +253,15 @@ export function CertificateDetailDrawer({
               >
                 Renew certificate
               </button>
+              {client.updateCertification && certification.status !== 'superseded' ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setEditOpen(true)}
+                >
+                  Edit certificate
+                </button>
+              ) : null}
               {certification.documentStatus === 'incorrect' ? (
                 <button
                   type="button"
@@ -301,6 +329,18 @@ export function CertificateDetailDrawer({
           onClose={() => setClearOpen(false)}
           onCleared={(message) => {
             setClearOpen(false);
+            onNotify?.(message);
+          }}
+        />
+      ) : null}
+
+      {editOpen && certification ? (
+        <EditRecordModal
+          target={{ kind: 'certification', certification }}
+          apiClient={client}
+          onClose={() => setEditOpen(false)}
+          onUpdated={(message) => {
+            setEditOpen(false);
             onNotify?.(message);
           }}
         />

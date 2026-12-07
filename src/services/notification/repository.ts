@@ -206,10 +206,10 @@ const LIST_SQL_BASE = `SELECT ${NOTIFICATION_COLUMNS} FROM notification
 const MARK_READ_SQL = `UPDATE notification SET read_at = ?, updated_at = ?
   WHERE cloud_id = ? AND recipient_id = ? AND read_at IS NULL AND id = ?`;
 
-const DUE_RETRIES_SQL = `SELECT ${NOTIFICATION_COLUMNS} FROM notification
+const DUE_RETRIES_SQL_BASE = `SELECT ${NOTIFICATION_COLUMNS} FROM notification
   WHERE cloud_id = ? AND channel = 'email' AND delivery_status IN ('queued', 'failed')
     AND next_retry_at IS NOT NULL AND next_retry_at <= ?
-  ORDER BY next_retry_at ASC LIMIT ?`;
+  ORDER BY next_retry_at ASC`;
 
 const UPDATE_DELIVERY_SQL = `UPDATE notification SET delivery_status = ?, attempt_count = ?,
   last_attempt_at = ?, next_retry_at = ?, failure_reason = ?, updated_at = ?
@@ -383,9 +383,11 @@ export function createNotificationRepository(db: SqlDatabase): NotificationRepos
 
     async listNotifications({ cloudId, recipientId, unreadOnly, limit, offset }) {
       const filter = unreadOnly ? ' AND read_at IS NULL' : '';
+      const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
+      const safeOffset = Math.max(0, Math.trunc(offset));
       const itemsResult = await db.query<NotificationRow>(
-        `${LIST_SQL_BASE}${filter} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`,
-        [cloudId, recipientId, limit, offset],
+        `${LIST_SQL_BASE}${filter} ORDER BY created_at DESC, id DESC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        [cloudId, recipientId],
       );
       const totalResult = await db.query<{ total: number }>(
         `SELECT COUNT(*) AS total FROM notification WHERE cloud_id = ? AND recipient_id = ?${filter}`,
@@ -421,7 +423,11 @@ export function createNotificationRepository(db: SqlDatabase): NotificationRepos
     },
 
     async listDueEmailRetries(cloudId, nowIso, limit) {
-      const result = await db.query<NotificationRow>(DUE_RETRIES_SQL, [cloudId, nowIso, limit]);
+      const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
+      const result = await db.query<NotificationRow>(
+        `${DUE_RETRIES_SQL_BASE} LIMIT ${safeLimit}`,
+        [cloudId, nowIso],
+      );
       return result.rows.map(mapNotificationRow);
     },
 

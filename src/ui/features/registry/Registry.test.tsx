@@ -566,9 +566,7 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
 
     expect(await screen.findByText('Missing certificate')).toBeInTheDocument();
     const table = screen.getByRole('table');
-    expect(
-      within(table).queryByRole('button', { name: 'Add certificate' }),
-    ).not.toBeInTheDocument();
+    expect(within(table).getByRole('button', { name: 'Add certificate' })).toBeInTheDocument();
     expect(within(table).queryByText('Renew certificate')).not.toBeInTheDocument();
     expect(within(table).queryByText('Incorrect document')).not.toBeInTheDocument();
 
@@ -751,7 +749,7 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
 
     await user.type(within(modal).getByLabelText('Part number'), 'PN-200');
     await user.type(within(modal).getByLabelText('Name'), 'Housing');
-    await user.type(within(modal).getByLabelText('Owner account ID'), 'acc-elena');
+    await user.type(within(modal).getByLabelText('Owner'), 'acc-elena');
     await user.click(within(modal).getByRole('button', { name: 'Add part' }));
 
     await waitFor(() => {
@@ -820,5 +818,223 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
       );
     });
     expect(await screen.findByText('Incorrect document flag cleared.')).toBeInTheDocument();
+  });
+
+  it('adds a part with an existing supplier and selects owner via UserPicker', async () => {
+    const user = userEvent.setup();
+    const createPart = vi.fn().mockResolvedValue(PART);
+    const linkSupplier = vi.fn().mockResolvedValue({ id: 'link-1' });
+    const searchUsers = vi
+      .fn()
+      .mockResolvedValue([{ accountId: 'acc-elena', displayName: 'Elena Rossi' }]);
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({ items: [], total: 0, limit: 25, offset: 0 }),
+      listSuppliers: vi
+        .fn()
+        .mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 100, offset: 0 }),
+      createPart,
+      linkSupplier,
+      searchUsers,
+    });
+
+    renderRegistry(apiClient);
+    const addButtons = await screen.findAllByRole('button', { name: 'Add part' });
+    await user.click(addButtons[0]!);
+    const modal = await screen.findByRole('dialog', { name: 'Add part' });
+
+    await user.type(within(modal).getByLabelText('Part number'), 'PN-300');
+    await user.type(within(modal).getByLabelText('Name'), 'Coolant Manifold');
+
+    const ownerInput = within(modal).getByLabelText('Owner');
+    await user.click(ownerInput);
+    await user.clear(ownerInput);
+    await user.type(ownerInput, 'Elena');
+    await user.click(await screen.findByRole('option', { name: /Elena Rossi/ }));
+
+    await user.click(within(modal).getByRole('button', { name: 'Add supplier' }));
+    await user.click(within(modal).getByRole('button', { name: 'Add part' }));
+
+    await waitFor(() => {
+      expect(createPart).toHaveBeenCalledWith(
+        expect.objectContaining({
+          partNumber: 'PN-300',
+          name: 'Coolant Manifold',
+          ownerId: 'acc-elena',
+        }),
+      );
+      expect(linkSupplier).toHaveBeenCalledWith(
+        expect.objectContaining({
+          partId: 'part-1',
+          supplierId: 'sup-1',
+          role: 'primary',
+          status: 'active',
+        }),
+      );
+    });
+  });
+
+  it('edits part, supplier, and certification records, unlinks a supplier, and locks superseded certs', async () => {
+    const user = userEvent.setup();
+    const updatePart = vi.fn().mockResolvedValue({ ...PART, name: 'Updated Bracket' });
+    const updateSupplier = vi
+      .fn()
+      .mockResolvedValue({ ...SUPPLIER, contactName: 'Dana Holt', contactEmail: 'dana@acme.example' });
+    const updateCertification = vi
+      .fn()
+      .mockResolvedValue(certification({ certificateNumber: 'ISO-2025-99' }));
+    const unlinkSupplier = vi.fn().mockResolvedValue({ deleted: true, linkId: 'link-1' });
+    const supersededCert = certification({
+      id: 'cert-superseded',
+      status: 'superseded',
+      effectiveStatus: 'superseded',
+    });
+
+    const apiClient = baseClient({
+      listParts: vi.fn().mockResolvedValue({ items: [PART], total: 1, limit: 25, offset: 0 }),
+      getPart: vi.fn().mockResolvedValue({
+        ...PART_DETAIL,
+        missingSupplier: false,
+        suppliers: [
+          {
+            id: 'link-1',
+            partId: 'part-1',
+            supplierId: 'sup-1',
+            supplierCode: 'ACM-01',
+            supplierName: 'Acme Precision',
+            supplierStatus: 'approved',
+            role: 'primary',
+            status: 'active',
+          },
+        ],
+      }),
+      listSuppliers: vi.fn().mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 25, offset: 0 }),
+      getCertificationWatchlist: vi
+        .fn()
+        .mockResolvedValue(watchlist([EXPIRING_ITEM])),
+      getCertification: vi
+        .fn()
+        .mockResolvedValueOnce({
+          certification: EXPIRING_CERT,
+          supplier: SUPPLIER,
+          linkedChanges: [],
+        })
+        .mockResolvedValueOnce({
+          certification: supersededCert,
+          supplier: SUPPLIER,
+          linkedChanges: [],
+        }),
+      updatePart,
+      updateSupplier,
+      updateCertification,
+      unlinkSupplier,
+      resolveUsers: vi.fn().mockResolvedValue({ 'acc-elena': 'Elena Rossi', 'acc-sam': 'Sam Haddad' }),
+    });
+
+    renderRegistry(apiClient);
+
+    // Edit part & unlink supplier
+    await user.click(await screen.findByRole('button', { name: 'PN-100' }));
+    const partDrawer = await screen.findByRole('dialog', { name: 'Part detail' });
+    await user.click(within(partDrawer).getByRole('button', { name: 'Edit part' }));
+    const editPartModal = await screen.findByRole('dialog', { name: 'Edit part' });
+    const nameInput = within(editPartModal).getByLabelText('Name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Updated Bracket');
+    await user.click(within(editPartModal).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(updatePart).toHaveBeenCalledWith(
+        expect.objectContaining({ partId: 'part-1', name: 'Updated Bracket' }),
+      );
+    });
+
+    await user.click(within(partDrawer).getByRole('button', { name: 'Unlink Acme Precision' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Unlink supplier' });
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Unlink supplier' }));
+    await waitFor(() => {
+      expect(unlinkSupplier).toHaveBeenCalledWith(expect.objectContaining({ linkId: 'link-1' }));
+    });
+    await user.click(within(partDrawer).getByRole('button', { name: 'Close' }));
+
+    // Edit supplier
+    await user.click(screen.getByRole('tab', { name: 'Suppliers' }));
+    await user.click(await screen.findByRole('button', { name: 'ACM-01' }));
+    const supplierDrawer = await screen.findByRole('dialog', { name: 'Supplier detail' });
+    await user.click(within(supplierDrawer).getByRole('button', { name: 'Edit supplier' }));
+    const editSupplierModal = await screen.findByRole('dialog', { name: 'Edit supplier' });
+    await user.click(within(editSupplierModal).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(updateSupplier).toHaveBeenCalledWith(
+        expect.objectContaining({ supplierId: 'sup-1', supplierCode: 'ACM-01' }),
+      );
+    });
+    await user.click(within(supplierDrawer).getByRole('button', { name: 'Close' }));
+
+    // Edit certification + resolved verifier name
+    await user.click(screen.getByRole('tab', { name: 'Certifications' }));
+    await user.click(await screen.findByRole('button', { name: 'ISO-EXP-01' }));
+    const certDrawer = await screen.findByRole('dialog', { name: 'Certificate detail' });
+    expect(await within(certDrawer).findByText(/Sam Haddad/)).toBeInTheDocument();
+    await user.click(within(certDrawer).getByRole('button', { name: 'Edit certificate' }));
+    const editCertModal = await screen.findByRole('dialog', { name: 'Edit certificate' });
+    const certNumInput = within(editCertModal).getByLabelText('Certificate number');
+    await user.clear(certNumInput);
+    await user.type(certNumInput, 'ISO-2025-99');
+    await user.click(within(editCertModal).getByRole('button', { name: 'Save changes' }));
+    await waitFor(() => {
+      expect(updateCertification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          certificationId: 'cert-expiring',
+          certificateNumber: 'ISO-2025-99',
+        }),
+      );
+    });
+  });
+
+  it('opens pre-filled Add certificate from Missing rows and filters Certifications by scope', async () => {
+    const user = userEvent.setup();
+    const partCertItem = {
+      status: 'valid' as const,
+      effectiveStatus: 'valid' as const,
+      documentStatus: 'accepted' as const,
+      certification: certification({
+        id: 'cert-part-1',
+        certificationType: 'rohs',
+        certificateNumber: 'ROHS-991',
+        scope: 'part',
+        partId: 'part-1',
+        supplierId: undefined,
+      }),
+      supplierId: '',
+      partId: 'part-1',
+      partNumber: 'PN-100',
+      expiresAt: '2027-06-01',
+      daysUntilExpiry: 180,
+    };
+
+    const apiClient = baseClient({
+      listSuppliers: vi.fn().mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 100, offset: 0 }),
+      getCertificationWatchlist: vi
+        .fn()
+        .mockResolvedValue(watchlist([EXPIRING_ITEM, MISSING_ITEM, partCertItem])),
+    });
+
+    renderRegistry(apiClient, '/registry?tab=certifications');
+    expect(await screen.findByText('ROHS-991')).toBeInTheDocument();
+    expect(screen.getByText('ISO-EXP-01')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Filter by certificate scope' }));
+    await user.click(screen.getByRole('option', { name: 'Part' }));
+    expect(screen.getByText('ROHS-991')).toBeInTheDocument();
+    expect(screen.queryByText('ISO-EXP-01')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Filter by certificate scope' }));
+    await user.click(screen.getByRole('option', { name: 'All scopes' }));
+
+    const missingRow = screen.getByRole('button', { name: 'Missing certificate' }).closest('tr')!;
+    await user.click(within(missingRow).getByRole('button', { name: 'Add certificate' }));
+    const certModal = await screen.findByRole('dialog', { name: 'Add certificate' });
+    expect(within(certModal).getByRole('button', { name: 'Certificate scope' })).toHaveTextContent(
+      'Supplier',
+    );
   });
 });

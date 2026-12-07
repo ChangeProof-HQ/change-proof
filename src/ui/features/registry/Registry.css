@@ -919,3 +919,22 @@
   flex-wrap: wrap;
   gap: var(--space-sm);
 }
+
+.cp-registry-supplier-link-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.cp-registry-supplier-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-xs);
+  align-items: center;
+}
+
+.cp-registry-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}

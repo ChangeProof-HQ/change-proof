@@ -1426,6 +1426,18 @@ export const CreatePartInputSchema = z
   })
   .strict();
 
+export const UpdatePartInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    partId: z.string().min(1).max(64),
+    partNumber: z.string().trim().min(1, 'Part number is required.').max(100).optional(),
+    name: z.string().trim().min(1, 'Name is required.').max(200).optional(),
+    description: z.string().max(5000).nullable().optional(),
+    lifecycleStatus: PartLifecycleStatusSchema.optional(),
+    ownerId: z.string().trim().min(1, 'Owner is required.').max(128).optional(),
+  })
+  .strict();
+
 export const CreateSupplierInputSchema = z
   .object({
     idempotencyKey: z.string().min(1).optional(),
@@ -1438,6 +1450,26 @@ export const CreateSupplierInputSchema = z
     confluencePageId: z.string().trim().max(100).optional(),
     contactName: z.string().trim().max(200).optional(),
     contactEmail: z.string().trim().email('Enter a valid email address.').max(254).optional(),
+  })
+  .strict();
+
+export const UpdateSupplierInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    supplierId: z.string().min(1).max(64),
+    supplierCode: z.string().trim().min(1, 'Supplier code is required.').max(50).optional(),
+    name: z.string().trim().min(1, 'Name is required.').max(200).optional(),
+    status: SupplierStatusSchema.optional(),
+    riskTier: SupplierRiskTierSchema.optional(),
+    ownerId: z.string().trim().min(1, 'Owner is required.').max(128).optional(),
+    contactName: z.string().trim().max(200).nullable().optional(),
+    contactEmail: z
+      .string()
+      .trim()
+      .email('Enter a valid email address.')
+      .max(254)
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -1497,6 +1529,13 @@ export const LinkSupplierInputSchema = z
     role: PartSupplierRoleSchema.default('secondary'),
     status: PartSupplierLinkStatusSchema.default('active'),
     approvedAt: IsoDateSchema.optional(),
+  })
+  .strict();
+
+export const UnlinkSupplierInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    linkId: z.string().min(1).max(64),
   })
   .strict();
 
@@ -1564,6 +1603,31 @@ export const RenewCertificationInputSchema = z
     }
   });
 
+export const UpdateCertificationInputSchema = z
+  .object({
+    idempotencyKey: z.string().min(1).optional(),
+    certificationId: z.string().min(1).max(64),
+    certificationType: CertificationTypeSchema.optional(),
+    certificateNumber: z.string().trim().min(1, 'Certificate number is required.').max(100).optional(),
+    scope: CertificationScopeSchema.optional(),
+    partId: z.string().min(1).max(64).nullable().optional(),
+    supplierId: z.string().min(1).max(64).nullable().optional(),
+    issuedAt: IsoDateSchema.optional(),
+    expiresAt: IsoDateSchema.optional(),
+    status: CertificationStatusSchema.exclude(['superseded']).optional(),
+    evidenceUrl: z.string().trim().url('Enter a valid evidence URL.').max(2048).nullable().optional(),
+  })
+  .strict()
+  .superRefine((value, ctx) => {
+    if (value.issuedAt && value.expiresAt && value.issuedAt > value.expiresAt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['expiresAt'],
+        message: 'Expiry date must be on or after the issue date.',
+      });
+    }
+  });
+
 export const FlagCertificationDocumentInputSchema = z
   .object({
     idempotencyKey: z.string().min(1).optional(),
@@ -1621,11 +1685,15 @@ export type ListPartsResponse = z.infer<typeof ListPartsResponseSchema>;
 export type ListSuppliersParams = z.infer<typeof ListSuppliersParamsSchema>;
 export type ListSuppliersResponse = z.infer<typeof ListSuppliersResponseSchema>;
 export type CreatePartInput = z.infer<typeof CreatePartInputSchema>;
+export type UpdatePartInput = z.infer<typeof UpdatePartInputSchema>;
 export type CreateSupplierInput = z.infer<typeof CreateSupplierInputSchema>;
+export type UpdateSupplierInput = z.infer<typeof UpdateSupplierInputSchema>;
 export type AttachSupplierBackingInput = z.infer<typeof AttachSupplierBackingInputSchema>;
 export type AttachPartBackingInput = z.infer<typeof AttachPartBackingInputSchema>;
 export type LinkSupplierInput = z.infer<typeof LinkSupplierInputSchema>;
+export type UnlinkSupplierInput = z.infer<typeof UnlinkSupplierInputSchema>;
 export type CreateCertificationInput = z.infer<typeof CreateCertificationInputSchema>;
+export type UpdateCertificationInput = z.infer<typeof UpdateCertificationInputSchema>;
 export type RenewCertificationInput = z.infer<typeof RenewCertificationInputSchema>;
 export type DocumentIssue = z.infer<typeof DocumentIssueSchema>;
 export type FlagCertificationDocumentInput = z.infer<typeof FlagCertificationDocumentInputSchema>;

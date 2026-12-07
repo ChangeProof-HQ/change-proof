@@ -28,8 +28,10 @@ import {
   type DocumentIssue,
   type DuplicateStrategy,
   type PartLifecycleStatus,
+  type PartRecord,
   type PartSupplierRole,
   type RegistryEntityType,
+  type SupplierRecord,
   type SupplierRiskTier,
   type SupplierStatus,
   type WatchlistItem,
@@ -88,6 +90,11 @@ export const CERTIFICATION_SCOPE_OPTIONS: readonly SelectOption[] = [
   { value: 'supplier', label: 'Supplier' },
   { value: 'part', label: 'Part' },
   { value: 'process', label: 'Process' },
+];
+
+export const CERTIFICATION_SCOPE_FILTER_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'All scopes' },
+  ...CERTIFICATION_SCOPE_OPTIONS,
 ];
 
 export const CERTIFICATION_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
@@ -163,6 +170,11 @@ function fieldErrors(result: {
   return errors;
 }
 
+export interface PartSupplierDraftItem {
+  supplierId: string;
+  role: PartSupplierRole;
+}
+
 export interface PartDraft {
   partNumber: string;
   name: string;
@@ -178,6 +190,16 @@ export function createPartDraft(ownerId: string): PartDraft {
     description: '',
     lifecycleStatus: 'active',
     ownerId,
+  };
+}
+
+export function createPartDraftFromRecord(part: PartRecord): PartDraft {
+  return {
+    partNumber: part.partNumber,
+    name: part.name,
+    description: part.description ?? '',
+    lifecycleStatus: part.lifecycleStatus,
+    ownerId: part.ownerId,
   };
 }
 
@@ -212,6 +234,18 @@ export function createSupplierDraft(ownerId: string): SupplierDraft {
     ownerId,
     contactName: '',
     contactEmail: '',
+  };
+}
+
+export function createSupplierDraftFromRecord(supplier: SupplierRecord): SupplierDraft {
+  return {
+    supplierCode: supplier.supplierCode,
+    name: supplier.name,
+    status: supplier.status,
+    riskTier: supplier.riskTier,
+    ownerId: supplier.ownerId,
+    contactName: supplier.contactName ?? '',
+    contactEmail: supplier.contactEmail ?? '',
   };
 }
 
@@ -316,16 +350,37 @@ export interface CertificationDraft {
   evidenceUrl: string;
 }
 
-export function createCertificationDraft(): CertificationDraft {
+export interface CertificationTargetInit {
+  scope: CertificationScope;
+  partId?: string;
+  supplierId?: string;
+}
+
+export function createCertificationDraft(initial?: CertificationTargetInit): CertificationDraft {
   return {
     certificationType: 'iso_9001',
     certificateNumber: '',
-    scope: 'supplier',
-    partId: '',
-    supplierId: '',
+    scope: initial?.scope ?? 'supplier',
+    partId: initial?.partId ?? '',
+    supplierId: initial?.supplierId ?? '',
     issuedAt: '',
     expiresAt: '',
     evidenceUrl: '',
+  };
+}
+
+export function createCertificationDraftFromRecord(
+  certification: CertificationRecord,
+): CertificationDraft {
+  return {
+    certificationType: certification.certificationType,
+    certificateNumber: certification.certificateNumber,
+    scope: certification.scope,
+    partId: certification.partId ?? '',
+    supplierId: certification.supplierId ?? '',
+    issuedAt: certification.issuedAt,
+    expiresAt: certification.expiresAt,
+    evidenceUrl: certification.evidenceUrl ?? '',
   };
 }
 

@@ -48,8 +48,12 @@ import {
   StartScanResponseSchema,
   SupplierDetailSchema,
   SupplierRecordSchema,
+  UnlinkSupplierInputSchema,
   UpdateArtifactDispositionInputSchema,
+  UpdateCertificationInputSchema,
   UpdateChangeInputSchema,
+  UpdatePartInputSchema,
+  UpdateSupplierInputSchema,
   WatchlistSchema,
   type AccessStatus,
   type AddManualArtifactInput,
@@ -102,8 +106,12 @@ import {
   type StartScanResponse,
   type SupplierDetail,
   type SupplierRecord,
+  type UnlinkSupplierInput,
   type UpdateArtifactDispositionInput,
+  type UpdateCertificationInput,
   type UpdateChangeInput,
+  type UpdatePartInput,
+  type UpdateSupplierInput,
   type Watchlist,
 } from './schemas';
 
@@ -474,14 +482,18 @@ export interface RegistryApiClient {
   listParts: (params: Partial<ListPartsParams>) => Promise<ListPartsResponse>;
   getPart: (partId: string) => Promise<PartDetail>;
   createPart: (input: CreatePartInput) => Promise<PartRecord>;
+  updatePart?: (input: UpdatePartInput) => Promise<PartRecord>;
   attachPartBacking: (input: AttachPartBackingInput) => Promise<PartRecord>;
   listSuppliers: (params: Partial<ListSuppliersParams>) => Promise<ListSuppliersResponse>;
   getSupplier: (supplierId: string) => Promise<SupplierDetail>;
   createSupplier: (input: CreateSupplierInput) => Promise<SupplierRecord>;
+  updateSupplier?: (input: UpdateSupplierInput) => Promise<SupplierRecord>;
   attachSupplierBacking: (input: AttachSupplierBackingInput) => Promise<SupplierRecord>;
   linkSupplier: (input: LinkSupplierInput) => Promise<{ id: string }>;
+  unlinkSupplier?: (input: UnlinkSupplierInput) => Promise<{ deleted: boolean; linkId: string }>;
   getCertification: (certificationId: string) => Promise<CertificationDetail>;
   createCertification: (input: CreateCertificationInput) => Promise<CertificationRecord>;
+  updateCertification?: (input: UpdateCertificationInput) => Promise<CertificationRecord>;
   renewCertification: (input: RenewCertificationInput) => Promise<CertificationRecord>;
   flagCertificationDocument: (
     input: FlagCertificationDocumentInput,
@@ -497,6 +509,7 @@ export interface RegistryApiClient {
   startCsvImport: (input: StartCsvImportInput) => Promise<CsvImportSummary>;
   getCsvImportStatus: (jobId: string) => Promise<CsvImportSummary>;
   resolveUsers?: (accountIds: string[]) => Promise<Record<string, string>>;
+  searchUsers?: (query: string) => Promise<Array<{ accountId: string; displayName: string }>>;
 }
 
 /** Default Forge bridge client for the Registry; parses every response with Zod. */
@@ -514,6 +527,11 @@ export function createBridgeRegistryClient(): RegistryApiClient {
     async createPart(input: CreatePartInput): Promise<PartRecord> {
       const validated = CreatePartInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('createPart', validated);
+      return PartRecordSchema.parse(raw);
+    },
+    async updatePart(input: UpdatePartInput): Promise<PartRecord> {
+      const validated = UpdatePartInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('updatePart', validated);
       return PartRecordSchema.parse(raw);
     },
     async attachPartBacking(input: AttachPartBackingInput): Promise<PartRecord> {
@@ -537,6 +555,11 @@ export function createBridgeRegistryClient(): RegistryApiClient {
       const raw = await invokeBridge<unknown>('createSupplier', validated);
       return SupplierRecordSchema.parse(raw);
     },
+    async updateSupplier(input: UpdateSupplierInput): Promise<SupplierRecord> {
+      const validated = UpdateSupplierInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('updateSupplier', validated);
+      return SupplierRecordSchema.parse(raw);
+    },
     async attachSupplierBacking(input: AttachSupplierBackingInput): Promise<SupplierRecord> {
       const validated = AttachSupplierBackingInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('linkSupplierBacking', validated);
@@ -547,6 +570,16 @@ export function createBridgeRegistryClient(): RegistryApiClient {
       const raw = await invokeBridge<{ id?: string }>('linkSupplier', validated);
       return { id: raw?.id ?? '' };
     },
+    async unlinkSupplier(
+      input: UnlinkSupplierInput,
+    ): Promise<{ deleted: boolean; linkId: string }> {
+      const validated = UnlinkSupplierInputSchema.parse(input);
+      const raw = await invokeBridge<{ deleted?: boolean; linkId?: string }>(
+        'unlinkSupplier',
+        validated,
+      );
+      return { deleted: Boolean(raw?.deleted ?? true), linkId: raw?.linkId ?? validated.linkId };
+    },
     async getCertification(certificationId: string): Promise<CertificationDetail> {
       const raw = await invokeBridge<unknown>('getCertification', { certificationId });
       return CertificationDetailSchema.parse(raw);
@@ -554,6 +587,11 @@ export function createBridgeRegistryClient(): RegistryApiClient {
     async createCertification(input: CreateCertificationInput): Promise<CertificationRecord> {
       const validated = CreateCertificationInputSchema.parse(input);
       const raw = await invokeBridge<unknown>('createCertification', validated);
+      return CertificationRecordSchema.parse(raw);
+    },
+    async updateCertification(input: UpdateCertificationInput): Promise<CertificationRecord> {
+      const validated = UpdateCertificationInputSchema.parse(input);
+      const raw = await invokeBridge<unknown>('updateCertification', validated);
       return CertificationRecordSchema.parse(raw);
     },
     async renewCertification(input: RenewCertificationInput): Promise<CertificationRecord> {
@@ -600,6 +638,12 @@ export function createBridgeRegistryClient(): RegistryApiClient {
         accountIds,
       });
       return raw?.users ?? {};
+    },
+    async searchUsers(query: string): Promise<Array<{ accountId: string; displayName: string }>> {
+      const raw = await invokeBridge<{
+        users?: Array<{ accountId: string; displayName: string }>;
+      }>('searchUsers', { query });
+      return raw?.users ?? [];
     },
   };
 }

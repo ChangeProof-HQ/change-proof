@@ -10,16 +10,19 @@ import type {
   CertificationScope,
   CertificationType,
   PartLifecycleStatus,
+  PartSupplierRole,
   SupplierRiskTier,
   SupplierStatus,
 } from '../../api/schemas';
 import { formatDisplayError } from '../../lib/format';
 import { Select } from '../../components/Select';
+import { UserPicker } from '../../components/UserPicker';
 import { Field, RegistryModal } from './RegistryModal';
 import {
   CERTIFICATION_SCOPE_OPTIONS,
   CERTIFICATION_TYPE_OPTIONS,
   PART_LIFECYCLE_OPTIONS,
+  PART_SUPPLIER_ROLE_OPTIONS,
   SUPPLIER_RISK_OPTIONS,
   SUPPLIER_STATUS_OPTIONS,
   createCertificationDraft,
@@ -30,7 +33,9 @@ import {
   validatePartDraft,
   validateSupplierDraft,
   type CertificationDraft,
+  type CertificationTargetInit,
   type PartDraft,
+  type PartSupplierDraftItem,
   type RegistryTab,
   type SupplierDraft,
 } from './registry-model';
@@ -39,6 +44,8 @@ export interface AddRecordModalProps {
   tab: RegistryTab;
   apiClient?: RegistryApiClient;
   ownerId: string;
+  ownerNames?: Record<string, string>;
+  initialCertTarget?: CertificationTargetInit;
   onClose: () => void;
   onCreated: (message: string) => void;
 }
@@ -63,6 +70,8 @@ export function AddRecordModal({
   tab,
   apiClient,
   ownerId,
+  ownerNames = {},
+  initialCertTarget,
   onClose,
   onCreated,
 }: AddRecordModalProps) {
@@ -70,14 +79,34 @@ export function AddRecordModal({
   const queryClient = useQueryClient();
 
   const [partDraft, setPartDraft] = useState<PartDraft>(() => createPartDraft(ownerId));
+  const [supplierLinks, setSupplierLinks] = useState<PartSupplierDraftItem[]>([]);
   const [supplierDraft, setSupplierDraft] = useState<SupplierDraft>(() =>
     createSupplierDraft(ownerId),
   );
   const [certificationDraft, setCertificationDraft] = useState<CertificationDraft>(() =>
-    createCertificationDraft(),
+    createCertificationDraft(initialCertTarget),
   );
+  const [pickedNames, setPickedNames] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const activeOwnerId = tab === 'parts' ? partDraft.ownerId : supplierDraft.ownerId;
+  const ownerDisplayQuery = useQuery({
+    queryKey: ['resolveUsers', 'add-record', activeOwnerId],
+    queryFn: () =>
+      client.resolveUsers ? client.resolveUsers([activeOwnerId]) : Promise.resolve({}),
+    enabled:
+      (tab === 'parts' || tab === 'suppliers') &&
+      Boolean(activeOwnerId) &&
+      !ownerNames[activeOwnerId] &&
+      !pickedNames[activeOwnerId] &&
+      Boolean(client.resolveUsers),
+  });
+  const resolvedOwnerNames: Record<string, string> = {
+    ...ownerNames,
+    ...(ownerDisplayQuery.data ?? {}),
+    ...pickedNames,
+  };
 
   const targetParts = useQuery({
     queryKey: registryPartsQueryKey({ limit: 100, purpose: 'certificate-target' }),
@@ -87,7 +116,7 @@ export function AddRecordModal({
   const targetSuppliers = useQuery({
     queryKey: registrySuppliersQueryKey({ limit: 100, purpose: 'certificate-target' }),
     queryFn: () => client.listSuppliers({ limit: 100 }),
-    enabled: tab === 'certifications',
+    enabled: tab === 'certifications' || tab === 'parts',
   });
 
   const partOptions = (targetParts.data?.items ?? []).map((item) => ({
@@ -102,11 +131,26 @@ export function AddRecordModal({
   const mutation = useMutation({
     mutationFn: async () => {
       if (tab === 'parts') {
-        return client.createPart({
+        const createdPart = await client.createPart({
           ...partDraft,
           description: partDraft.description.trim() || undefined,
           idempotencyKey: newRegistryIdempotencyKey('create-part'),
         });
+        const uniqueLinks = supplierLinks.filter(
+          (link, index, list) =>
+            link.supplierId &&
+            list.findIndex((candidate) => candidate.supplierId === link.supplierId) === index,
+        );
+        for (const link of uniqueLinks) {
+          await client.linkSupplier({
+            partId: createdPart.id,
+            supplierId: link.supplierId,
+            role: link.role,
+            status: 'active',
+            idempotencyKey: newRegistryIdempotencyKey('create-part-link'),
+          });
+        }
+        return createdPart;
       }
       if (tab === 'suppliers') {
         return client.createSupplier({
@@ -245,17 +289,97 @@ export function AddRecordModal({
               }
             />
           </Field>
-          <Field label="Owner account ID" htmlFor="registry-part-owner" error={errors.ownerId}>
-            <input
+          <Field label="Owner" htmlFor="registry-part-owner" error={errors.ownerId}>
+            <UserPicker
               id="registry-part-owner"
-              className="cp-registry-input"
+              className="cp-registry-input cp-user-picker-input"
               value={partDraft.ownerId}
-              aria-invalid={Boolean(errors.ownerId)}
-              onChange={(event) =>
-                setPartDraft((draft) => ({ ...draft, ownerId: event.target.value }))
+              displayValue={resolvedOwnerNames[partDraft.ownerId]}
+              placeholder="Search Jira users by name…"
+              searchUsers={client.searchUsers}
+              onChange={(accountId) => setPartDraft((draft) => ({ ...draft, ownerId: accountId }))}
+              onSelectUser={(user) =>
+                setPickedNames((prev) => ({ ...prev, [user.accountId]: user.displayName }))
               }
             />
           </Field>
+          <div className="cp-registry-field">
+            <div className="cp-registry-section-heading-row">
+              <span className="cp-registry-label">Suppliers (optional)</span>
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary"
+                disabled={targetSuppliers.isLoading || supplierOptions.length === 0}
+                onClick={() =>
+                  setSupplierLinks((prev) => [
+                    ...prev,
+                    {
+                      supplierId:
+                        supplierOptions.find(
+                          (opt) => !prev.some((item) => item.supplierId === opt.value),
+                        )?.value ?? '',
+                      role: prev.length === 0 ? 'primary' : 'secondary',
+                    },
+                  ])
+                }
+              >
+                Add supplier
+              </button>
+            </div>
+            {supplierLinks.length === 0 ? (
+              <p className="cp-registry-hint">
+                {targetSuppliers.isLoading
+                  ? 'Loading existing suppliers…'
+                  : supplierOptions.length === 0
+                    ? 'No existing suppliers yet. You can link one after creating suppliers.'
+                    : 'Optionally link one or more existing suppliers to this part.'}
+              </p>
+            ) : (
+              <div className="cp-registry-supplier-link-rows">
+                {supplierLinks.map((link, index) => (
+                  <div key={index} className="cp-registry-supplier-link-row">
+                    <Select
+                      id={`registry-part-supplier-${index}`}
+                      value={link.supplierId}
+                      options={supplierOptions}
+                      placeholder="Select a supplier…"
+                      ariaLabel={`Supplier ${index + 1}`}
+                      onChange={(value) =>
+                        setSupplierLinks((prev) =>
+                          prev.map((item, idx) =>
+                            idx === index ? { ...item, supplierId: value } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <Select
+                      id={`registry-part-supplier-role-${index}`}
+                      value={link.role}
+                      options={PART_SUPPLIER_ROLE_OPTIONS}
+                      ariaLabel={`Supplier ${index + 1} role`}
+                      onChange={(value) =>
+                        setSupplierLinks((prev) =>
+                          prev.map((item, idx) =>
+                            idx === index ? { ...item, role: value as PartSupplierRole } : item,
+                          ),
+                        )
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-ghost"
+                      aria-label={`Remove supplier ${index + 1}`}
+                      onClick={() =>
+                        setSupplierLinks((prev) => prev.filter((_, idx) => idx !== index))
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       ) : null}
 
@@ -305,14 +429,19 @@ export function AddRecordModal({
               }
             />
           </Field>
-          <Field label="Owner account ID" htmlFor="registry-supplier-owner" error={errors.ownerId}>
-            <input
+          <Field label="Owner" htmlFor="registry-supplier-owner" error={errors.ownerId}>
+            <UserPicker
               id="registry-supplier-owner"
-              className="cp-registry-input"
+              className="cp-registry-input cp-user-picker-input"
               value={supplierDraft.ownerId}
-              aria-invalid={Boolean(errors.ownerId)}
-              onChange={(event) =>
-                setSupplierDraft((draft) => ({ ...draft, ownerId: event.target.value }))
+              displayValue={resolvedOwnerNames[supplierDraft.ownerId]}
+              placeholder="Search Jira users by name…"
+              searchUsers={client.searchUsers}
+              onChange={(accountId) =>
+                setSupplierDraft((draft) => ({ ...draft, ownerId: accountId }))
+              }
+              onSelectUser={(user) =>
+                setPickedNames((prev) => ({ ...prev, [user.accountId]: user.displayName }))
               }
             />
           </Field>
