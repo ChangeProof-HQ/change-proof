@@ -4,7 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
 import emptyWorkbenchUrl from '../../../../.assets/illustrations/empty-workbench.svg';
 import { AppShell } from '../../components/AppShell';
-import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
+import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -428,7 +428,7 @@ export function AuditTrail({ apiClient }: AuditTrailProps) {
           ? `Filtered by change ${changeId.trim()}`
           : 'Append-only record of approvals and privileged actions'
       }
-      navItems={PHASE_2_NAV_ITEMS}
+      navItems={FULL_NAV_ITEMS}
     >
       <div className="cp-audit">
         <Toast

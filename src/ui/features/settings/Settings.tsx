@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/AppShell';
-import { PHASE_2_NAV_ITEMS } from '../../components/app-shell-nav';
+import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { CoverageBar } from '../../components/CoverageBar';
 import { Select } from '../../components/Select';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -294,7 +294,7 @@ export function Settings({ apiClient, notificationClient, onExportJson }: Settin
   }
 
   return (
-    <AppShell title="Settings" context={contextLine} navItems={PHASE_2_NAV_ITEMS}>
+    <AppShell title="Settings" context={contextLine} navItems={FULL_NAV_ITEMS}>
       <div className="cp-settings">
         <div className="cp-sr-only" aria-live="polite" aria-atomic="true">
           {announcement}
