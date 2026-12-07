@@ -70,8 +70,8 @@ function runBuild() {
   });
 }
 
-// Start static preview server for forge tunnel (port 5173)
-spawn('npx', ['vite', 'preview', '--port', '5173', '--strictPort'], {
+// Start static preview server for forge tunnel (port 5173, bound to IPv4 + IPv6)
+spawn('npx', ['vite', 'preview', '--host', '--port', '5173', '--strictPort'], {
   stdio: 'inherit',
   shell: true,
 });

@@ -556,10 +556,12 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
         `SELECT COUNT(*) AS total FROM part_record WHERE ${clause}`,
         params,
       );
+      const safeLimit = Math.max(1, Math.min(1000, Math.trunc(filter.limit)));
+      const safeOffset = Math.max(0, Math.trunc(filter.offset));
       const rows = await db.query<PartRow>(
         `SELECT ${PART_SELECT} FROM part_record WHERE ${clause}
-         ORDER BY part_number ASC LIMIT ? OFFSET ?`,
-        [...params, filter.limit, filter.offset],
+         ORDER BY part_number ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        params,
       );
       return {
         items: rows.rows.map(mapPartRow),
@@ -686,10 +688,12 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
         `SELECT COUNT(*) AS total FROM supplier_record WHERE ${clause}`,
         params,
       );
+      const safeLimit = Math.max(1, Math.min(1000, Math.trunc(filter.limit)));
+      const safeOffset = Math.max(0, Math.trunc(filter.offset));
       const rows = await db.query<SupplierRow>(
         `SELECT ${SUPPLIER_SELECT} FROM supplier_record WHERE ${clause}
-         ORDER BY supplier_code ASC LIMIT ? OFFSET ?`,
-        [...params, filter.limit, filter.offset],
+         ORDER BY supplier_code ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        params,
       );
       return {
         items: rows.rows.map(mapSupplierRow),
@@ -924,10 +928,12 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
         `SELECT COUNT(*) AS total FROM certification_record WHERE ${clause}`,
         params,
       );
+      const safeLimit = Math.max(1, Math.min(1000, Math.trunc(filter.limit)));
+      const safeOffset = Math.max(0, Math.trunc(filter.offset));
       const rows = await db.query<CertificationRow>(
         `SELECT ${CERTIFICATION_SELECT} FROM certification_record WHERE ${clause}
-         ORDER BY expires_at ASC, certificate_number ASC LIMIT ? OFFSET ?`,
-        [...params, filter.limit, filter.offset],
+         ORDER BY expires_at ASC, certificate_number ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+        params,
       );
       return {
         items: rows.rows.map(mapCertificationRow),
