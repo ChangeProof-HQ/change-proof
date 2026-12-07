@@ -3174,7 +3174,11 @@ export function ChangeWorkspace({
             onRenew={(certification) => setRenewingCert(certification)}
             onNotify={(message) => {
               setRegistryNotice(message);
+              void invalidateRegistryWrites(queryClient);
               void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+              if (!isOffline && !isOrphaned) {
+                calculateCoverageMutation.mutate();
+              }
             }}
           />
         ) : null}
@@ -3190,6 +3194,9 @@ export function ChangeWorkspace({
               setRegistryNotice(message);
               void invalidateRegistryWrites(queryClient);
               void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+              if (!isOffline && !isOrphaned && !isScanRunning) {
+                startScanMutation.mutate();
+              }
             }}
           />
         ) : null}
@@ -3204,6 +3211,9 @@ export function ChangeWorkspace({
               setRegistryNotice('Renewed certificate recorded.');
               void invalidateRegistryWrites(queryClient);
               void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+              if (!isOffline && !isOrphaned && !isScanRunning) {
+                startScanMutation.mutate();
+              }
             }}
           />
         ) : null}
