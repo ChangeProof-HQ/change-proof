@@ -117,6 +117,8 @@ export function Registry({ apiClient }: RegistryProps) {
   const [addOpen, setAddOpen] = useState(false);
   const [addCertTarget, setAddCertTarget] = useState<CertificationTargetInit | null>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement | null>(null);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
   const [selectedCertificationId, setSelectedCertificationId] = useState<string | null>(null);
@@ -380,6 +382,26 @@ export function Registry({ apiClient }: RegistryProps) {
   const expiredCount = watchlist.filter((item) => item.status === 'expired').length;
   const missingCount = watchlist.filter((item) => item.status === 'missing').length;
   const attentionCount = expiringCount + expiredCount + missingCount;
+
+  useEffect(() => {
+    if (!actionsMenuOpen) return;
+    function handleOutsideClick(event: MouseEvent) {
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) {
+        setActionsMenuOpen(false);
+      }
+    }
+    function handleEscape(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setActionsMenuOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [actionsMenuOpen]);
 
   function retryActive() {
     if (tab === 'certifications') {
@@ -703,19 +725,9 @@ export function Registry({ apiClient }: RegistryProps) {
                 />
               ) : undefined
             }
-            onExport={() => void handleExport()}
-            exportLabel={exporting ? 'Exporting…' : 'Export CSV'}
-            exportDisabled={exporting || activeRows.length === 0}
             resultCountText={resultCountText}
             extraActions={
               <>
-                <button
-                  type="button"
-                  className="cp-btn cp-btn-secondary"
-                  onClick={() => setImportOpen(true)}
-                >
-                  Import CSV
-                </button>
                 <button
                   type="button"
                   className="cp-btn cp-btn-primary"
@@ -723,6 +735,49 @@ export function Registry({ apiClient }: RegistryProps) {
                 >
                   Add {TAB_NOUN[tab]}
                 </button>
+                <div className="cp-registry-more-wrap" ref={actionsMenuRef}>
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary cp-registry-more-trigger"
+                    aria-haspopup="menu"
+                    aria-expanded={actionsMenuOpen}
+                    onClick={() => setActionsMenuOpen((open) => !open)}
+                  >
+                    <span>Actions</span>
+                    <SemanticIcon name="chevron-down" size="sm" />
+                  </button>
+                  {actionsMenuOpen ? (
+                    <div
+                      role="menu"
+                      aria-label="Registry bulk and export actions"
+                      className="cp-registry-more-menu"
+                    >
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="cp-registry-more-item"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          setImportOpen(true);
+                        }}
+                      >
+                        Bulk upload (CSV)
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="cp-registry-more-item"
+                        disabled={exporting || activeRows.length === 0}
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          void handleExport();
+                        }}
+                      >
+                        {exporting ? 'Downloading…' : 'Download CSV'}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
               </>
             }
           />

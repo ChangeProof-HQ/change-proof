@@ -625,7 +625,8 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
 
     renderRegistry(apiClient);
     await screen.findByText('No parts in the registry yet');
-    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Bulk upload (CSV)' }));
 
     const modal = await screen.findByRole('dialog', { name: 'Import parts' });
     fireEvent.change(within(modal).getByLabelText('CSV rows'), {
@@ -698,7 +699,8 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
 
     renderRegistry(apiClient);
     await screen.findByText('No parts in the registry yet');
-    await user.click(screen.getByRole('button', { name: 'Import CSV' }));
+    await user.click(screen.getByRole('button', { name: 'Actions' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Bulk upload (CSV)' }));
     const modal = await screen.findByRole('dialog', { name: 'Import parts' });
 
     const rows = ['partNumber,name,ownerId'];
