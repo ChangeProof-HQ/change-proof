@@ -66,6 +66,12 @@ export interface RegistryProps {
 const PAGE_SIZE = 25;
 const WATCHLIST_LIMIT = 500;
 
+const TAB_PLURAL_NOUN: Record<RegistryTab, string> = {
+  parts: 'parts',
+  suppliers: 'suppliers',
+  certifications: 'certificates',
+};
+
 const TAB_NOUN: Record<RegistryTab, string> = {
   parts: 'part',
   suppliers: 'supplier',
@@ -761,7 +767,7 @@ export function Registry({ apiClient }: RegistryProps) {
                           setImportOpen(true);
                         }}
                       >
-                        Bulk upload (CSV)
+                        Add multiple {TAB_PLURAL_NOUN[tab]}
                       </button>
                       <button
                         type="button"
@@ -773,7 +779,7 @@ export function Registry({ apiClient }: RegistryProps) {
                           void handleExport();
                         }}
                       >
-                        {exporting ? 'Downloading…' : 'Download CSV'}
+                        {exporting ? 'Downloading…' : 'Download records'}
                       </button>
                     </div>
                   ) : null}
