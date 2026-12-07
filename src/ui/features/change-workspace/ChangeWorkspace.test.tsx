@@ -980,6 +980,74 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       expect(bar).toHaveAttribute('aria-valuetext', '7 candidates discovered so far');
     });
 
+    it('shows the 4-stage live checklist and collapsible post-scan details', async () => {
+      const user = userEvent.setup();
+      const completedSteps = [
+        {
+          key: 'direct' as const,
+          label: 'Jira & Confluence links',
+          status: 'completed' as const,
+          count: 2,
+          detail: '2 linked artifacts',
+        },
+        {
+          key: 'graph' as const,
+          label: 'Teamwork Graph',
+          status: 'completed' as const,
+          count: 1,
+          detail: '1 related item',
+        },
+        {
+          key: 'registry' as const,
+          label: 'Supply Chain Registry',
+          status: 'completed' as const,
+          count: 2,
+          detail: '2 records traced',
+        },
+        {
+          key: 'probing' as const,
+          label: 'Access & readability check',
+          status: 'completed' as const,
+          count: 5,
+          detail: '5 artifacts checked',
+        },
+      ];
+
+      const client = createMockClient({
+        getScanStatus: vi.fn().mockResolvedValue({
+          run: {
+            id: 'run-2',
+            changeId: 'chg-1',
+            status: 'complete',
+            scannerVersion: '1.0.0',
+            artifactCount: 5,
+            decidedCount: 0,
+            gapCount: 0,
+            coveragePercent: 0,
+            triggeredBy: 'acc-maya',
+            createdAt: '2026-05-01T10:05:00.000Z',
+          },
+          progress: {
+            cursor: 5,
+            totalCandidates: 5,
+            discoveredCount: 5,
+            partialReasons: [],
+            stage: 'computing',
+            steps: completedSteps,
+          },
+        }),
+      });
+
+      renderChangeWorkspace(client);
+      expect(await screen.findByText('Scan complete')).toBeInTheDocument();
+      expect(screen.queryByRole('list', { name: 'Impact scan steps' })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Scan details' }));
+      const stepsList = await screen.findByRole('list', { name: 'Impact scan steps' });
+      expect(within(stepsList).getByText('Jira & Confluence links')).toBeInTheDocument();
+      expect(within(stepsList).getByText('5 artifacts checked')).toBeInTheDocument();
+    });
+
     it('warns when the implementation date is in the past', async () => {
       renderChangeWorkspace(
         createMockClient({

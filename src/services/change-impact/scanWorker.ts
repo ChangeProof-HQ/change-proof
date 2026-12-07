@@ -8,10 +8,52 @@ import type {
   ReadabilityProbePort,
   RegistryDiscoveryPort,
   ScanBatchEventPayload,
+  ScanProgressState,
   ScanProgressStorePort,
+  ScanStepProgress,
   ServiceLogger,
   SqlDatabase,
 } from './types';
+
+export function createInitialScanSteps(hasPart: boolean): ScanStepProgress[] {
+  return [
+    {
+      key: 'direct',
+      label: 'Jira & Confluence links',
+      status: 'running',
+      detail: 'Checking issue & page links…',
+    },
+    {
+      key: 'graph',
+      label: 'Teamwork Graph',
+      status: 'running',
+      detail: 'Querying graph relationships…',
+    },
+    {
+      key: 'registry',
+      label: 'Supply Chain Registry',
+      status: hasPart ? 'running' : 'skipped',
+      detail: hasPart ? 'Tracing part, suppliers & certificates…' : 'No linked part on change',
+    },
+    {
+      key: 'probing',
+      label: 'Access & readability check',
+      status: 'pending',
+      detail: 'Waiting for discovery…',
+    },
+  ];
+}
+
+function upsertScanStep(
+  steps: ScanStepProgress[],
+  patch: ScanStepProgress,
+): ScanStepProgress[] {
+  const index = steps.findIndex((step) => step.key === patch.key);
+  if (index === -1) {
+    return [...steps, patch];
+  }
+  return steps.map((step, idx) => (idx === index ? patch : step));
+}
 
 export const SCAN_BATCH_SIZE = 100;
 export const SCANNER_VERSION = '1.0.0';
@@ -138,7 +180,7 @@ export async function executeScanBatch(
     let progress = await deps.scanProgress.get(progressKey);
     const nowIso = deps.now();
 
-    if (!progress) {
+    if (!progress || progress.stage === 'discovering') {
       const existingArtifacts = await deps.repo.listAllImpactArtifacts(payload.cloudId, change.id);
       const existingByKey = new Map(
         existingArtifacts.map((artifact) => [
@@ -147,23 +189,97 @@ export async function executeScanBatch(
         ]),
       );
 
+      let liveSteps = progress?.steps
+        ? [...progress.steps]
+        : createInitialScanSteps(Boolean(change.partId));
+      let liveDiscovered = 0;
+      const startedAt = progress?.startedAt ?? nowIso;
+      let progressWriteChain = Promise.resolve();
+      const flushLiveDiscovery = (patch: ScanStepProgress, addedCount: number) => {
+        liveSteps = upsertScanStep(liveSteps, patch);
+        liveDiscovered += addedCount;
+        const snapshotSteps = [...liveSteps];
+        const snapshotCount = liveDiscovered;
+        progressWriteChain = progressWriteChain.then(() =>
+          deps.scanProgress.set(
+            progressKey,
+            {
+              runId: run.id,
+              changeId: change.id,
+              scannerVersion: payload.scannerVersion,
+              mode: payload.mode ?? 'full',
+              stage: 'discovering',
+              cursor: 0,
+              totalCandidates: 0,
+              discoveredCount: snapshotCount,
+              partialReasons: [],
+              candidates: [],
+              steps: snapshotSteps,
+              leaseOwner: payload.correlationId,
+              leaseExpiresAt: new Date(Date.parse(nowIso) + DEFAULT_LEASE_MS).toISOString(),
+              updatedAt: deps.now(),
+              startedAt,
+              etaSeconds: null,
+            },
+            PROGRESS_TTL_SECONDS,
+          ),
+        );
+      };
+
       const [directCandidates, graphResult, registryResult] = await Promise.all([
-        deps.discovery.discoverDirectLinks(
-          { correlationId: payload.correlationId },
-          {
-            changeId: change.id,
-            jiraIssueKey: change.jiraIssueKey,
-            partId: change.partId,
-          },
-        ),
-        deps.discovery.discoverGraphLinks(
-          { correlationId: payload.correlationId },
-          {
-            changeId: change.id,
-            jiraIssueKey: change.jiraIssueKey,
-          },
-        ),
-        change.partId && deps.registryDiscovery
+        deps.discovery
+          .discoverDirectLinks(
+            { correlationId: payload.correlationId },
+            {
+              changeId: change.id,
+              jiraIssueKey: change.jiraIssueKey,
+              partId: change.partId,
+            },
+          )
+          .then((items) => {
+            flushLiveDiscovery(
+              {
+                key: 'direct',
+                label: 'Jira & Confluence links',
+                status: 'completed',
+                count: items.length,
+                detail:
+                  items.length === 0
+                    ? 'No direct links found'
+                    : `${items.length} linked ${items.length === 1 ? 'artifact' : 'artifacts'}`,
+              },
+              items.length,
+            );
+            return items;
+          }),
+        deps.discovery
+          .discoverGraphLinks(
+            { correlationId: payload.correlationId },
+            {
+              changeId: change.id,
+              jiraIssueKey: change.jiraIssueKey,
+            },
+          )
+          .then((res) => {
+            flushLiveDiscovery(
+              {
+                key: 'graph',
+                label: 'Teamwork Graph',
+                status: res.partial ? 'warning' : 'completed',
+                count: res.candidates.length,
+                detail: res.partial
+                  ? res.missingScopes.length > 0
+                    ? 'Missing scope — partial results'
+                    : 'Unavailable — partial results'
+                  : res.candidates.length === 0
+                    ? 'No indirect items found'
+                    : `${res.candidates.length} related ${res.candidates.length === 1 ? 'item' : 'items'}`,
+              },
+              res.candidates.length,
+            );
+            return res;
+          }),
+        (change.partId && deps.registryDiscovery
           ? deps.registryDiscovery.discoverForPart(
               { cloudId: payload.cloudId, correlationId: payload.correlationId },
               {
@@ -178,8 +294,35 @@ export async function executeScanBatch(
               candidates: [],
               missingSupplier: false,
               missingCertification: false,
-            }),
+            })
+        ).then((res) => {
+          flushLiveDiscovery(
+            !change.partId
+              ? {
+                  key: 'registry',
+                  label: 'Supply Chain Registry',
+                  status: 'skipped',
+                  count: 0,
+                  detail: 'No linked part on change',
+                }
+              : {
+                  key: 'registry',
+                  label: 'Supply Chain Registry',
+                  status: res.missingSupplier || res.missingCertification ? 'warning' : 'completed',
+                  count: res.candidates.length,
+                  detail: res.missingSupplier
+                    ? `${res.candidates.length} traced · no active supplier`
+                    : res.missingCertification
+                      ? `${res.candidates.length} traced · missing certification`
+                      : `${res.candidates.length} ${res.candidates.length === 1 ? 'record' : 'records'} traced`,
+                },
+            res.candidates.length,
+          );
+          return res;
+        }),
       ]);
+
+      await progressWriteChain;
 
       const merged = mergeAndSortCandidates(
         [...directCandidates, ...registryResult.candidates],
@@ -218,6 +361,17 @@ export async function executeScanBatch(
         }
       }
 
+      const probingInitialSteps = upsertScanStep(liveSteps, {
+        key: 'probing',
+        label: 'Access & readability check',
+        status: candidatesToProcess.length === 0 ? 'completed' : 'running',
+        count: 0,
+        detail:
+          candidatesToProcess.length === 0
+            ? 'No artifacts to verify'
+            : `Checking 0 of ${candidatesToProcess.length}…`,
+      });
+
       progress = {
         runId: run.id,
         changeId: change.id,
@@ -234,10 +388,11 @@ export async function executeScanBatch(
           missingSupplier: registryResult.missingSupplier,
           missingCertification: registryResult.missingCertification,
         },
+        steps: probingInitialSteps,
         leaseOwner: payload.correlationId,
         leaseExpiresAt: new Date(Date.parse(nowIso) + DEFAULT_LEASE_MS).toISOString(),
         updatedAt: nowIso,
-        startedAt: nowIso,
+        startedAt,
         etaSeconds: null,
       };
 
@@ -414,8 +569,40 @@ export async function executeScanBatch(
 
     // Advance KVS checkpoint strictly after SQL transaction commits.
     if (isFinished) {
-      await deps.scanProgress.delete(progressKey);
+      const completedSteps = upsertScanStep(
+        progress.steps ?? createInitialScanSteps(Boolean(change.partId)),
+        {
+          key: 'probing',
+          label: 'Access & readability check',
+          status: 'completed',
+          count: progress.totalCandidates,
+          detail:
+            progress.totalCandidates === 0
+              ? 'No artifacts to verify'
+              : `${progress.totalCandidates} ${progress.totalCandidates === 1 ? 'artifact' : 'artifacts'} verified`,
+        },
+      );
+      const completedProgress: ScanProgressState = {
+        ...progress,
+        stage: 'computing',
+        cursor: nextCursor,
+        discoveredCount: progress.discoveredCount || progress.totalCandidates,
+        steps: completedSteps,
+        etaSeconds: 0,
+        updatedAt: commitTime,
+      };
+      await deps.scanProgress.set(progressKey, completedProgress, PROGRESS_TTL_SECONDS);
     } else {
+      const probingSteps = upsertScanStep(
+        progress.steps ?? createInitialScanSteps(Boolean(change.partId)),
+        {
+          key: 'probing',
+          label: 'Access & readability check',
+          status: 'running',
+          count: nextCursor,
+          detail: `${nextCursor} of ${progress.totalCandidates} checked…`,
+        },
+      );
       await deps.scanProgress.set(
         progressKey,
         {
@@ -423,6 +610,7 @@ export async function executeScanBatch(
           stage: 'probing',
           cursor: nextCursor,
           discoveredCount: progress.totalCandidates,
+          steps: probingSteps,
           etaSeconds,
           updatedAt: commitTime,
         },

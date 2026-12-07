@@ -71,6 +71,7 @@ import {
   type ImpactArtifact,
   type ManualArtifactDraft,
   type ResolveCoverageGapInput,
+  type ScanStepProgress,
   type StartScanResponse,
   type UpdateArtifactDispositionInput,
   type UpdateChangeInput,
@@ -158,6 +159,98 @@ const REGISTER_FILTER_OPTIONS = [
  * Change Workspace screen (/changes/:issueKey, FEAT-001, FEAT-002, FEAT-003,
  * 02-change-workspace.md, NFR-001, NFR-004, NFR-031, NFR-034).
  */
+function formatArtifactSourceLabel(artifact: ImpactArtifact): string {
+  if (artifact.source === 'manual') {
+    return 'Added manually';
+  }
+  if (artifact.source === 'graph_scan') {
+    return 'Teamwork Graph';
+  }
+  if (
+    artifact.artifactType === 'part_record' ||
+    artifact.artifactType === 'supplier_record' ||
+    artifact.artifactType === 'certification_record'
+  ) {
+    return 'Via Registry';
+  }
+  return 'Direct link';
+}
+
+function buildFallbackScanSteps(
+  hasPart: boolean,
+  stage: 'discovering' | 'probing' | 'computing',
+  cursor: number,
+  totalCandidates: number,
+): ScanStepProgress[] {
+  const discoveryDone = stage !== 'discovering';
+  const probingDone = stage === 'computing';
+  return [
+    {
+      key: 'direct',
+      label: 'Jira & Confluence links',
+      status: discoveryDone ? 'completed' : 'running',
+      detail: discoveryDone ? 'Links checked' : 'Checking issue & page links…',
+    },
+    {
+      key: 'graph',
+      label: 'Teamwork Graph',
+      status: discoveryDone ? 'completed' : 'running',
+      detail: discoveryDone ? 'Graph checked' : 'Querying graph relationships…',
+    },
+    {
+      key: 'registry',
+      label: 'Supply Chain Registry',
+      status: !hasPart ? 'skipped' : discoveryDone ? 'completed' : 'running',
+      detail: !hasPart
+        ? 'No linked part on change'
+        : discoveryDone
+          ? 'Registry checked'
+          : 'Tracing part, suppliers & certificates…',
+    },
+    {
+      key: 'probing',
+      label: 'Access & readability check',
+      status: probingDone ? 'completed' : stage === 'probing' ? 'running' : 'pending',
+      detail: probingDone
+        ? `${totalCandidates} checked`
+        : stage === 'probing'
+          ? `${cursor} of ${totalCandidates} checked…`
+          : 'Waiting for discovery…',
+    },
+  ];
+}
+
+function renderScanStepList(steps: ScanStepProgress[]) {
+  return (
+    <ul className="cp-scan-steps" aria-label="Impact scan steps">
+      {steps.map((step) => (
+        <li key={step.key} className={`cp-scan-step cp-scan-step--${step.status}`}>
+          <span className="cp-scan-step-left">
+            {step.status === 'running' ? (
+              <span className="cp-scan-step-spinner" aria-hidden="true" />
+            ) : (
+              <span className={`cp-scan-step-icon cp-scan-step-icon--${step.status}`}>
+                <SemanticIcon
+                  name={
+                    step.status === 'completed'
+                      ? 'disposition'
+                      : step.status === 'warning'
+                        ? 'warning'
+                        : 'clock'
+                  }
+                  size="sm"
+                />
+              </span>
+            )}
+            <span className="cp-scan-step-label">{step.label}</span>
+          </span>
+          {step.detail ? <span className="cp-scan-step-detail">{step.detail}</span> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function ChangeWorkspace({
   apiClient,
   issueKeyOverride,
@@ -208,6 +301,7 @@ export function ChangeWorkspace({
     input: UpdateArtifactDispositionInput;
   } | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
+  const [scanDetailsOpen, setScanDetailsOpen] = useState(false);
 
   const [isManualModalOpen, setIsManualModalOpen] = useState(false);
   const [manualDraft, setManualDraft] = useState<ManualArtifactDraft>(
@@ -295,7 +389,9 @@ export function ChangeWorkspace({
   const scanStatusQuery = useQuery({
     queryKey: scanStatusQueryKey(changeId, activeRunId),
     queryFn: () => client.getScanStatus(changeId, activeRunId),
-    enabled: Boolean(change) && (Boolean(activeRunId) || change?.status === 'scanning'),
+    enabled:
+      Boolean(change) &&
+      (Boolean(activeRunId) || change?.status === 'scanning' || Boolean(change?.lastScanAt)),
     ...scanStatusPollOptions,
   });
 
@@ -361,11 +457,18 @@ export function ChangeWorkspace({
           : `~${Math.floor(etaSeconds / 60)}m ${etaSeconds % 60}s remaining`
       : 'Estimating time remaining…';
 
+  const prevScanStatusRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial')) {
+    const prev = prevScanStatusRef.current;
+    prevScanStatusRef.current = scanRun?.status;
+    if (
+      scanRun &&
+      (scanRun.status === 'complete' || scanRun.status === 'partial') &&
+      (prev === 'queued' || prev === 'running' || (Boolean(activeRunId) && prev === undefined))
+    ) {
       void invalidateArtifactWrites(queryClient, { issueKey, changeId });
     }
-  }, [scanRun?.status, changeId, issueKey, queryClient, scanRun]);
+  }, [scanRun?.status, activeRunId, changeId, issueKey, queryClient, scanRun]);
 
   const scanAnnouncement =
     scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial')
@@ -1193,32 +1296,34 @@ export function ChangeWorkspace({
               </div>
             ) : null}
 
-            {isPartialScan ? (
-              <div className="cp-change-banner cp-change-banner--warning" role="status">
-                <div className="cp-change-banner-body">
-                  <p className="cp-change-banner-title">Partial impact scan</p>
-                  <p className="cp-change-banner-text">
-                    Teamwork Graph was unavailable. Direct Jira and Confluence links were scanned;
-                    review for any missing indirect links.
-                  </p>
-                </div>
-              </div>
-            ) : null}
-
             {isScanRunning && scanRun ? (
               <div
-                className="cp-change-banner cp-change-banner--info"
+                className="cp-change-banner cp-scan-live-card"
                 role="status"
                 aria-live="polite"
                 data-testid="scan-progress"
               >
-                <div className="cp-change-banner-body" style={{ width: '100%' }}>
-                  <p className="cp-change-banner-title" data-testid="scan-stage-indicator">
-                    {scanStageText}
-                  </p>
+                <div className="cp-change-banner-body cp-scan-card-body">
+                  <div className="cp-scan-card-header">
+                    <p className="cp-change-banner-title" data-testid="scan-stage-indicator">
+                      {scanStageText}
+                    </p>
+                    <span className="cp-scan-eta-pill" data-testid="scan-eta-indicator">
+                      {etaText}
+                    </span>
+                  </div>
                   <p className="cp-change-banner-text">
                     Status: {formatLabel(scanRun.status)} · {stageDetailText}
                   </p>
+                  {renderScanStepList(
+                    progress?.steps ??
+                      buildFallbackScanSteps(
+                        Boolean(change.partId),
+                        scanStage,
+                        cursor,
+                        totalCandidates,
+                      ),
+                  )}
                   <div className="cp-scan-progress-container" data-testid="scan-progress-container">
                     {/* NFR-031: the progress element carries the semantic role; the value is
                         percent-based so aria-valuenow stays valid, with the candidate counts as
@@ -1242,7 +1347,6 @@ export function ChangeWorkspace({
                             ? `${cursor} of ${totalCandidates} candidates checked (${progressPercent}%)`
                             : `${discoveredCount} candidates discovered so far`}
                         </span>
-                        <span data-testid="scan-eta-indicator">{etaText}</span>
                       </div>
                       <div className="cp-scan-progress-track">
                         <div
@@ -1255,6 +1359,65 @@ export function ChangeWorkspace({
                       </div>
                     </div>
                   </div>
+                </div>
+              </div>
+            ) : (isPartialScan ||
+                (scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial'))) &&
+              (progress?.steps?.length || isPartialScan || activeRunId) ? (
+              <div
+                className={`cp-change-banner ${
+                  isPartialScan ? 'cp-change-banner--warning' : 'cp-scan-summary-bar'
+                }`}
+                role="status"
+              >
+                <div className="cp-change-banner-body cp-scan-card-body">
+                  <div className="cp-scan-summary-top">
+                    <div className="cp-scan-summary-title-row">
+                      <span
+                        className={`cp-scan-step-icon cp-scan-step-icon--${
+                          isPartialScan ? 'warning' : 'completed'
+                        }`}
+                      >
+                        <SemanticIcon
+                          name={isPartialScan ? 'warning' : 'disposition'}
+                          size="sm"
+                        />
+                      </span>
+                      <p className="cp-change-banner-title">
+                        {isPartialScan ? 'Partial impact scan' : 'Scan complete'}
+                      </p>
+                      <span className="cp-scan-summary-meta">
+                        {isPartialScan && !(progress?.steps?.length ?? 0)
+                          ? 'Teamwork Graph was unavailable. Direct Jira and Confluence links were scanned; review for any missing indirect links.'
+                          : `${scanRun?.artifactCount ?? artifactsTotal} ${
+                              (scanRun?.artifactCount ?? artifactsTotal) === 1
+                                ? 'artifact'
+                                : 'artifacts'
+                            }${
+                              progress?.steps?.length
+                                ? ` · ${progress.steps
+                                    .filter((s) => s.key !== 'probing' && s.status !== 'skipped')
+                                    .map((s) => `${s.label}: ${s.count ?? 0}`)
+                                    .join(' · ')}`
+                                : ''
+                            }`}
+                      </span>
+                    </div>
+                    {progress?.steps?.length ? (
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn-ghost cp-change-row-btn"
+                        aria-expanded={scanDetailsOpen}
+                        onClick={() => setScanDetailsOpen((open) => !open)}
+                      >
+                        <span>Scan details</span>
+                        <SemanticIcon name="chevron-down" size="sm" />
+                      </button>
+                    ) : null}
+                  </div>
+                  {scanDetailsOpen && progress?.steps?.length
+                    ? renderScanStepList(progress.steps)
+                    : null}
                 </div>
               </div>
             ) : null}
@@ -1653,6 +1816,9 @@ export function ChangeWorkspace({
                                     )}
                                     <span className="cp-change-type-tag">
                                       {formatLabel(artifact.artifactType)}
+                                    </span>
+                                    <span className="cp-change-source-tag">
+                                      {formatArtifactSourceLabel(artifact)}
                                     </span>
                                     {artifact.accessStatusSource === 'drift_check' ? (
                                       <StatusBadge
