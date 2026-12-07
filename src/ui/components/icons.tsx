@@ -1,5 +1,6 @@
 import type { ComponentType } from 'react';
 import type { NewCoreIconProps } from '@atlaskit/icon/types';
+import AddIcon from '@atlaskit/icon/core/add';
 import ChartBarIcon from '@atlaskit/icon/core/chart-bar';
 import CheckCircleIcon from '@atlaskit/icon/core/check-circle';
 import ChevronDownIcon from '@atlaskit/icon/core/chevron-down';
@@ -25,6 +26,7 @@ import SettingsIcon from '@atlaskit/icon/core/settings';
 import ShieldIcon from '@atlaskit/icon/core/shield';
 import StatusInformationIcon from '@atlaskit/icon/core/status-information';
 import TableIcon from '@atlaskit/icon/core/table';
+import UploadIcon from '@atlaskit/icon/core/upload';
 import WarningIcon from '@atlaskit/icon/core/warning';
 import './icons.css';
 
@@ -36,6 +38,8 @@ export type SemanticIconName =
   | 'settings'
   | 'search'
   | 'filter'
+  | 'add'
+  | 'upload'
   | 'download'
   | 'external-link'
   | 'chevron-down'
@@ -75,6 +79,8 @@ const ICON_GLYPHS: Record<SemanticIconName, ComponentType<NewCoreIconProps>> = {
   settings: SettingsIcon,
   search: SearchIcon,
   filter: FilterIcon,
+  add: AddIcon,
+  upload: UploadIcon,
   download: DownloadIcon,
   'external-link': LinkExternalIcon,
   'chevron-down': ChevronDownIcon,

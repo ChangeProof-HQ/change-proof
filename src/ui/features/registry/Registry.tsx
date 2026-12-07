@@ -739,7 +739,8 @@ export function Registry({ apiClient }: RegistryProps) {
                   className="cp-btn cp-btn-primary"
                   onClick={() => setAddOpen(true)}
                 >
-                  Add {TAB_NOUN[tab]}
+                  <SemanticIcon name="add" size="sm" />
+                  <span>Add {TAB_NOUN[tab]}</span>
                 </button>
                 <div className="cp-registry-more-wrap" ref={actionsMenuRef}>
                   <button
@@ -767,7 +768,8 @@ export function Registry({ apiClient }: RegistryProps) {
                           setImportOpen(true);
                         }}
                       >
-                        Add multiple {TAB_PLURAL_NOUN[tab]}
+                        <SemanticIcon name="upload" size="sm" />
+                        <span>Add multiple {TAB_PLURAL_NOUN[tab]}</span>
                       </button>
                       <button
                         type="button"
@@ -779,7 +781,8 @@ export function Registry({ apiClient }: RegistryProps) {
                           void handleExport();
                         }}
                       >
-                        {exporting ? 'Downloading…' : 'Download records'}
+                        <SemanticIcon name="download" size="sm" />
+                        <span>{exporting ? 'Downloading…' : 'Download records'}</span>
                       </button>
                     </div>
                   ) : null}

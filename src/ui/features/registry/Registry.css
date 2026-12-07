@@ -1035,6 +1035,7 @@
 .cp-registry-more-item {
   display: flex;
   align-items: center;
+  gap: var(--space-xs);
   width: 100%;
   padding: var(--space-xs) var(--space-sm);
   border: 0;
