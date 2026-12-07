@@ -642,6 +642,16 @@ describe('ChangeImpactService', () => {
       expect(status.value.run.status).toBe('partial');
       expect(status.value.run.artifactCount).toBe(250);
       expect(status.value.run.gapCount).toBe(1);
+      expect(status.value.progress?.steps?.map((s) => s.key)).toEqual([
+        'direct',
+        'graph',
+        'registry',
+        'probing',
+      ]);
+      expect(status.value.progress?.steps?.find((s) => s.key === 'graph')?.status).toBe('warning');
+      expect(status.value.progress?.steps?.find((s) => s.key === 'probing')?.status).toBe(
+        'completed',
+      );
     }
 
     // Verify NFR-034 redaction on restricted artifact and canonical relationships on ENG-001

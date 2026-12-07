@@ -1048,12 +1048,11 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
         }
       }
       if (!dispatched) {
-        try {
-          await processScanBatch({
-            body: payload,
-            context: { correlationId: payload.correlationId },
-          });
-        } catch (err) {
+        // Run asynchronously so startScan returns immediately and never trips Forge tunnel HTTP timeouts.
+        void processScanBatch({
+          body: payload,
+          context: { correlationId: payload.correlationId },
+        }).catch((err) => {
           const logger = createLogger({
             correlationId: payload.correlationId,
             resolver: 'AsyncScanDispatcher',
@@ -1061,7 +1060,7 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
           logger.warn('Scan batch async dispatch failed', {
             error: err instanceof Error ? err.message : String(err),
           });
-        }
+        });
       }
     },
   };

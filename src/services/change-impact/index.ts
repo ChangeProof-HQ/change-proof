@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import { emitSafely } from '../analytics';
 import { createChangeImpactRepository } from './repository';
-import { executeScanBatch, getScanProgressKey, SCANNER_VERSION } from './scanWorker';
+import {
+  createInitialScanSteps,
+  executeScanBatch,
+  getScanProgressKey,
+  SCANNER_VERSION,
+} from './scanWorker';
 import {
   AddManualArtifactInputSchema,
   CheckChangeDriftInputSchema,
@@ -505,6 +510,29 @@ export function createChangeImpactService(
           );
         });
 
+        await deps.scanProgress.set(
+          getScanProgressKey(data.cloudId, change.id, run.id),
+          {
+            runId: run.id,
+            changeId: change.id,
+            scannerVersion: SCANNER_VERSION,
+            mode: data.mode ?? 'full',
+            stage: 'discovering',
+            cursor: 0,
+            totalCandidates: 0,
+            discoveredCount: 0,
+            partialReasons: [],
+            candidates: [],
+            steps: createInitialScanSteps(Boolean(change.partId)),
+            leaseOwner: data.correlationId,
+            leaseExpiresAt: new Date(Date.parse(createdAt) + 60_000).toISOString(),
+            updatedAt: createdAt,
+            startedAt: createdAt,
+            etaSeconds: null,
+          },
+          24 * 60 * 60,
+        );
+
         await deps.asyncDispatcher.enqueueScanBatch({
           cloudId: data.cloudId,
           accountId: data.accountId,
@@ -665,6 +693,7 @@ export function createChangeImpactService(
                     partialReasons: progress.partialReasons,
                     stage: progress.stage,
                     etaSeconds: progress.etaSeconds,
+                    ...(progress.steps ? { steps: progress.steps } : {}),
                   },
                 }
               : {}),

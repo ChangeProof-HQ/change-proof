@@ -219,6 +219,14 @@ export const GetScanStatusRequestSchema = z
   })
   .strict();
 
+export const ScanStepProgressSchema = z.object({
+  key: z.enum(['direct', 'graph', 'registry', 'probing']),
+  label: z.string(),
+  status: z.enum(['pending', 'running', 'completed', 'warning', 'skipped']),
+  detail: z.string().optional(),
+  count: z.number().int().min(0).optional(),
+});
+
 export const GetScanStatusOutputSchema = z.object({
   run: CoverageRunOutputSchema,
   progress: z
@@ -229,6 +237,7 @@ export const GetScanStatusOutputSchema = z.object({
       partialReasons: z.array(z.string()),
       stage: z.enum(['discovering', 'probing', 'computing']).optional(),
       etaSeconds: z.number().nonnegative().nullable().optional(),
+      steps: z.array(ScanStepProgressSchema).optional(),
     })
     .optional(),
 });

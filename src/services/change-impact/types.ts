@@ -324,6 +324,17 @@ export interface ReadabilityProbePort {
 
 export type ScanStage = 'discovering' | 'probing' | 'computing';
 
+export type ScanStepKey = 'direct' | 'graph' | 'registry' | 'probing';
+export type ScanStepStatus = 'pending' | 'running' | 'completed' | 'warning' | 'skipped';
+
+export interface ScanStepProgress {
+  key: ScanStepKey;
+  label: string;
+  status: ScanStepStatus;
+  detail?: string;
+  count?: number;
+}
+
 export interface ScanProgressState {
   runId: string;
   changeId: string;
@@ -338,6 +349,7 @@ export interface ScanProgressState {
   /** Every discovered `(type, ref)` key for this run, used to mark removals on re-scan. */
   discoveredKeys?: string[];
   registryFindings?: { missingSupplier: boolean; missingCertification: boolean };
+  steps?: ScanStepProgress[];
   leaseOwner: string;
   leaseExpiresAt: string;
   updatedAt: string;
@@ -410,6 +422,9 @@ export interface ScanStatusResult {
     totalCandidates: number;
     discoveredCount: number;
     partialReasons: string[];
+    stage?: ScanStage;
+    etaSeconds?: number | null;
+    steps?: ScanStepProgress[];
   };
 }
 

@@ -372,6 +372,16 @@ export const StartScanResponseSchema = z.object({
 
 export type StartScanResponse = z.infer<typeof StartScanResponseSchema>;
 
+export const ScanStepProgressSchema = z.object({
+  key: z.enum(['direct', 'graph', 'registry', 'probing']),
+  label: z.string(),
+  status: z.enum(['pending', 'running', 'completed', 'warning', 'skipped']),
+  detail: z.string().optional(),
+  count: z.number().int().min(0).optional(),
+});
+
+export type ScanStepProgress = z.infer<typeof ScanStepProgressSchema>;
+
 export const GetScanStatusResponseSchema = z.object({
   run: CoverageRunSchema,
   progress: z
@@ -382,6 +392,7 @@ export const GetScanStatusResponseSchema = z.object({
       partialReasons: z.array(z.string()),
       stage: z.enum(['discovering', 'probing', 'computing']).optional(),
       etaSeconds: z.number().nonnegative().nullable().optional(),
+      steps: z.array(ScanStepProgressSchema).optional(),
     })
     .optional(),
 });
