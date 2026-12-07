@@ -637,10 +637,13 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
 
     async listOpenChangesForSupplier(cloudId, supplierId) {
       const result = await db.query<ChangeRow>(
-        `SELECT DISTINCT c.id, c.jira_issue_key, c.title, c.status
+        `SELECT c.id, c.jira_issue_key, c.title, c.status
          FROM change_record c
-         JOIN part_supplier_link l ON l.cloud_id = c.cloud_id AND l.part_id = c.part_id
-         WHERE l.cloud_id = ? AND l.supplier_id = ? AND c.status NOT IN ('closed', 'orphaned')
+         WHERE c.cloud_id = ? AND c.status NOT IN ('closed', 'orphaned')
+           AND EXISTS (
+             SELECT 1 FROM part_supplier_link l
+             WHERE l.cloud_id = c.cloud_id AND l.part_id = c.part_id AND l.supplier_id = ?
+           )
          ORDER BY c.updated_at DESC LIMIT 50`,
         [cloudId, supplierId],
       );
