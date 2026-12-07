@@ -760,10 +760,21 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
       const data = parsed.data;
       try {
         const result = await repo.listParts(data.cloudId, data);
+        const summaries = await repo.listPartSupplierSummaries(
+          data.cloudId,
+          result.items.map((item) => item.id),
+        );
         return {
           ok: true,
           value: {
-            items: result.items,
+            items: result.items.map((item) => {
+              const summary = summaries.get(item.id);
+              return {
+                ...item,
+                linkedSuppliers: summary?.items ?? [],
+                linkedSupplierCount: summary?.total ?? 0,
+              };
+            }),
             total: result.total,
             limit: data.limit,
             offset: data.offset,
@@ -1099,10 +1110,21 @@ export function createRegistryService(deps: RegistryServiceDependencies): Regist
       const data = parsed.data;
       try {
         const result = await repo.listSuppliers(data.cloudId, data);
+        const summaries = await repo.listSupplierPartSummaries(
+          data.cloudId,
+          result.items.map((item) => item.id),
+        );
         return {
           ok: true,
           value: {
-            items: result.items,
+            items: result.items.map((item) => {
+              const summary = summaries.get(item.id);
+              return {
+                ...item,
+                linkedParts: summary?.items ?? [],
+                linkedPartCount: summary?.total ?? 0,
+              };
+            }),
             total: result.total,
             limit: data.limit,
             offset: data.offset,

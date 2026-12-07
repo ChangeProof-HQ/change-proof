@@ -1548,4 +1548,54 @@ describe('RegistryService', () => {
       expect(flagged.error.code).toBe('FORBIDDEN');
     }
   });
+
+  it('attaches batched linkedSuppliers and linkedParts summaries on listParts and listSuppliers', async () => {
+    const partA = await createPart({ partNumber: 'PN-LIST-A', name: 'Valve Seal' });
+    const partB = await createPart({ partNumber: 'PN-LIST-B', name: 'Bearing Cap' });
+    const supPrimary = await createSupplier({ supplierCode: 'SUP-L1', name: 'Alpha Sealing' });
+    const supAlt = await createSupplier({ supplierCode: 'SUP-L2', name: 'Beta Foundry' });
+
+    await service.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: partA.id,
+      supplierId: supAlt.id,
+      role: 'alternate',
+      status: 'active',
+    });
+    await service.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: partA.id,
+      supplierId: supPrimary.id,
+      role: 'primary',
+      status: 'active',
+    });
+    await service.linkSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partId: partB.id,
+      supplierId: supPrimary.id,
+      role: 'primary',
+      status: 'active',
+    });
+
+    const parts = await service.listParts({ cloudId: CLOUD, limit: 25, offset: 0 });
+    expect(parts.ok).toBe(true);
+    if (parts.ok) {
+      const a = parts.value.items.find((item) => item.id === partA.id);
+      expect(a?.linkedSupplierCount).toBe(2);
+      // Ordered primary first
+      expect(a?.linkedSuppliers?.[0]?.supplierName).toBe('Alpha Sealing');
+      expect(a?.linkedSuppliers?.[1]?.supplierName).toBe('Beta Foundry');
+    }
+
+    const suppliers = await service.listSuppliers({ cloudId: CLOUD, limit: 25, offset: 0 });
+    expect(suppliers.ok).toBe(true);
+    if (suppliers.ok) {
+      const primary = suppliers.value.items.find((item) => item.id === supPrimary.id);
+      expect(primary?.linkedPartCount).toBe(2);
+      expect(primary?.linkedParts?.map((p) => p.partNumber)).toEqual(['PN-LIST-A', 'PN-LIST-B']);
+    }
+  });
 });

@@ -147,6 +147,24 @@ export const StartCsvImportRequestSchema = StartCsvImportInputSchema.omit(Contex
 export const GetCsvImportStatusRequestSchema =
   GetCsvImportStatusInputSchema.omit(ReadContextFields).strict();
 
+export const LinkedSupplierSummaryOutputSchema = z.object({
+  id: z.string().min(1),
+  supplierId: z.string().min(1),
+  supplierCode: z.string().min(1),
+  supplierName: z.string().min(1),
+  role: z.enum(['primary', 'secondary', 'alternate']),
+  status: z.enum(['active', 'inactive']),
+});
+
+export const LinkedPartSummaryOutputSchema = z.object({
+  id: z.string().min(1),
+  partId: z.string().min(1),
+  partNumber: z.string().min(1),
+  partName: z.string().min(1),
+  role: z.enum(['primary', 'secondary', 'alternate']),
+  status: z.enum(['active', 'inactive']),
+});
+
 export const PartRecordOutputSchema = z.object({
   id: z.string().min(1),
   partNumber: z.string().min(1),
@@ -156,6 +174,8 @@ export const PartRecordOutputSchema = z.object({
   ownerId: z.string().min(1),
   jiraIssueKey: z.string().optional(),
   confluencePageId: z.string().optional(),
+  linkedSuppliers: z.array(LinkedSupplierSummaryOutputSchema).optional(),
+  linkedSupplierCount: z.number().int().min(0).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -171,6 +191,8 @@ export const SupplierRecordOutputSchema = z.object({
   confluencePageId: z.string().optional(),
   contactName: z.string().optional(),
   contactEmail: z.string().optional(),
+  linkedParts: z.array(LinkedPartSummaryOutputSchema).optional(),
+  linkedPartCount: z.number().int().min(0).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

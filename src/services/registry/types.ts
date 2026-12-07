@@ -58,6 +58,24 @@ export type DuplicateStrategy = 'merge' | 'link' | 'reject';
 
 export type CsvImportStage = 'queued' | 'running' | 'completed' | 'failed';
 
+export interface LinkedSupplierSummary {
+  id: string;
+  supplierId: string;
+  supplierCode: string;
+  supplierName: string;
+  role: PartSupplierRole;
+  status: PartSupplierLinkStatus;
+}
+
+export interface LinkedPartSummary {
+  id: string;
+  partId: string;
+  partNumber: string;
+  partName: string;
+  role: PartSupplierRole;
+  status: PartSupplierLinkStatus;
+}
+
 export interface PartRecord {
   id: string;
   partNumber: string;
@@ -67,6 +85,8 @@ export interface PartRecord {
   ownerId: string;
   jiraIssueKey?: string;
   confluencePageId?: string;
+  linkedSuppliers?: LinkedSupplierSummary[];
+  linkedSupplierCount?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -82,6 +102,8 @@ export interface SupplierRecord {
   confluencePageId?: string;
   contactName?: string;
   contactEmail?: string;
+  linkedParts?: LinkedPartSummary[];
+  linkedPartCount?: number;
   createdAt: string;
   updatedAt: string;
 }
