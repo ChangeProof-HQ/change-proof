@@ -30,7 +30,11 @@ import { formatLabel } from '../../lib/format';
 import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
 import { startChangedScan as defaultChangedScan } from './drift-scan-client';
 import { useDialogFocus } from './useDialogFocus';
-import { createBridgeChangeWorkspaceClient, type ChangeWorkspaceApiClient } from '../../api/client';
+import {
+  createBridgeChangeWorkspaceClient,
+  createBridgeRegistryClient,
+  type ChangeWorkspaceApiClient,
+} from '../../api/client';
 import {
   agentEnabledQueryKey,
   changeQueryKey,
@@ -41,7 +45,11 @@ import {
   invalidateArtifactWrites,
   invalidateChangesList,
   invalidateCoverageWrites,
+  invalidateRegistryWrites,
   invalidateScanState,
+  registryPartsQueryKey,
+  registrySuppliersQueryKey,
+  registryWatchlistQueryKey,
   resolveUsersQueryKey,
   scanStatusPollOptions,
   scanStatusQueryKey,
@@ -63,6 +71,7 @@ import {
   type ArtifactDisposition,
   type ArtifactRelationship,
   type ArtifactType,
+  type CertificationRecord,
   type ChangeStatus,
   type ChangeType,
   type CoverageGap,
@@ -70,12 +79,19 @@ import {
   type RiskLevel,
   type ImpactArtifact,
   type ManualArtifactDraft,
+  type PartRecord,
   type ResolveCoverageGapInput,
   type ScanStepProgress,
   type StartScanResponse,
   type UpdateArtifactDispositionInput,
   type UpdateChangeInput,
 } from '../../api/schemas';
+import { CertificateDetailDrawer } from '../registry/CertificateDetailDrawer';
+import { LinkSupplierModal } from '../registry/LinkSupplierModal';
+import { PartDetailDrawer } from '../registry/PartDetailDrawer';
+import { RenewCertificateModal } from '../registry/RenewCertificateModal';
+import { SupplierDetailDrawer } from '../registry/SupplierDetailDrawer';
+import '../registry/Registry.css';
 import './ChangeWorkspace.css';
 
 const ARTIFACTS_PAGE_SIZE = 100;
@@ -159,6 +175,14 @@ const REGISTER_FILTER_OPTIONS = [
  * Change Workspace screen (/changes/:issueKey, FEAT-001, FEAT-002, FEAT-003,
  * 02-change-workspace.md, NFR-001, NFR-004, NFR-031, NFR-034).
  */
+function isRegistryArtifactType(artifactType: string): boolean {
+  return (
+    artifactType === 'part_record' ||
+    artifactType === 'supplier_record' ||
+    artifactType === 'certification_record'
+  );
+}
+
 function formatArtifactSourceLabel(artifact: ImpactArtifact): string {
   if (artifact.source === 'manual') {
     return 'Added manually';
@@ -166,11 +190,7 @@ function formatArtifactSourceLabel(artifact: ImpactArtifact): string {
   if (artifact.source === 'graph_scan') {
     return 'Teamwork Graph';
   }
-  if (
-    artifact.artifactType === 'part_record' ||
-    artifact.artifactType === 'supplier_record' ||
-    artifact.artifactType === 'certification_record'
-  ) {
+  if (isRegistryArtifactType(artifact.artifactType)) {
     return 'Via Registry';
   }
   return 'Direct link';
@@ -262,6 +282,10 @@ export function ChangeWorkspace({
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeChangeWorkspaceClient(), [apiClient]);
+  const registryClient = useMemo(
+    () => (apiClient ? null : createBridgeRegistryClient()),
+    [apiClient],
+  );
   const queryClient = useQueryClient();
 
   const [activeTab, setActiveTab] = useState<'register' | 'coverage'>('register');
@@ -323,6 +347,12 @@ export function ChangeWorkspace({
   const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
   const [agentResponse, setAgentResponse] = useState<AgentResponse | undefined>(undefined);
   const [agentApplyError, setAgentApplyError] = useState<string | null>(null);
+  const [drawerPartId, setDrawerPartId] = useState<string | null>(null);
+  const [drawerSupplierId, setDrawerSupplierId] = useState<string | null>(null);
+  const [drawerCertId, setDrawerCertId] = useState<string | null>(null);
+  const [renewingCert, setRenewingCert] = useState<CertificationRecord | null>(null);
+  const [linkingPart, setLinkingPart] = useState<PartRecord | null>(null);
+  const [registryNotice, setRegistryNotice] = useState<string | null>(null);
 
   const [isOffline, setIsOffline] = useState(() =>
     typeof navigator !== 'undefined' ? !navigator.onLine : false,
@@ -417,6 +447,99 @@ export function ChangeWorkspace({
     queryFn: () => client.getCoverageSummary(changeId),
     enabled: Boolean(change),
   });
+
+  const registryPartsQuery = useQuery({
+    queryKey: registryPartsQueryKey({ limit: 200 }),
+    queryFn: () => registryClient!.listParts({ limit: 200 }),
+    enabled: Boolean(registryClient && change),
+  });
+
+  const registrySuppliersQuery = useQuery({
+    queryKey: registrySuppliersQueryKey({ limit: 200 }),
+    queryFn: () => registryClient!.listSuppliers({ limit: 200 }),
+    enabled: Boolean(registryClient && change),
+  });
+
+  const registryWatchlistQuery = useQuery({
+    queryKey: registryWatchlistQueryKey('all'),
+    queryFn: () => registryClient!.getCertificationWatchlist({ limit: 500 }),
+    enabled: Boolean(registryClient && change),
+  });
+
+  const { partLookup, supplierLookup, certLookup, idLabelReplacements } = useMemo(() => {
+    const parts = new Map<string, { id: string; code: string; name: string }>();
+    const suppliers = new Map<string, { id: string; code: string; name: string }>();
+    const certs = new Map<string, { id: string; code: string; title: string }>();
+    const replacements: Array<[string, string]> = [];
+
+    for (const part of registryPartsQuery.data?.items ?? []) {
+      const entry = { id: part.id, code: part.partNumber, name: part.name };
+      parts.set(part.id, entry);
+      parts.set(part.partNumber, entry);
+      replacements.push([part.id, part.partNumber]);
+    }
+    for (const supplier of registrySuppliersQuery.data?.items ?? []) {
+      const entry = { id: supplier.id, code: supplier.supplierCode, name: supplier.name };
+      suppliers.set(supplier.id, entry);
+      suppliers.set(supplier.supplierCode, entry);
+      replacements.push([supplier.id, `${supplier.supplierCode} (${supplier.name})`]);
+    }
+    for (const item of registryWatchlistQuery.data?.items ?? []) {
+      if (!item.certification) {
+        continue;
+      }
+      const cert = item.certification;
+      certs.set(cert.id, {
+        id: cert.id,
+        code: cert.certificateNumber,
+        title: cert.certificateNumber,
+      });
+      replacements.push([cert.id, cert.certificateNumber]);
+    }
+    return {
+      partLookup: parts,
+      supplierLookup: suppliers,
+      certLookup: certs,
+      idLabelReplacements: replacements,
+    };
+  }, [
+    registryPartsQuery.data?.items,
+    registrySuppliersQuery.data?.items,
+    registryWatchlistQuery.data?.items,
+  ]);
+
+  function formatRegistryRef(artifactType: string, ref: string): string {
+    if (artifactType === 'part_record') {
+      return partLookup.get(ref)?.code ?? ref;
+    }
+    if (artifactType === 'supplier_record') {
+      return supplierLookup.get(ref)?.code ?? ref;
+    }
+    if (artifactType === 'certification_record') {
+      return certLookup.get(ref)?.code ?? ref;
+    }
+    return ref;
+  }
+
+  function openRegistryDrawer(artifactType: string, ref: string) {
+    if (artifactType === 'part_record') {
+      setDrawerPartId(partLookup.get(ref)?.id ?? ref);
+    } else if (artifactType === 'supplier_record') {
+      setDrawerSupplierId(supplierLookup.get(ref)?.id ?? ref);
+    } else if (artifactType === 'certification_record') {
+      setDrawerCertId(certLookup.get(ref)?.id ?? ref);
+    }
+  }
+
+  function formatGapDescription(description: string): string {
+    let result = description;
+    for (const [id, label] of idLabelReplacements) {
+      if (id && result.includes(id)) {
+        result = result.split(id).join(label);
+      }
+    }
+    return result;
+  }
 
   const scanRun = scanStatusQuery.data?.run;
   const isScanRunning = scanRun?.status === 'queued' || scanRun?.status === 'running';
@@ -1434,7 +1557,25 @@ export function ChangeWorkspace({
                   <dt>Part</dt>
                   <dd>
                     {change.partId ? (
-                      <span className="cp-change-part-chip">{change.partId}</span>
+                      (() => {
+                        const partInfo = partLookup.get(change.partId);
+                        const partCode = partInfo?.code ?? change.partId;
+                        const partTitle = partInfo ? `${partInfo.code} · ${partInfo.name}` : partCode;
+                        return registryClient ? (
+                          <button
+                            type="button"
+                            className="cp-change-part-chip"
+                            title={`Open ${partTitle}`}
+                            onClick={() => setDrawerPartId(partInfo?.id ?? change.partId ?? null)}
+                          >
+                            {partCode}
+                          </button>
+                        ) : (
+                          <span className="cp-change-part-chip" title={partTitle}>
+                            {partCode}
+                          </span>
+                        );
+                      })()
                     ) : (
                       '—'
                     )}
@@ -1765,7 +1906,20 @@ export function ChangeWorkspace({
                                 <th scope="row" className="cp-change-artifact-cell">
                                   <div className="cp-change-artifact-title-row">
                                     {isAvailable ? (
-                                      artifactHref ? (
+                                      isRegistryArtifactType(artifact.artifactType) ? (
+                                        <button
+                                          type="button"
+                                          className="cp-change-artifact-link"
+                                          onClick={() =>
+                                            openRegistryDrawer(
+                                              artifact.artifactType,
+                                              artifact.artifactRef,
+                                            )
+                                          }
+                                        >
+                                          <span>{artifact.title ?? 'Untitled'}</span>
+                                        </button>
+                                      ) : artifactHref ? (
                                         <a
                                           href={artifactHref}
                                           target="_blank"
@@ -1790,7 +1944,23 @@ export function ChangeWorkspace({
                                     )}
                                   </div>
                                   <div className="cp-change-artifact-meta">
-                                    {artifactHref ? (
+                                    {isRegistryArtifactType(artifact.artifactType) ? (
+                                      <button
+                                        type="button"
+                                        className="cp-change-artifact-link cp-change-ref"
+                                        onClick={() =>
+                                          openRegistryDrawer(
+                                            artifact.artifactType,
+                                            artifact.artifactRef,
+                                          )
+                                        }
+                                      >
+                                        {formatRegistryRef(
+                                          artifact.artifactType,
+                                          artifact.artifactRef,
+                                        )}
+                                      </button>
+                                    ) : artifactHref ? (
                                       <a
                                         href={artifactHref}
                                         target="_blank"
@@ -2117,28 +2287,53 @@ export function ChangeWorkspace({
                                         (item) => item.artifactRef === gap.artifactRef,
                                       )
                                     : undefined;
+                                  const refTrimmed = gap.artifactRef?.trim() ?? '';
                                   const inferredArtifactType =
                                     matchedArtifact?.artifactType ??
-                                    (gap.artifactRef && /^\d+$/.test(gap.artifactRef.trim())
-                                      ? 'confluence_page'
-                                      : gap.artifactRef &&
-                                          /^https?:\/\//i.test(gap.artifactRef.trim())
-                                        ? 'external_link'
-                                        : 'jira_work_item');
-                                  const gapHref = gap.artifactRef
-                                    ? resolveArtifactHref(
-                                        inferredArtifactType,
-                                        gap.artifactRef,
-                                        matchedArtifact?.accessStatus,
-                                        siteUrl,
-                                      )
-                                    : null;
+                                    (refTrimmed && certLookup.has(refTrimmed)
+                                      ? 'certification_record'
+                                      : refTrimmed && supplierLookup.has(refTrimmed)
+                                        ? 'supplier_record'
+                                        : refTrimmed && partLookup.has(refTrimmed)
+                                          ? 'part_record'
+                                          : refTrimmed && /^\d+$/.test(refTrimmed)
+                                            ? 'confluence_page'
+                                            : refTrimmed && /^https?:\/\//i.test(refTrimmed)
+                                              ? 'external_link'
+                                              : 'jira_work_item');
+                                  const isRegistryGap =
+                                    isRegistryArtifactType(inferredArtifactType);
+                                  const gapDisplayRef = gap.artifactRef
+                                    ? formatRegistryRef(inferredArtifactType, gap.artifactRef)
+                                    : '—';
+                                  const gapHref =
+                                    gap.artifactRef && !isRegistryGap
+                                      ? resolveArtifactHref(
+                                          inferredArtifactType,
+                                          gap.artifactRef,
+                                          matchedArtifact?.accessStatus,
+                                          siteUrl,
+                                        )
+                                      : null;
 
                                   return (
                                     <tr key={gap.id}>
                                       <th scope="row">{formatLabel(gap.gapType)}</th>
                                       <td className="cp-change-ref">
-                                        {gapHref ? (
+                                        {gap.artifactRef && isRegistryGap ? (
+                                          <button
+                                            type="button"
+                                            className="cp-change-artifact-link cp-change-ref"
+                                            onClick={() =>
+                                              openRegistryDrawer(
+                                                inferredArtifactType,
+                                                gap.artifactRef!,
+                                              )
+                                            }
+                                          >
+                                            {gapDisplayRef}
+                                          </button>
+                                        ) : gapHref ? (
                                           <a
                                             href={gapHref}
                                             target="_blank"
@@ -2156,10 +2351,10 @@ export function ChangeWorkspace({
                                             />
                                           </a>
                                         ) : (
-                                          (gap.artifactRef ?? '—')
+                                          gapDisplayRef
                                         )}
                                       </td>
-                                      <td>{gap.description}</td>
+                                      <td>{formatGapDescription(gap.description)}</td>
                                       <td>{formatLabel(gap.severity)}</td>
                                       <td>
                                         {gap.status === 'open' ? (
@@ -2941,6 +3136,82 @@ export function ChangeWorkspace({
           onAskQuestion={(q) => askAgentMutation.mutate(q)}
           onApplyFindings={(findings) => applyFindingsMutation.mutate(findings)}
           onClose={() => setIsAgentDrawerOpen(false)}
+        />
+
+        {drawerPartId ? (
+          <PartDetailDrawer
+            partId={drawerPartId}
+            apiClient={registryClient ?? undefined}
+            ownerNames={userNames}
+            onClose={() => setDrawerPartId(null)}
+            onLinkSupplier={(part) => setLinkingPart(part)}
+            onOpenCertification={(certId) => {
+              setDrawerPartId(null);
+              setDrawerCertId(certId);
+            }}
+            onNotify={(message) => setRegistryNotice(message)}
+          />
+        ) : null}
+
+        {drawerSupplierId ? (
+          <SupplierDetailDrawer
+            supplierId={drawerSupplierId}
+            apiClient={registryClient ?? undefined}
+            ownerNames={userNames}
+            onClose={() => setDrawerSupplierId(null)}
+            onOpenCertification={(certId) => {
+              setDrawerSupplierId(null);
+              setDrawerCertId(certId);
+            }}
+          />
+        ) : null}
+
+        {drawerCertId ? (
+          <CertificateDetailDrawer
+            certificationId={drawerCertId}
+            apiClient={registryClient ?? undefined}
+            onClose={() => setDrawerCertId(null)}
+            onRenew={(certification) => setRenewingCert(certification)}
+            onNotify={(message) => {
+              setRegistryNotice(message);
+              void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+            }}
+          />
+        ) : null}
+
+        {linkingPart ? (
+          <LinkSupplierModal
+            partId={linkingPart.id}
+            partLabel={`${linkingPart.partNumber} · ${linkingPart.name}`}
+            apiClient={registryClient ?? undefined}
+            onClose={() => setLinkingPart(null)}
+            onLinked={(message) => {
+              setLinkingPart(null);
+              setRegistryNotice(message);
+              void invalidateRegistryWrites(queryClient);
+              void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+            }}
+          />
+        ) : null}
+
+        {renewingCert ? (
+          <RenewCertificateModal
+            certification={renewingCert}
+            apiClient={registryClient ?? undefined}
+            onClose={() => setRenewingCert(null)}
+            onRenewed={() => {
+              setRenewingCert(null);
+              setRegistryNotice('Renewed certificate recorded.');
+              void invalidateRegistryWrites(queryClient);
+              void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+            }}
+          />
+        ) : null}
+
+        <Toast
+          message={registryNotice}
+          variant="success"
+          onDismiss={() => setRegistryNotice(null)}
         />
       </div>
     </AppShell>
