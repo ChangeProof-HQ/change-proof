@@ -246,6 +246,7 @@
   display: block;
   color: var(--text-muted);
   font-size: var(--text-caption-size);
+  white-space: nowrap;
 }
 
 .cp-registry-external-link {
@@ -957,6 +958,13 @@
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+.cp-registry-applies-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--space-xs);
 }
 

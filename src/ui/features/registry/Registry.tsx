@@ -475,37 +475,40 @@ export function Registry({ apiClient }: RegistryProps) {
     return (
       <tr key={certification?.id ?? `missing-${item.supplierId}`} className={rowClass}>
         <th scope="row" className="cp-registry-row-header">
-          {certification ? (
-            certificationTypeLabel(certification.certificationType)
-          ) : (
-            <button
-              type="button"
-              className="cp-registry-row-link"
-              onClick={() => setSelectedSupplierId(item.supplierId)}
-            >
-              Missing certificate
-            </button>
-          )}
+          <div className="cp-registry-primary-cell">
+            {certification ? (
+              <>
+                <span className="cp-registry-primary-name">
+                  {certificationTypeLabel(certification.certificationType)}
+                </span>
+                <button
+                  type="button"
+                  className="cp-registry-row-link cp-registry-mono"
+                  onClick={() => setSelectedCertificationId(certification.id)}
+                >
+                  {certification.certificateNumber}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="cp-registry-row-link"
+                  onClick={() => setSelectedSupplierId(item.supplierId)}
+                >
+                  No certificate
+                </button>
+                <span className="cp-registry-hint">None</span>
+              </>
+            )}
+          </div>
         </th>
         <td>
-          {certification ? (
-            <button
-              type="button"
-              className="cp-registry-row-link cp-registry-mono"
-              onClick={() => setSelectedCertificationId(certification.id)}
-            >
-              {certification.certificateNumber}
-            </button>
-          ) : (
-            <span className="cp-registry-hint">No certificate on record</span>
-          )}
-        </td>
-        <td>
-          <div className="cp-registry-target-cell">
+          <div className="cp-registry-applies-cell">
+            <span className="cp-registry-target-name">{watchlistTarget(item)}</span>
             <span className={`cp-registry-scope-tag cp-registry-scope-tag--${scopeKind}`}>
               {scopeLabel}
             </span>
-            <span className="cp-registry-target-name">{watchlistTarget(item)}</span>
           </div>
         </td>
         <td>
@@ -569,7 +572,7 @@ export function Registry({ apiClient }: RegistryProps) {
                 className="cp-btn cp-btn-ghost cp-registry-row-btn"
                 onClick={() => setSelectedSupplierId(item.supplierId)}
               >
-                Open supplier
+                Open
               </button>
             </div>
           )}
@@ -706,7 +709,7 @@ export function Registry({ apiClient }: RegistryProps) {
                 ? 'Search part number or name…'
                 : tab === 'suppliers'
                   ? 'Search supplier code or name…'
-                  : 'Search certificate, supplier, or part…'
+                  : 'Search certificates…'
             }
             searchLabel="Search the registry"
             filterOptions={filterOptions}
@@ -1001,8 +1004,7 @@ export function Registry({ apiClient }: RegistryProps) {
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Type</th>
-                    <th scope="col">Certificate number</th>
+                    <th scope="col">Certificate</th>
                     <th scope="col">Applies to</th>
                     <th scope="col">Expires</th>
                     <th scope="col">Status</th>

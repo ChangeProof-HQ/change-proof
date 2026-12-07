@@ -498,7 +498,7 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     const table = screen.getByRole('table');
     expect(within(table).getByText('ISO-EXP-01')).toBeInTheDocument();
     expect(within(table).getByText('IATF-OLD-02')).toBeInTheDocument();
-    expect(within(table).getByText('No certificate on record')).toBeInTheDocument();
+    expect(within(table).getByText('None')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Review expiring' }));
     await waitFor(() => {
@@ -564,7 +564,7 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
 
     renderRegistry(apiClient, '/registry?tab=certifications');
 
-    expect(await screen.findByText('Missing certificate')).toBeInTheDocument();
+    expect(await screen.findByText('No certificate')).toBeInTheDocument();
     const table = screen.getByRole('table');
     expect(within(table).getByRole('button', { name: 'Add certificate' })).toBeInTheDocument();
     expect(within(table).queryByText('Renew certificate')).not.toBeInTheDocument();
@@ -578,9 +578,9 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
 
     fireEvent.change(search, { target: { value: 'ORB-02' } });
     const filtered = await screen.findByRole('table');
-    expect(within(filtered).getByText('Missing certificate')).toBeInTheDocument();
+    expect(within(filtered).getByText('No certificate')).toBeInTheDocument();
 
-    await user.click(within(filtered).getByRole('button', { name: 'Open supplier' }));
+    await user.click(within(filtered).getByRole('button', { name: 'Open' }));
     const drawer = await screen.findByRole('dialog', { name: 'Supplier detail' });
     expect(within(drawer).getByText('ORB-02 · Orbit Castings')).toBeInTheDocument();
     expect(getSupplier).toHaveBeenCalledWith('sup-2');
@@ -1039,7 +1039,7 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     await user.click(screen.getByRole('button', { name: 'Filter by certificate scope' }));
     await user.click(screen.getByRole('option', { name: 'All scopes' }));
 
-    const missingRow = screen.getByRole('button', { name: 'Missing certificate' }).closest('tr')!;
+    const missingRow = screen.getByRole('button', { name: 'No certificate' }).closest('tr')!;
     await user.click(within(missingRow).getByRole('button', { name: 'Add certificate' }));
     const certModal = await screen.findByRole('dialog', { name: 'Add certificate' });
     expect(within(certModal).getByRole('button', { name: 'Certificate scope' })).toHaveTextContent(
