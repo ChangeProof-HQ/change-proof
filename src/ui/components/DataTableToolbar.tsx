@@ -28,6 +28,7 @@ export interface DataTableToolbarProps {
   exportDisabled?: boolean;
   resultCountText?: string;
   extraControls?: ReactNode;
+  extraActions?: ReactNode;
   className?: string;
 }
 
@@ -36,6 +37,7 @@ interface ToolbarActionsProps {
   onExport?: () => void;
   exportLabel?: string;
   exportDisabled?: boolean;
+  extraActions?: ReactNode;
 }
 
 function ToolbarActions({
@@ -43,6 +45,7 @@ function ToolbarActions({
   onExport,
   exportLabel = 'Export',
   exportDisabled = false,
+  extraActions,
 }: ToolbarActionsProps) {
   return (
     <div className="cp-toolbar-actions">
@@ -61,6 +64,7 @@ function ToolbarActions({
           {exportLabel}
         </button>
       ) : null}
+      {extraActions}
     </div>
   );
 }
@@ -87,6 +91,7 @@ export function DataTableToolbar({
   exportDisabled = false,
   resultCountText,
   extraControls,
+  extraActions,
   className,
 }: DataTableToolbarProps) {
   const searchId = useId();
@@ -214,6 +219,7 @@ export function DataTableToolbar({
       onExport={onExport}
       exportLabel={exportLabel}
       exportDisabled={exportDisabled}
+      extraActions={extraActions}
     />
   );
 
