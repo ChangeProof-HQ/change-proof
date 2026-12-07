@@ -223,9 +223,10 @@ function buildFallbackScanSteps(
 function renderScanStepList(steps: ScanStepProgress[]) {
   return (
     <ul className="cp-scan-steps" aria-label="Impact scan steps">
-      {steps.map((step) => (
+      {steps.map((step, index) => (
         <li key={step.key} className={`cp-scan-step cp-scan-step--${step.status}`}>
-          <span className="cp-scan-step-left">
+          <div className="cp-scan-step-top">
+            <span className="cp-scan-step-num">0{index + 1}</span>
             {step.status === 'running' ? (
               <span className="cp-scan-step-spinner" aria-hidden="true" />
             ) : (
@@ -242,8 +243,8 @@ function renderScanStepList(steps: ScanStepProgress[]) {
                 />
               </span>
             )}
-            <span className="cp-scan-step-label">{step.label}</span>
-          </span>
+          </div>
+          <span className="cp-scan-step-label">{step.label}</span>
           {step.detail ? <span className="cp-scan-step-detail">{step.detail}</span> : null}
         </li>
       ))}
@@ -1365,40 +1366,29 @@ export function ChangeWorkspace({
                 (scanRun && (scanRun.status === 'complete' || scanRun.status === 'partial'))) &&
               (progress?.steps?.length || isPartialScan || activeRunId) ? (
               <div
-                className={`cp-change-banner ${
-                  isPartialScan ? 'cp-change-banner--warning' : 'cp-scan-summary-bar'
+                className={`cp-change-banner cp-scan-summary-bar ${
+                  isPartialScan ? 'cp-scan-summary-bar--partial' : 'cp-scan-summary-bar--complete'
                 }`}
                 role="status"
               >
                 <div className="cp-change-banner-body cp-scan-card-body">
                   <div className="cp-scan-summary-top">
                     <div className="cp-scan-summary-title-row">
-                      <span
-                        className={`cp-scan-step-icon cp-scan-step-icon--${
-                          isPartialScan ? 'warning' : 'completed'
-                        }`}
-                      >
-                        <SemanticIcon
-                          name={isPartialScan ? 'warning' : 'disposition'}
-                          size="sm"
-                        />
-                      </span>
-                      <p className="cp-change-banner-title">
-                        {isPartialScan ? 'Partial impact scan' : 'Scan complete'}
-                      </p>
+                      <StatusBadge
+                        status={isPartialScan ? 'unavailable' : 'complete'}
+                        icon={isPartialScan ? 'warning' : 'disposition'}
+                        label={isPartialScan ? 'Partial impact scan' : 'Scan complete'}
+                      />
                       <span className="cp-scan-summary-meta">
                         {isPartialScan && !(progress?.steps?.length ?? 0)
                           ? 'Teamwork Graph was unavailable. Direct Jira and Confluence links were scanned; review for any missing indirect links.'
                           : `${scanRun?.artifactCount ?? artifactsTotal} ${
                               (scanRun?.artifactCount ?? artifactsTotal) === 1
-                                ? 'artifact'
-                                : 'artifacts'
+                                ? 'artifact checked'
+                                : 'artifacts checked'
                             }${
-                              progress?.steps?.length
-                                ? ` · ${progress.steps
-                                    .filter((s) => s.key !== 'probing' && s.status !== 'skipped')
-                                    .map((s) => `${s.label}: ${s.count ?? 0}`)
-                                    .join(' · ')}`
+                              isPartialScan
+                                ? ' · Teamwork Graph scope missing (direct links & Registry checked)'
                                 : ''
                             }`}
                       </span>
@@ -1406,12 +1396,14 @@ export function ChangeWorkspace({
                     {progress?.steps?.length ? (
                       <button
                         type="button"
-                        className="cp-btn cp-btn-ghost cp-change-row-btn"
+                        className="cp-btn cp-btn-ghost cp-change-row-btn cp-scan-details-toggle"
                         aria-expanded={scanDetailsOpen}
                         onClick={() => setScanDetailsOpen((open) => !open)}
                       >
-                        <span>Scan details</span>
-                        <SemanticIcon name="chevron-down" size="sm" />
+                        <span>{scanDetailsOpen ? 'Hide details' : 'Scan details'}</span>
+                        <span className="cp-scan-details-chevron" aria-hidden="true">
+                          <SemanticIcon name="chevron-down" size="sm" />
+                        </span>
                       </button>
                     ) : null}
                   </div>
