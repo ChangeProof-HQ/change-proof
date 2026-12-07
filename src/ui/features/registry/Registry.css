@@ -1082,3 +1082,23 @@
   border-color: var(--text-secondary);
   background-color: var(--surface-secondary);
 }
+
+.cp-registry-cert-indicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--text-caption-size);
+  font-weight: var(--text-body-strong-weight);
+}
+
+.cp-registry-cert-indicator--valid {
+  color: var(--success-700);
+}
+
+.cp-registry-cert-indicator--warning {
+  color: var(--warning-700);
+}
+
+.cp-registry-cert-indicator--error {
+  color: var(--error-700);
+}
