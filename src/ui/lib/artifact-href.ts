@@ -39,12 +39,14 @@ export function resolveArtifactHref(
   }
 
   if (
-    artifactType === 'jira_work_item' ||
     artifactType === 'part_record' ||
     artifactType === 'supplier_record' ||
-    artifactType === 'certification_record' ||
-    /^[A-Z][A-Z0-9]+-\d+$/i.test(trimmed)
+    artifactType === 'certification_record'
   ) {
+    return null;
+  }
+
+  if (artifactType === 'jira_work_item' || /^[A-Z][A-Z0-9]+-\d+$/i.test(trimmed)) {
     return `${baseUrl}/browse/${encodeURIComponent(trimmed.toUpperCase())}`;
   }
 

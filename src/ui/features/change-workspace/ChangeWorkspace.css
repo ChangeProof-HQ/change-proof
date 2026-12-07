@@ -176,12 +176,22 @@
   display: inline-flex;
   align-items: center;
   padding: calc(var(--space-xs) / 2) var(--space-sm);
+  border: 0;
   border-radius: var(--radius-sm);
   background-color: var(--surface-secondary);
   font-family: var(--font-mono);
   font-size: var(--text-mono-size);
   font-weight: var(--text-body-strong-weight);
   color: var(--text-primary);
+}
+
+button.cp-change-part-chip {
+  cursor: pointer;
+}
+
+button.cp-change-part-chip:hover {
+  background-color: var(--primary-100);
+  color: var(--primary-700);
 }
 
 .cp-change-owner-badge {
@@ -579,9 +589,15 @@
   text-decoration: none;
   font-family: inherit;
   font-size: inherit;
+  font-weight: inherit;
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
+  border: 0;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
   border-radius: var(--radius-sm);
 }
 
