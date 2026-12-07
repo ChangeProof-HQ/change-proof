@@ -774,8 +774,7 @@ export function Registry({ apiClient }: RegistryProps) {
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Part number</th>
-                    <th scope="col">Name</th>
+                    <th scope="col">Part</th>
                     <th scope="col">Lifecycle</th>
                     <th scope="col">Suppliers</th>
                     <th scope="col">Owner</th>
@@ -792,15 +791,17 @@ export function Registry({ apiClient }: RegistryProps) {
                     return (
                       <tr key={part.id} className="cp-registry-row">
                         <th scope="row" className="cp-registry-row-header">
-                          <button
-                            type="button"
-                            className="cp-registry-row-link cp-registry-mono"
-                            onClick={() => setSelectedPartId(part.id)}
-                          >
-                            {part.partNumber}
-                          </button>
+                          <div className="cp-registry-primary-cell">
+                            <span className="cp-registry-primary-name">{part.name}</span>
+                            <button
+                              type="button"
+                              className="cp-registry-row-link cp-registry-mono"
+                              onClick={() => setSelectedPartId(part.id)}
+                            >
+                              {part.partNumber}
+                            </button>
+                          </div>
                         </th>
-                        <td>{part.name}</td>
                         <td>
                           <StatusBadge
                             status={partLifecycleBadgeStatus(part.lifecycleStatus)}
@@ -850,8 +851,7 @@ export function Registry({ apiClient }: RegistryProps) {
                 </caption>
                 <thead>
                   <tr>
-                    <th scope="col">Supplier code</th>
-                    <th scope="col">Name</th>
+                    <th scope="col">Supplier</th>
                     <th scope="col">Status</th>
                     <th scope="col">Risk tier</th>
                     <th scope="col">Linked parts</th>
@@ -869,15 +869,17 @@ export function Registry({ apiClient }: RegistryProps) {
                     return (
                       <tr key={supplier.id} className="cp-registry-row">
                         <th scope="row" className="cp-registry-row-header">
-                          <button
-                            type="button"
-                            className="cp-registry-row-link cp-registry-mono"
-                            onClick={() => setSelectedSupplierId(supplier.id)}
-                          >
-                            {supplier.supplierCode}
-                          </button>
+                          <div className="cp-registry-primary-cell">
+                            <span className="cp-registry-primary-name">{supplier.name}</span>
+                            <button
+                              type="button"
+                              className="cp-registry-row-link cp-registry-mono"
+                              onClick={() => setSelectedSupplierId(supplier.id)}
+                            >
+                              {supplier.supplierCode}
+                            </button>
+                          </div>
                         </th>
-                        <td>{supplier.name}</td>
                         <td>
                           <StatusBadge
                             status={supplierStatusBadgeStatus(supplier.status)}
