@@ -1235,6 +1235,6 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     expect(within(acmeRow).getByText('PN-100')).toBeInTheDocument();
     expect(within(acmeRow).getByText('+1 more')).toBeInTheDocument();
     const orbitRow = screen.getByRole('button', { name: 'ORB-02' }).closest('tr')!;
-    expect(within(orbitRow).getByText('None')).toBeInTheDocument();
+    expect(within(orbitRow).getAllByText('None')).toHaveLength(2);
   });
 });

@@ -98,6 +98,78 @@ interface RegistryToast {
   variant: 'success' | 'info' | 'error';
 }
 
+type CertHealth = 'valid' | 'warning' | 'error';
+
+interface CertSummary {
+  count: number;
+  health: CertHealth;
+  title: string;
+}
+
+function summarizeCertificates(items: WatchlistItem[]): CertSummary | null {
+  const active = items.filter((item) => item.certification && item.status !== 'superseded');
+  if (active.length === 0) {
+    return null;
+  }
+  const expiredCount = active.filter(
+    (item) =>
+      item.status === 'expired' ||
+      item.status === 'revoked' ||
+      item.documentStatus === 'incorrect',
+  ).length;
+  const attentionCount = active.filter(
+    (item) => item.status === 'expiring' || item.status === 'unverified',
+  ).length;
+
+  if (expiredCount > 0) {
+    return {
+      count: active.length,
+      health: 'error',
+      title:
+        active.length === 1
+          ? '1 certificate expired or flagged'
+          : `${active.length} certificates (${expiredCount} expired or flagged)`,
+    };
+  }
+  if (attentionCount > 0) {
+    return {
+      count: active.length,
+      health: 'warning',
+      title:
+        active.length === 1
+          ? '1 certificate expiring or unverified'
+          : `${active.length} certificates (${attentionCount} expiring or unverified)`,
+    };
+  }
+  return {
+    count: active.length,
+    health: 'valid',
+    title: active.length === 1 ? '1 valid certificate' : `${active.length} valid certificates`,
+  };
+}
+
+function renderCertificateIndicator(summary: CertSummary | null) {
+  if (!summary) {
+    return <span className="cp-registry-hint">None</span>;
+  }
+  const iconName =
+    summary.health === 'valid'
+      ? 'disposition'
+      : summary.health === 'warning'
+        ? 'warning'
+        : 'cross-circle';
+  return (
+    <span
+      className={`cp-registry-cert-indicator cp-registry-cert-indicator--${summary.health}`}
+      title={summary.title}
+      aria-label={summary.title}
+    >
+      <SemanticIcon name={iconName} size="sm" />
+      {summary.count > 1 ? <span>{summary.count}</span> : null}
+    </span>
+  );
+}
+
 function parseTab(value: string | null): RegistryTab {
   return REGISTRY_TABS.some((tab) => tab.value === value) ? (value as RegistryTab) : 'parts';
 }
@@ -233,7 +305,38 @@ export function Registry({ apiClient }: RegistryProps) {
     queryFn: () => client.getCertificationWatchlist({ limit: WATCHLIST_LIMIT }),
   });
 
-  const watchlist = watchlistQuery.data?.items ?? [];
+  const watchlist = useMemo(() => watchlistQuery.data?.items ?? [], [watchlistQuery.data?.items]);
+
+  const { partCertMap, supplierCertMap } = useMemo(() => {
+    const byPart = new Map<string, WatchlistItem[]>();
+    const bySupplier = new Map<string, WatchlistItem[]>();
+    for (const item of watchlist) {
+      if (!item.certification) {
+        continue;
+      }
+      const pId = item.partId ?? item.certification.partId;
+      if (pId) {
+        const list = byPart.get(pId) ?? [];
+        list.push(item);
+        byPart.set(pId, list);
+      }
+      const sId = item.supplierId || item.certification.supplierId;
+      if (sId) {
+        const list = bySupplier.get(sId) ?? [];
+        list.push(item);
+        bySupplier.set(sId, list);
+      }
+    }
+    const partSummaries = new Map<string, CertSummary | null>();
+    for (const [id, list] of byPart.entries()) {
+      partSummaries.set(id, summarizeCertificates(list));
+    }
+    const supplierSummaries = new Map<string, CertSummary | null>();
+    for (const [id, list] of bySupplier.entries()) {
+      supplierSummaries.set(id, summarizeCertificates(list));
+    }
+    return { partCertMap: partSummaries, supplierCertMap: supplierSummaries };
+  }, [watchlist]);
 
   const certificationOrder: Record<string, number> = {
     expired: 0,
@@ -848,6 +951,7 @@ export function Registry({ apiClient }: RegistryProps) {
                     <th scope="col">Part</th>
                     <th scope="col">Lifecycle</th>
                     <th scope="col">Suppliers</th>
+                    <th scope="col">Certificates</th>
                     <th scope="col">Owner</th>
                     <th scope="col">
                       <span className="cp-sr-only">Actions</span>
@@ -897,6 +1001,7 @@ export function Registry({ apiClient }: RegistryProps) {
                             </div>
                           )}
                         </td>
+                        <td>{renderCertificateIndicator(partCertMap.get(part.id) ?? null)}</td>
                         <td>{ownerNames[part.ownerId] ?? part.ownerId}</td>
                         <td>
                           <button
@@ -926,6 +1031,7 @@ export function Registry({ apiClient }: RegistryProps) {
                     <th scope="col">Status</th>
                     <th scope="col">Risk tier</th>
                     <th scope="col">Linked parts</th>
+                    <th scope="col">Certificates</th>
                     <th scope="col">Owner</th>
                     <th scope="col">
                       <span className="cp-sr-only">Actions</span>
@@ -979,6 +1085,7 @@ export function Registry({ apiClient }: RegistryProps) {
                             </div>
                           )}
                         </td>
+                        <td>{renderCertificateIndicator(supplierCertMap.get(supplier.id) ?? null)}</td>
                         <td>{ownerNames[supplier.ownerId] ?? supplier.ownerId}</td>
                         <td>
                           <button
