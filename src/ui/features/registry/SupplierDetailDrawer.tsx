@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { createBridgeRegistryClient, type RegistryApiClient } from '../../api/client';
 import { registrySupplierQueryKey } from '../../api/queries';
 import { formatDisplayError, formatLabel } from '../../lib/format';
+import type { SupplierRecord } from '../../api/schemas';
 import { SemanticIcon } from '../../components/icons';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAppContext } from '../../hooks/useAppContext';
@@ -17,6 +18,7 @@ import {
 } from './registry-model';
 import { AttachBackingModal } from './AttachBackingModal';
 import { BackingRecordPanel } from './BackingRecordPanel';
+import { EditRecordModal } from './EditRecordModal';
 import { RegistryDrawer } from './RegistryDrawer';
 
 export interface SupplierDetailDrawerProps {
@@ -24,6 +26,7 @@ export interface SupplierDetailDrawerProps {
   apiClient?: RegistryApiClient;
   ownerNames: Record<string, string>;
   onClose: () => void;
+  onAddCertificate?: (supplier: SupplierRecord) => void;
   onOpenCertification: (certificationId: string) => void;
   onBackingAttached?: (message: string) => void;
 }
@@ -38,12 +41,14 @@ export function SupplierDetailDrawer({
   apiClient,
   ownerNames,
   onClose,
+  onAddCertificate,
   onOpenCertification,
   onBackingAttached,
 }: SupplierDetailDrawerProps) {
   const client = useMemo(() => apiClient ?? createBridgeRegistryClient(), [apiClient]);
   const host = useAppContext();
   const [attachOpen, setAttachOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const query = useQuery({
     queryKey: registrySupplierQueryKey(supplierId),
     queryFn: () => client.getSupplier(supplierId),
@@ -181,9 +186,20 @@ export function SupplierDetailDrawer({
               className="cp-registry-detail-section"
               aria-labelledby="supplier-certifications-heading"
             >
-              <h3 id="supplier-certifications-heading" className="cp-registry-section-heading">
-                Certifications
-              </h3>
+              <div className="cp-registry-section-heading-row">
+                <h3 id="supplier-certifications-heading" className="cp-registry-section-heading">
+                  Certifications
+                </h3>
+                {onAddCertificate ? (
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary"
+                    onClick={() => onAddCertificate(detail.supplier)}
+                  >
+                    Add certificate
+                  </button>
+                ) : null}
+              </div>
               {detail.certifications.length === 0 ? (
                 <div className="cp-registry-missing">
                   <StatusBadge status="missing" label="Missing" />
@@ -191,6 +207,15 @@ export function SupplierDetailDrawer({
                     This supplier has no certificate on record. Add the required certificate to
                     clear the Missing state.
                   </p>
+                  {onAddCertificate ? (
+                    <button
+                      type="button"
+                      className="cp-btn cp-btn-primary"
+                      onClick={() => onAddCertificate(detail.supplier)}
+                    >
+                      Add certificate
+                    </button>
+                  ) : null}
                 </div>
               ) : (
                 <ul className="cp-registry-link-list">
@@ -218,6 +243,15 @@ export function SupplierDetailDrawer({
             </section>
 
             <div className="cp-registry-drawer-actions">
+              {client.updateSupplier ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setEditOpen(true)}
+                >
+                  Edit supplier
+                </button>
+              ) : null}
               <button type="button" className="cp-btn cp-btn-ghost" onClick={onClose}>
                 Close
               </button>
@@ -238,6 +272,19 @@ export function SupplierDetailDrawer({
           onClose={() => setAttachOpen(false)}
           onAttached={(message) => {
             setAttachOpen(false);
+            onBackingAttached?.(message);
+          }}
+        />
+      ) : null}
+
+      {editOpen && detail ? (
+        <EditRecordModal
+          target={{ kind: 'supplier', supplier: detail.supplier }}
+          apiClient={client}
+          ownerNames={ownerNames}
+          onClose={() => setEditOpen(false)}
+          onUpdated={(message) => {
+            setEditOpen(false);
             onBackingAttached?.(message);
           }}
         />

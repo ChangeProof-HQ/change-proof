@@ -1,20 +1,23 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { createBridgeRegistryClient, type RegistryApiClient } from '../../api/client';
-import { registryPartQueryKey } from '../../api/queries';
+import { invalidateRegistryWrites, registryPartQueryKey } from '../../api/queries';
 import { formatDisplayError, formatLabel } from '../../lib/format';
-import type { PartRecord } from '../../api/schemas';
+import type { LinkedSupplier, PartRecord } from '../../api/schemas';
+import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { StatusBadge } from '../../components/StatusBadge';
 import { useAppContext } from '../../hooks/useAppContext';
 import {
   certificationTypeLabel,
   formatDateOnly,
+  newRegistryIdempotencyKey,
   partLifecycleBadgeStatus,
   supplierStatusBadgeStatus,
 } from './registry-model';
 import { AttachBackingModal } from './AttachBackingModal';
 import { BackingRecordPanel } from './BackingRecordPanel';
+import { EditRecordModal } from './EditRecordModal';
 import { RegistryDrawer } from './RegistryDrawer';
 
 export interface PartDetailDrawerProps {
@@ -23,8 +26,10 @@ export interface PartDetailDrawerProps {
   ownerNames: Record<string, string>;
   onClose: () => void;
   onLinkSupplier: (part: PartRecord) => void;
+  onAddCertificate?: (part: PartRecord) => void;
   onOpenCertification: (certificationId: string) => void;
   onBackingAttached?: (message: string) => void;
+  onNotify?: (message: string, variant?: 'success' | 'info' | 'error') => void;
 }
 
 /**
@@ -38,18 +43,47 @@ export function PartDetailDrawer({
   ownerNames,
   onClose,
   onLinkSupplier,
+  onAddCertificate,
   onOpenCertification,
   onBackingAttached,
+  onNotify,
 }: PartDetailDrawerProps) {
   const client = useMemo(() => apiClient ?? createBridgeRegistryClient(), [apiClient]);
+  const queryClient = useQueryClient();
   const host = useAppContext();
   const [attachOpen, setAttachOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [unlinkTarget, setUnlinkTarget] = useState<LinkedSupplier | null>(null);
   const query = useQuery({
     queryKey: registryPartQueryKey(partId),
     queryFn: () => client.getPart(partId),
   });
 
   const detail = query.data;
+
+  const unlinkMutation = useMutation({
+    mutationFn: (link: LinkedSupplier) => {
+      if (!client.unlinkSupplier) {
+        return Promise.reject(new Error('Unlinking suppliers is not available.'));
+      }
+      return client.unlinkSupplier({
+        linkId: link.id,
+        idempotencyKey: newRegistryIdempotencyKey('unlink-supplier'),
+      });
+    },
+    onSuccess: async (_result, link) => {
+      await invalidateRegistryWrites(queryClient, {
+        partId,
+        supplierId: link.supplierId,
+      });
+      setUnlinkTarget(null);
+      const notify = onNotify ?? onBackingAttached;
+      notify?.(`Unlinked ${link.supplierName} from this part.`);
+    },
+    onError: (error) => {
+      onNotify?.(formatDisplayError(error, 'Unable to unlink this supplier.'), 'error');
+    },
+  });
 
   return (
     <>
@@ -165,6 +199,16 @@ export function PartDetailDrawer({
                           status={supplier.status === 'active' ? 'complete' : 'unknown'}
                           label={formatLabel(supplier.status)}
                         />
+                        {client.unlinkSupplier ? (
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-ghost"
+                            onClick={() => setUnlinkTarget(supplier)}
+                            aria-label={`Unlink ${supplier.supplierName}`}
+                          >
+                            Unlink
+                          </button>
+                        ) : null}
                       </div>
                     </li>
                   ))}
@@ -176,9 +220,20 @@ export function PartDetailDrawer({
               className="cp-registry-detail-section"
               aria-labelledby="part-certifications-heading"
             >
-              <h3 id="part-certifications-heading" className="cp-registry-section-heading">
-                Certifications
-              </h3>
+              <div className="cp-registry-section-heading-row">
+                <h3 id="part-certifications-heading" className="cp-registry-section-heading">
+                  Certifications
+                </h3>
+                {onAddCertificate ? (
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn-secondary"
+                    onClick={() => onAddCertificate(detail.part)}
+                  >
+                    Add certificate
+                  </button>
+                ) : null}
+              </div>
               {detail.certifications.length === 0 ? (
                 <p className="cp-registry-detail-copy">
                   No certificates are recorded for this part.
@@ -238,6 +293,15 @@ export function PartDetailDrawer({
               >
                 Link supplier
               </button>
+              {client.updatePart ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setEditOpen(true)}
+                >
+                  Edit part
+                </button>
+              ) : null}
               <button type="button" className="cp-btn cp-btn-ghost" onClick={onClose}>
                 Close
               </button>
@@ -262,6 +326,38 @@ export function PartDetailDrawer({
           }}
         />
       ) : null}
+
+      {editOpen && detail ? (
+        <EditRecordModal
+          target={{ kind: 'part', part: detail.part }}
+          apiClient={client}
+          ownerNames={ownerNames}
+          onClose={() => setEditOpen(false)}
+          onUpdated={(message) => {
+            setEditOpen(false);
+            (onNotify ?? onBackingAttached)?.(message);
+          }}
+        />
+      ) : null}
+
+      <ConfirmationDialog
+        open={Boolean(unlinkTarget && detail)}
+        title="Unlink supplier"
+        body={
+          unlinkTarget && detail
+            ? `Unlink ${unlinkTarget.supplierName} (${unlinkTarget.supplierCode}) from ${detail.part.partNumber}?`
+            : ''
+        }
+        confirmLabel="Unlink supplier"
+        tone="destructive"
+        isSubmitting={unlinkMutation.isPending}
+        onConfirm={() => {
+          if (unlinkTarget) {
+            unlinkMutation.mutate(unlinkTarget);
+          }
+        }}
+        onCancel={() => setUnlinkTarget(null)}
+      />
     </>
   );
 }

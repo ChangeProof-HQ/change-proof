@@ -7,6 +7,7 @@ import { FULL_NAV_ITEMS } from '../../components/app-shell-nav';
 import { DataTableToolbar } from '../../components/DataTableToolbar';
 import { EmptyState } from '../../components/EmptyState';
 import { SemanticIcon } from '../../components/icons';
+import { Select } from '../../components/Select';
 import { StatusBadge } from '../../components/StatusBadge';
 import { Toast } from '../../components/Toast';
 import { useAppContext } from '../../hooks/useAppContext';
@@ -35,6 +36,7 @@ import { PartDetailDrawer } from './PartDetailDrawer';
 import { RenewCertificateModal } from './RenewCertificateModal';
 import { SupplierDetailDrawer } from './SupplierDetailDrawer';
 import {
+  CERTIFICATION_SCOPE_FILTER_OPTIONS,
   CERTIFICATION_STATUS_FILTER_OPTIONS,
   PART_FILTER_OPTIONS,
   REGISTRY_TABS,
@@ -52,6 +54,7 @@ import {
   suppliersToCsv,
   watchlistTarget,
   watchlistToCsv,
+  type CertificationTargetInit,
   type RegistryTab,
 } from './registry-model';
 import './Registry.css';
@@ -107,10 +110,12 @@ export function Registry({ apiClient }: RegistryProps) {
   const tab = parseTab(searchParams.get('tab'));
   const search = searchParams.get('q') ?? '';
   const rawStatus = searchParams.get('status') ?? '';
+  const rawScope = searchParams.get('scope') ?? '';
   const page = parsePage(searchParams.get('page'));
   const offset = (page - 1) * PAGE_SIZE;
 
   const [addOpen, setAddOpen] = useState(false);
+  const [addCertTarget, setAddCertTarget] = useState<CertificationTargetInit | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null);
@@ -234,6 +239,11 @@ export function Registry({ apiClient }: RegistryProps) {
   const certificationTerm = search.trim().toLowerCase();
   const certificationRows = watchlist
     .filter((item) => {
+      if (rawScope) {
+        if (!item.certification || item.certification.scope !== rawScope) {
+          return false;
+        }
+      }
       if (!rawStatus) {
         return true;
       }
@@ -347,7 +357,11 @@ export function Registry({ apiClient }: RegistryProps) {
 
   const hasFilters = Boolean(
     search.trim() ||
-    (tab === 'parts' ? partStatus : tab === 'suppliers' ? supplierStatus : rawStatus),
+    (tab === 'parts'
+      ? partStatus
+      : tab === 'suppliers'
+        ? supplierStatus
+        : rawStatus || rawScope),
   );
   const resultCountText =
     tab === 'parts'
@@ -503,13 +517,24 @@ export function Registry({ apiClient }: RegistryProps) {
               Open
             </button>
           ) : (
-            <button
-              type="button"
-              className="cp-btn cp-btn-ghost"
-              onClick={() => setSelectedSupplierId(item.supplierId)}
-            >
-              Open supplier
-            </button>
+            <div className="cp-registry-row-actions">
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary"
+                onClick={() =>
+                  setAddCertTarget({ scope: 'supplier', supplierId: item.supplierId })
+                }
+              >
+                Add certificate
+              </button>
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost"
+                onClick={() => setSelectedSupplierId(item.supplierId)}
+              >
+                Open supplier
+              </button>
+            </div>
           )}
         </td>
       </tr>
@@ -670,6 +695,17 @@ export function Registry({ apiClient }: RegistryProps) {
                 : tab === 'suppliers'
                   ? 'Filter by status'
                   : 'Filter by certificate status'
+            }
+            extraControls={
+              tab === 'certifications' ? (
+                <Select
+                  id="registry-cert-scope-filter"
+                  value={rawScope}
+                  options={CERTIFICATION_SCOPE_FILTER_OPTIONS}
+                  ariaLabel="Filter by certificate scope"
+                  onChange={(value) => writeParams({ scope: value, page: null })}
+                />
+              ) : undefined
             }
             onExport={() => void handleExport()}
             exportLabel={exporting ? 'Exporting…' : 'Export CSV'}
@@ -884,12 +920,17 @@ export function Registry({ apiClient }: RegistryProps) {
         </section>
       </div>
 
-      {addOpen ? (
+      {addOpen || addCertTarget ? (
         <AddRecordModal
-          tab={tab}
+          tab={addCertTarget ? 'certifications' : tab}
           apiClient={client}
           ownerId={host.accountId ?? ''}
-          onClose={() => setAddOpen(false)}
+          ownerNames={ownerNames}
+          initialCertTarget={addCertTarget ?? undefined}
+          onClose={() => {
+            setAddOpen(false);
+            setAddCertTarget(null);
+          }}
           onCreated={(message) => notify(message)}
         />
       ) : null}
@@ -910,8 +951,10 @@ export function Registry({ apiClient }: RegistryProps) {
           ownerNames={ownerNames}
           onClose={() => setSelectedPartId(null)}
           onLinkSupplier={(part) => setLinkPart(part)}
+          onAddCertificate={(part) => setAddCertTarget({ scope: 'part', partId: part.id })}
           onOpenCertification={(certificationId) => setSelectedCertificationId(certificationId)}
           onBackingAttached={(message) => notify(message)}
+          onNotify={notify}
         />
       ) : null}
 
@@ -921,6 +964,9 @@ export function Registry({ apiClient }: RegistryProps) {
           apiClient={client}
           ownerNames={ownerNames}
           onClose={() => setSelectedSupplierId(null)}
+          onAddCertificate={(supplier) =>
+            setAddCertTarget({ scope: 'supplier', supplierId: supplier.id })
+          }
           onOpenCertification={(certificationId) => setSelectedCertificationId(certificationId)}
           onBackingAttached={(message) => notify(message)}
         />
