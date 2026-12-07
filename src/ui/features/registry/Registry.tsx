@@ -557,20 +557,6 @@ export function Registry({ apiClient }: RegistryProps) {
         host.projectKey ? `Project ${host.projectKey}` : 'Parts, suppliers, and certifications'
       }
       navItems={FULL_NAV_ITEMS}
-      actions={
-        <>
-          <button
-            type="button"
-            className="cp-btn cp-btn-secondary"
-            onClick={() => setImportOpen(true)}
-          >
-            Import CSV
-          </button>
-          <button type="button" className="cp-btn cp-btn-primary" onClick={() => setAddOpen(true)}>
-            Add {TAB_NOUN[tab]}
-          </button>
-        </>
-      }
     >
       <div className="cp-registry">
         <Toast
@@ -721,6 +707,24 @@ export function Registry({ apiClient }: RegistryProps) {
             exportLabel={exporting ? 'Exporting…' : 'Export CSV'}
             exportDisabled={exporting || activeRows.length === 0}
             resultCountText={resultCountText}
+            extraActions={
+              <>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => setImportOpen(true)}
+                >
+                  Import CSV
+                </button>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary"
+                  onClick={() => setAddOpen(true)}
+                >
+                  Add {TAB_NOUN[tab]}
+                </button>
+              </>
+            }
           />
 
           {activeLoading ? (
