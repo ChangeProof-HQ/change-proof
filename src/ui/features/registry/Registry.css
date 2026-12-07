@@ -1025,7 +1025,8 @@
   min-width: max(100%, calc(var(--space-lg) * 6));
   display: flex;
   flex-direction: column;
-  padding: var(--space-xs) 0;
+  gap: var(--space-xs);
+  padding: var(--space-xs);
   border-radius: var(--radius-md);
   border: var(--border-width) solid var(--border);
   background-color: var(--surface);
@@ -1035,10 +1036,11 @@
 .cp-registry-more-item {
   display: flex;
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   width: 100%;
-  padding: var(--space-xs) var(--space-sm);
+  padding: var(--space-sm) var(--space-md);
   border: 0;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text-primary);
   font-family: var(--font-body);
@@ -1056,4 +1058,19 @@
 .cp-registry-more-item:disabled {
   opacity: var(--disabled-opacity);
   cursor: not-allowed;
+}
+
+.cp-btn.cp-registry-row-btn {
+  min-height: calc(var(--space-lg) + var(--space-xs));
+  padding: calc(var(--space-xs) / 2) var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-full);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-size: var(--text-caption-size);
+}
+
+.cp-btn.cp-registry-row-btn:hover:not(:disabled) {
+  border-color: var(--text-secondary);
+  background-color: var(--surface-secondary);
 }

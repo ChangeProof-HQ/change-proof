@@ -548,7 +548,7 @@ export function Registry({ apiClient }: RegistryProps) {
           {certification ? (
             <button
               type="button"
-              className="cp-btn cp-btn-ghost"
+              className="cp-btn cp-btn-ghost cp-registry-row-btn"
               onClick={() => setSelectedCertificationId(certification.id)}
             >
               Open
@@ -557,7 +557,7 @@ export function Registry({ apiClient }: RegistryProps) {
             <div className="cp-registry-row-actions">
               <button
                 type="button"
-                className="cp-btn cp-btn-secondary"
+                className="cp-btn cp-btn-secondary cp-registry-row-btn"
                 onClick={() =>
                   setAddCertTarget({ scope: 'supplier', supplierId: item.supplierId })
                 }
@@ -566,7 +566,7 @@ export function Registry({ apiClient }: RegistryProps) {
               </button>
               <button
                 type="button"
-                className="cp-btn cp-btn-ghost"
+                className="cp-btn cp-btn-ghost cp-registry-row-btn"
                 onClick={() => setSelectedSupplierId(item.supplierId)}
               >
                 Open supplier
@@ -898,7 +898,7 @@ export function Registry({ apiClient }: RegistryProps) {
                         <td>
                           <button
                             type="button"
-                            className="cp-btn cp-btn-ghost"
+                            className="cp-btn cp-btn-ghost cp-registry-row-btn"
                             onClick={() => setSelectedPartId(part.id)}
                           >
                             Open
@@ -980,7 +980,7 @@ export function Registry({ apiClient }: RegistryProps) {
                         <td>
                           <button
                             type="button"
-                            className="cp-btn cp-btn-ghost"
+                            className="cp-btn cp-btn-ghost cp-registry-row-btn"
                             onClick={() => setSelectedSupplierId(supplier.id)}
                           >
                             Open
