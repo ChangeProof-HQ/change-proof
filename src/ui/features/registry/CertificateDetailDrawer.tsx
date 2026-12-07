@@ -1,8 +1,12 @@
 import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { createBridgeRegistryClient, type RegistryApiClient } from '../../api/client';
-import { registryCertificationQueryKey, resolveUsersQueryKey } from '../../api/queries';
+import {
+  invalidateRegistryWrites,
+  registryCertificationQueryKey,
+  resolveUsersQueryKey,
+} from '../../api/queries';
 import type { CertificationRecord } from '../../api/schemas';
 import { formatDisplayError, formatDateTime, formatLabel } from '../../lib/format';
 import { SemanticIcon } from '../../components/icons';
@@ -17,6 +21,7 @@ import {
   documentIssueLabel,
   formatDateOnly,
   formatExpiry,
+  newRegistryIdempotencyKey,
 } from './registry-model';
 import { RegistryDrawer } from './RegistryDrawer';
 
@@ -41,9 +46,11 @@ export function CertificateDetailDrawer({
   onNotify,
 }: CertificateDetailDrawerProps) {
   const client = useMemo(() => apiClient ?? createBridgeRegistryClient(), [apiClient]);
+  const queryClient = useQueryClient();
   const [flagOpen, setFlagOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
   const query = useQuery({
     queryKey: registryCertificationQueryKey(certificationId),
     queryFn: () => client.getCertification(certificationId),
@@ -51,6 +58,32 @@ export function CertificateDetailDrawer({
 
   const detail = query.data;
   const certification = detail?.certification;
+
+  const verifyMutation = useMutation({
+    mutationFn: () => {
+      if (!client.verifyCertification || !certification) {
+        return Promise.reject(new Error('Certificate verification is not available.'));
+      }
+      return client.verifyCertification({
+        certificationId: certification.id,
+        idempotencyKey: newRegistryIdempotencyKey('verify-certification'),
+      });
+    },
+    onSuccess: async () => {
+      setVerifyError(null);
+      if (certification) {
+        await invalidateRegistryWrites(queryClient, {
+          certificationId: certification.id,
+          ...(certification.supplierId ? { supplierId: certification.supplierId } : {}),
+          ...(certification.partId ? { partId: certification.partId } : {}),
+        });
+      }
+      onNotify?.('Certificate verified.');
+    },
+    onError: (error) => {
+      setVerifyError(formatDisplayError(error, 'Unable to verify this certificate.'));
+    },
+  });
   const userIds = useMemo(() => {
     const ids = new Set<string>();
     if (certification?.verifiedBy) ids.add(certification.verifiedBy);
@@ -244,12 +277,51 @@ export function CertificateDetailDrawer({
               )}
             </section>
 
+            {verifyError ? (
+              <div className="cp-registry-banner cp-registry-banner--error" role="alert">
+                <p className="cp-registry-banner-text">{verifyError}</p>
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-secondary"
+                  onClick={() => verifyMutation.mutate()}
+                  disabled={verifyMutation.isPending}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+
             <div className="cp-registry-drawer-actions">
+              {client.verifyCertification &&
+              certification.effectiveStatus === 'unverified' &&
+              certification.status !== 'superseded' &&
+              certification.status !== 'revoked' ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-primary"
+                  onClick={() => {
+                    setVerifyError(null);
+                    verifyMutation.mutate();
+                  }}
+                  disabled={!certification.evidenceUrl || verifyMutation.isPending}
+                  title={
+                    certification.evidenceUrl
+                      ? 'Confirm you reviewed the attached evidence and verify this certificate.'
+                      : 'Add an evidence URL before verifying this certificate.'
+                  }
+                >
+                  {verifyMutation.isPending ? 'Verifying…' : 'Verify certificate'}
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="cp-btn cp-btn-primary"
+                className={
+                  client.verifyCertification && certification.effectiveStatus === 'unverified'
+                    ? 'cp-btn cp-btn-secondary'
+                    : 'cp-btn cp-btn-primary'
+                }
                 onClick={() => onRenew(certification)}
-                disabled={certification.status === 'superseded'}
+                disabled={certification.status === 'superseded' || verifyMutation.isPending}
               >
                 Renew certificate
               </button>
@@ -258,6 +330,7 @@ export function CertificateDetailDrawer({
                   type="button"
                   className="cp-btn cp-btn-secondary"
                   onClick={() => setEditOpen(true)}
+                  disabled={verifyMutation.isPending}
                 >
                   Edit certificate
                 </button>
@@ -267,6 +340,7 @@ export function CertificateDetailDrawer({
                   type="button"
                   className="cp-btn cp-btn-secondary"
                   onClick={() => setClearOpen(true)}
+                  disabled={verifyMutation.isPending}
                 >
                   Clear incorrect document
                 </button>
@@ -275,7 +349,7 @@ export function CertificateDetailDrawer({
                   type="button"
                   className="cp-btn cp-btn-secondary"
                   onClick={() => setFlagOpen(true)}
-                  disabled={certification.status === 'superseded'}
+                  disabled={certification.status === 'superseded' || verifyMutation.isPending}
                 >
                   Flag incorrect document
                 </button>
@@ -294,10 +368,22 @@ export function CertificateDetailDrawer({
                   Request renewal
                 </button>
               )}
-              <button type="button" className="cp-btn cp-btn-ghost" onClick={onClose}>
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost"
+                onClick={onClose}
+                disabled={verifyMutation.isPending}
+              >
                 Close
               </button>
             </div>
+            {client.verifyCertification &&
+            certification.effectiveStatus === 'unverified' &&
+            !certification.evidenceUrl ? (
+              <p className="cp-registry-hint">
+                Add an evidence URL before verifying this certificate.
+              </p>
+            ) : null}
             {certification.status === 'superseded' ? (
               <p className="cp-registry-hint">
                 A superseded certificate is read-only. Renew the current certificate instead.
