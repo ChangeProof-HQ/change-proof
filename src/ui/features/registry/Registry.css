@@ -1005,3 +1005,54 @@
   font-size: var(--text-caption-size);
   white-space: nowrap;
 }
+
+.cp-registry-more-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.cp-registry-more-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.cp-registry-more-menu {
+  position: absolute;
+  top: calc(100% + var(--space-xs));
+  right: 0;
+  z-index: 40;
+  min-width: max(100%, calc(var(--space-lg) * 6));
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-xs) 0;
+  border-radius: var(--radius-md);
+  border: var(--border-width) solid var(--border);
+  background-color: var(--surface);
+  box-shadow: var(--shadow-md);
+}
+
+.cp-registry-more-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-line-height);
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cp-registry-more-item:hover:not(:disabled) {
+  background-color: var(--table-row-hover-bg);
+}
+
+.cp-registry-more-item:disabled {
+  opacity: var(--disabled-opacity);
+  cursor: not-allowed;
+}
