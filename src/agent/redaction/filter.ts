@@ -35,8 +35,11 @@ export interface PromptArtifactAvailable {
   redacted: false;
   title: string;
   relationships: ArtifactRelationship[];
+  source: ImpactArtifact['source'];
   disposition: ArtifactDisposition;
   severity: RiskLevel;
+  ownerAssigned: boolean;
+  ownerId?: string;
   evidenceStatus: 'present' | 'missing';
   excerpt?: string;
 }
@@ -105,8 +108,11 @@ export function filterArtifactForPrompt(
     redacted: false,
     title: artifact.title ?? artifact.artifactRef,
     relationships: [...artifact.relationships],
+    source: artifact.source,
     disposition: artifact.disposition,
     severity: artifact.severity,
+    ownerAssigned: Boolean(artifact.ownerId),
+    ...(artifact.ownerId ? { ownerId: artifact.ownerId } : {}),
     evidenceStatus: artifact.evidenceUrl ? 'present' : 'missing',
     ...(excerpt ? { excerpt } : {}),
   };

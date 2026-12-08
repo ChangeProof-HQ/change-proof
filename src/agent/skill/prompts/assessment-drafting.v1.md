@@ -4,8 +4,8 @@ Task: Draft a structured engineering change impact assessment for human review.
 
 Requirements:
 
-- Summarize what the change touches based strictly on the provided change record, impact register, coverage gaps, and available excerpts.
-- For each relevant artifact in the register, produce a finding with:
+- Summarize concisely (under 70 words) what the change touches based strictly on the provided change record, impact register, coverage gaps, and Confluence `excerpt` text.
+- Produce `findings` for the highest-priority unreviewed (`unknown`) or directly affected artifacts (up to 6 findings; skip redundant `not_affected` items unless a conflict exists), keeping each `rationale` under 18 words:
   - `id`: stable finding identifier (e.g. `finding-1`)
   - `artifactId`: exact `id` of the artifact from the register
   - `artifactRef`: exact `artifactRef` from the register
@@ -16,7 +16,7 @@ Requirements:
   - `rationale`: concise evidence-based justification (for non-available artifacts, state only that access is blocked)
   - `accessStatus`: exact `accessStatus` from the register
   - `accessBlocked`: `true` if `accessStatus` is not `available`, otherwise `false`
-- List `openQuestions` for any missing evidence, unreadable artifacts, or unresolved gaps.
-- List `recommendedActions` for next steps (e.g. linking missing artifacts, resolving gaps, requesting access).
-- If two or more artifacts present conflicting evidence, record them in `conflicts` without picking a winner.
-- Return ONLY a valid JSON object with keys: `summary`, `findings`, `openQuestions`, `recommendedActions`, and optional `conflicts`.
+- List up to 3 concise `openQuestions` objects (`id`, `question`, `relatedArtifactRefs`, `blocking`, each under 20 words) for missing evidence, unassigned owners (`ownerAssigned: false`), unreadable artifacts, or unresolved gaps.
+- List up to 3 concise `recommendedActions` objects (`id`, `action`, `priority`, optional `targetArtifactRef`, each under 20 words) for next steps (e.g. linking missing artifacts, resolving gaps, requesting access, assigning reviewers).
+- If two or more artifacts present conflicting evidence (or a human disposition contradicts an SOP excerpt), record them in `conflicts` (`{ artifactRefs: [...], description }`) without picking a winner.
+- Return ONLY a valid JSON object matching the schema in instructions (do NOT include extra keys).

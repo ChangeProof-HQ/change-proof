@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { MODEL_CONFIG } from '../config/model';
+import { AGENT_INSTRUCTIONS_V1 } from './instructions/v1';
 
 /**
  * Rovo agent module declaration (`rovo:agent`).
@@ -10,18 +8,10 @@ import { MODEL_CONFIG } from '../config/model';
 
 export const AGENT_INSTRUCTION_VERSION = '1.0.0' as const;
 
-function resolveInstructionPath(): string {
-  if (import.meta.url.startsWith('file:')) {
-    return resolve(dirname(fileURLToPath(import.meta.url)), 'instructions/v1.md');
-  }
-  return resolve(process.cwd(), 'src/agent/rovo/instructions/v1.md');
-}
-
 export function loadAgentInstructions(): { version: string; content: string } {
-  const content = readFileSync(resolveInstructionPath(), 'utf8').trim();
   return {
     version: AGENT_INSTRUCTION_VERSION,
-    content,
+    content: AGENT_INSTRUCTIONS_V1,
   };
 }
 

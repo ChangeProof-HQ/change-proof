@@ -1,3 +1,4 @@
+// @vitest-environment node
 /**
  * Unit and contract conformance tests for ChangeProof MCP impact tools (`C-001`, `FEAT-007`, `NFR-034`).
  */

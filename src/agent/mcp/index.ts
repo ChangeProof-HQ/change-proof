@@ -33,12 +33,7 @@ export { handleGetChangeImpact } from './handlers/getChangeImpact';
 export { handleGetCoverage } from './handlers/getCoverage';
 
 function isJiraBackedArtifact(artifactType: ImpactArtifact['artifactType']): boolean {
-  return (
-    artifactType === 'jira_work_item' ||
-    artifactType === 'part_record' ||
-    artifactType === 'supplier_record' ||
-    artifactType === 'certification_record'
-  );
+  return artifactType === 'jira_work_item';
 }
 
 function isAccessDeniedOrMissing(err: unknown): 'not_found' | 'forbidden' | null {
@@ -202,24 +197,128 @@ export interface ForgeMcpEvent {
   method?: unknown;
   params?: unknown;
   action?: string;
+  actionKey?: string;
   payload?: Record<string, unknown>;
+  arguments?: Record<string, unknown>;
+  changeKey?: string;
+  title?: string;
+  pageToken?: string;
   context?: {
     cloudId?: string;
     accountId?: string;
     correlationId?: string;
+    installContext?: string;
+    actionKey?: string;
+    site?: { cloudId?: string };
+    principal?: { accountId?: string };
+    extension?: { issue?: { key?: string } };
   };
+}
+
+export interface ForgeMcpInvocationContext {
+  cloudId?: string;
+  accountId?: string;
+  correlationId?: string;
+  installContext?: string;
+  actionKey?: string;
+  site?: { cloudId?: string };
+  principal?: { accountId?: string };
+  extension?: { issue?: { key?: string } };
+}
+
+function extractCloudIdFromInstallContext(installContext: string | undefined): string | undefined {
+  if (!installContext) {
+    return undefined;
+  }
+  const parts = installContext.split('/');
+  const candidate = parts[parts.length - 1];
+  return candidate && candidate.length > 0 ? candidate : undefined;
+}
+
+function resolveMcpCaller(event: ForgeMcpEvent, context?: ForgeMcpInvocationContext) {
+  return {
+    cloudId:
+      context?.cloudId ??
+      context?.site?.cloudId ??
+      event?.context?.cloudId ??
+      event?.context?.site?.cloudId ??
+      extractCloudIdFromInstallContext(context?.installContext) ??
+      extractCloudIdFromInstallContext(event?.context?.installContext),
+    accountId:
+      context?.accountId ??
+      context?.principal?.accountId ??
+      event?.context?.accountId ??
+      event?.context?.principal?.accountId,
+    correlationId: context?.correlationId ?? event?.context?.correlationId ?? randomUUID(),
+  };
+}
+
+function extractToolArguments(
+  event: ForgeMcpEvent,
+  context?: ForgeMcpInvocationContext,
+): Record<string, unknown> {
+  if (event?.payload && typeof event.payload === 'object') {
+    return event.payload;
+  }
+  if (event?.arguments && typeof event.arguments === 'object') {
+    return event.arguments;
+  }
+  const rawChangeKey =
+    (typeof event?.changeKey === 'string' && event.changeKey) ||
+    (typeof event?.title === 'string' && event.title) ||
+    context?.extension?.issue?.key ||
+    event?.context?.extension?.issue?.key;
+  return {
+    ...(rawChangeKey ? { changeKey: rawChangeKey } : {}),
+    ...(typeof event?.pageToken === 'string' ? { pageToken: event.pageToken } : {}),
+  };
+}
+
+async function invokeMcpToolAction(
+  toolName: string,
+  event: ForgeMcpEvent,
+  context?: ForgeMcpInvocationContext,
+): Promise<unknown> {
+  const caller = resolveMcpCaller(event, context);
+  const server = getMcpServer();
+  const rpcResponse = await server.handleJsonRpc(
+    {
+      jsonrpc: '2.0',
+      id: caller.correlationId,
+      method: 'tools/call',
+      params: {
+        name: toolName,
+        arguments: extractToolArguments(event, context),
+      },
+    },
+    caller,
+  );
+  if (rpcResponse && 'result' in rpcResponse) {
+    const res = rpcResponse.result as { structuredContent?: unknown } | undefined;
+    return res?.structuredContent ?? rpcResponse.result;
+  }
+  return rpcResponse;
+}
+
+export async function getChangeImpactAction(
+  event: ForgeMcpEvent,
+  context?: ForgeMcpInvocationContext,
+): Promise<unknown> {
+  return invokeMcpToolAction('get_change_impact', event, context);
+}
+
+export async function getCoverageAction(
+  event: ForgeMcpEvent,
+  context?: ForgeMcpInvocationContext,
+): Promise<unknown> {
+  return invokeMcpToolAction('get_coverage', event, context);
 }
 
 export async function handler(
   event: ForgeMcpEvent,
-  context?: { cloudId?: string; accountId?: string; correlationId?: string },
+  context?: ForgeMcpInvocationContext,
 ): Promise<unknown> {
-  const caller = {
-    cloudId: context?.cloudId ?? event?.context?.cloudId,
-    accountId: context?.accountId ?? event?.context?.accountId,
-    correlationId: context?.correlationId ?? event?.context?.correlationId ?? randomUUID(),
-  };
-
+  const caller = resolveMcpCaller(event, context);
   const server = getMcpServer();
 
   // Direct JSON-RPC 2.0 envelope
@@ -227,24 +326,18 @@ export async function handler(
     return server.handleJsonRpc(event, caller);
   }
 
-  // Forge rovo:mcp action bridge invocation
-  if (event && typeof event === 'object' && typeof event.action === 'string') {
-    const rpcResponse = await server.handleJsonRpc(
-      {
-        jsonrpc: '2.0',
-        id: caller.correlationId,
-        method: 'tools/call',
-        params: {
-          name: event.action,
-          arguments: event.payload ?? {},
-        },
-      },
-      caller,
-    );
-    if (rpcResponse && 'result' in rpcResponse) {
-      return rpcResponse.result;
-    }
-    return rpcResponse;
+  // Forge rovo:mcp or Rovo agent action invocation
+  const resolvedAction =
+    (event && typeof event === 'object' && typeof event.action === 'string' && event.action) ||
+    (event &&
+      typeof event === 'object' &&
+      typeof event.actionKey === 'string' &&
+      event.actionKey) ||
+    context?.actionKey ||
+    event?.context?.actionKey;
+
+  if (resolvedAction) {
+    return invokeMcpToolAction(resolvedAction, event, context);
   }
 
   return server.handleJsonRpc(event, caller);
