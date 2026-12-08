@@ -71,6 +71,24 @@ export function createMockForgeApi(handler: MockHandler): {
       requestJira: (path, init) => invoke('jira', path, init),
       requestConfluence: (path, init) => invoke('confluence', path, init),
       requestGraph: (path, init) => invoke('teamwork-graph', path, init),
+      ...(authContext === 'user'
+        ? {
+            requestTeamworkGraph: (query, variables, operationName, extensions, headers) =>
+              invoke('teamwork-graph', '/graphql/twg', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  ...headers,
+                },
+                body: JSON.stringify({
+                  query,
+                  ...(variables ? { variables } : {}),
+                  ...(operationName ? { operationName } : {}),
+                  ...(extensions ? { extensions } : {}),
+                }),
+              }),
+          }
+        : {}),
     };
   }
 

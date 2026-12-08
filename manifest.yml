@@ -148,6 +148,17 @@ permissions:
     - read:label:confluence
     - read:space:confluence
     - read:user:confluence
+    - read:graph:issue:jira
+    - read:graph:page:confluence
+    - read:graph:goal:atlassian
+    - read:graph:user:atlassian
+    - read:graph:pull-request:external
+    - read:graph:design:external
+    - read:graph:deployment:external
+    - read:graph:build:external
+    - read:graph:branch:external
+    - read:graph:commit:external
+    - read:graph:repository:external
 resources:
   - key: main-ui
     path: dist

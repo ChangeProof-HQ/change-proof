@@ -676,14 +676,52 @@ export function createChangeImpactService(
           return errorResult('NOT_FOUND', 'Coverage run not found.');
         }
 
+        let activeRun = run;
         const progress = await deps.scanProgress.get(
           getScanProgressKey(data.cloudId, resolvedChangeId, run.id),
         );
 
+        // Recover orphaned queued/running scans whose worker exited or froze mid-execution.
+        if (activeRun.status === 'queued' || activeRun.status === 'running') {
+          const lastActivityIso = progress?.updatedAt ?? activeRun.startedAt ?? activeRun.createdAt;
+          const inactiveMs = Math.abs(Date.parse(now()) - Date.parse(lastActivityIso));
+          if (Number.isFinite(inactiveMs) && inactiveMs > 90_000) {
+            const failedAt = now();
+            await deps.db.withTransaction(async (tx) => {
+              await repo.updateCoverageRun(
+                data.cloudId,
+                activeRun.id,
+                {
+                  status: 'failed',
+                  completedAt: failedAt,
+                  errorCode: 'SCAN_TIMEOUT',
+                  errorMessage: 'Previous scan attempt timed out or was interrupted.',
+                },
+                tx,
+              );
+              if (change && change.status === 'scanning') {
+                await repo.updateChange(
+                  data.cloudId,
+                  change.id,
+                  { status: 'assessing', updatedAt: failedAt },
+                  tx,
+                );
+              }
+            });
+            activeRun = (await repo.findCoverageRunById(data.cloudId, activeRun.id)) ?? {
+              ...activeRun,
+              status: 'failed',
+              completedAt: failedAt,
+              errorCode: 'SCAN_TIMEOUT',
+              errorMessage: 'Previous scan attempt timed out or was interrupted.',
+            };
+          }
+        }
+
         return {
           ok: true,
           value: {
-            run,
+            run: activeRun,
             ...(progress
               ? {
                   progress: {
