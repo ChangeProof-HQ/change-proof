@@ -40,11 +40,21 @@ export type {
   ConfluenceVersionMetadata,
 } from './confluence';
 export type {
+  DiscoverConfluenceContextParams,
+  DiscoverIssueContextParams,
   GraphCoverageGap,
   GraphRelationship,
+  JiraHierarchyKind,
   QueryRelationshipsParams,
   TeamworkGraphClient,
   TeamworkGraphResult,
+  TwgConfluenceContextResult,
+  TwgConfluencePageDiscovery,
+  TwgDevArtifactDiscovery,
+  TwgGoalDiscovery,
+  TwgIssueContextResult,
+  TwgJiraIssueDiscovery,
+  TwgUserDiscovery,
 } from './teamwork-graph';
 export {
   createAtlassianNotificationClient,

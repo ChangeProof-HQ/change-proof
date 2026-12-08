@@ -220,6 +220,8 @@ export interface DiscoveredCandidate {
   artifactRef: string;
   relationships: ArtifactRelationship[];
   source: ArtifactSource;
+  /** Optional owner account ID resolved from Teamwork Graph (applied only when readable). */
+  graphOwnerId?: string;
   preclassified?: PreclassifiedCandidate;
 }
 
@@ -298,7 +300,7 @@ export interface ChangeDiscoveryPort {
     params: { changeId: string; jiraIssueKey: string; partId?: string },
   ): Promise<DiscoveredCandidate[]>;
   discoverGraphLinks(
-    ctx: { correlationId: string },
+    ctx: { correlationId: string; cloudId?: string },
     params: { changeId: string; jiraIssueKey: string },
   ): Promise<GraphDiscoveryResult>;
 }

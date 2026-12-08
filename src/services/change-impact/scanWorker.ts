@@ -83,6 +83,7 @@ export function mergeAndSortCandidates(
         artifactRef: candidate.artifactRef,
         relationships: canonicalizeRelationships(candidate.relationships),
         source: candidate.source,
+        ...(candidate.graphOwnerId ? { graphOwnerId: candidate.graphOwnerId } : {}),
         ...(candidate.preclassified ? { preclassified: candidate.preclassified } : {}),
       });
       return;
@@ -95,6 +96,9 @@ export function mergeAndSortCandidates(
     // Prefer direct link_scan attribution over graph_scan when both discover the same artifact.
     if (existing.source !== 'link_scan' && candidate.source === 'link_scan') {
       existing.source = 'link_scan';
+    }
+    if (!existing.graphOwnerId && candidate.graphOwnerId) {
+      existing.graphOwnerId = candidate.graphOwnerId;
     }
     if (!existing.preclassified && candidate.preclassified) {
       existing.preclassified = candidate.preclassified;
@@ -254,7 +258,7 @@ export async function executeScanBatch(
           }),
         deps.discovery
           .discoverGraphLinks(
-            { correlationId: payload.correlationId },
+            { correlationId: payload.correlationId, cloudId: payload.cloudId },
             {
               changeId: change.id,
               jiraIssueKey: change.jiraIssueKey,
@@ -462,6 +466,12 @@ export async function executeScanBatch(
 
     const updatedRun = await deps.db.withTransaction(async (tx) => {
       for (const { candidate, probe } of probedBatch) {
+        const resolvedOwnerId =
+          probe.accessStatus === 'available'
+            ? candidate.artifactType === 'confluence_page'
+              ? (candidate.graphOwnerId ?? probe.ownerId)
+              : (probe.ownerId ?? candidate.graphOwnerId)
+            : undefined;
         await deps.repo.upsertImpactArtifact(
           payload.cloudId,
           {
@@ -470,7 +480,7 @@ export async function executeScanBatch(
             artifactType: candidate.artifactType,
             artifactRef: candidate.artifactRef,
             title: probe.accessStatus === 'available' ? probe.title : undefined,
-            ownerId: probe.accessStatus === 'available' ? probe.ownerId : undefined,
+            ownerId: resolvedOwnerId,
             relationships: candidate.relationships,
             accessStatus: probe.accessStatus,
             accessStatusCheckedAt: probe.accessStatusCheckedAt,

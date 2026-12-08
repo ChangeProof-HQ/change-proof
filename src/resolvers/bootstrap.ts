@@ -486,6 +486,15 @@ export function createProductionForgeApiProvider(): ForgeApiProvider {
         async requestConfluence(path, init) {
           return (await u.requestConfluence(assumeTrustedRoute(path), init)) as never;
         },
+        async requestTeamworkGraph(query, variables, operationName, extensions, headers) {
+          return (await u.requestTeamworkGraph(
+            query,
+            variables,
+            operationName,
+            extensions,
+            headers,
+          )) as never;
+        },
       };
     },
     asApp() {
@@ -1048,18 +1057,11 @@ export function createProductionScanDispatcher(): AsyncScanDispatcherPort {
         }
       }
       if (!dispatched) {
-        // Run asynchronously so startScan returns immediately and never trips Forge tunnel HTTP timeouts.
-        void processScanBatch({
+        // Forge freezes un-awaited background promises as soon as the resolver returns,
+        // so inline fallback execution must be awaited for discovery, probing, and KVS updates to finish.
+        await processScanBatch({
           body: payload,
           context: { correlationId: payload.correlationId },
-        }).catch((err) => {
-          const logger = createLogger({
-            correlationId: payload.correlationId,
-            resolver: 'AsyncScanDispatcher',
-          });
-          logger.warn('Scan batch async dispatch failed', {
-            error: err instanceof Error ? err.message : String(err),
-          });
         });
       }
     },

@@ -3,9 +3,18 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it } from 'vitest';
+import { createIntegrationAdapter } from '../../integrations';
+import { createMockForgeApi } from '../../integrations/test-helpers/mock-forge-api';
+import {
+  TWG_CONFLUENCE_CONTEXT_FIXTURE,
+  TWG_ISSUE_CONTEXT_PAGE_1_FIXTURE,
+  TWG_ISSUE_CONTEXT_PAGE_2_FIXTURE,
+} from '../../integrations/teamwork-graph/fixtures/graph-fixtures';
 import {
   createChangeImpactService,
+  createIntegrationDiscoveryPort,
   createSqlConfigRulePort,
+  mergeAndSortCandidates,
   type AsyncScanDispatcherPort,
   type ChangeDiscoveryPort,
   type ChangeImpactNotificationPort,
@@ -1355,5 +1364,208 @@ describe('ChangeImpactService', () => {
     expect(refreshed.ok).toBe(true);
     if (!refreshed.ok) return;
     expect(refreshed.value.coverageStatus).not.toBe('stale');
+  });
+
+  it('constructs real cloudId/issueId ARIs, resolves multi-hop Confluence pages & owners, and redacts restricted graph nodes', async () => {
+    const requestedIssueAris: string[] = [];
+    const requestedPageAris: string[] = [];
+
+    const { api } = createMockForgeApi((call) => {
+      if (call.product === 'jira') {
+        if (call.path.startsWith('/rest/api/3/issue/ENGS-40/remotelink')) {
+          return {
+            status: 200,
+            body: [
+              {
+                id: 1,
+                relationship: 'documents',
+                object: {
+                  url: 'https://one-atlas-ixbx.atlassian.net/wiki/spaces/ENG/pages/9001/Spec',
+                  title: 'Thermal Mount Spec',
+                },
+              },
+            ],
+          };
+        }
+        if (call.path.startsWith('/rest/api/3/issue/ENGS-40')) {
+          return {
+            status: 200,
+            body: {
+              id: '66435',
+              key: 'ENGS-40',
+              fields: {
+                summary: 'Upgrade 800V Inverter Housing Thermal Mount',
+                issuetype: { id: '10010', name: 'ECO' },
+                project: { id: '10001', key: 'ENGS' },
+                issuelinks: [],
+              },
+            },
+          };
+        }
+      }
+
+      if (call.product === 'teamwork-graph') {
+        const parsed = JSON.parse(call.init?.body ?? '{}') as {
+          operationName?: string;
+          variables?: { issueAri?: string; pageAri?: string; childAfter?: string };
+        };
+        if (parsed.operationName === 'changeproof_discoverIssueContext') {
+          if (parsed.variables?.issueAri) {
+            requestedIssueAris.push(parsed.variables.issueAri);
+          }
+          if (parsed.variables?.childAfter === 'c-1') {
+            return { status: 200, body: TWG_ISSUE_CONTEXT_PAGE_2_FIXTURE };
+          }
+          return { status: 200, body: TWG_ISSUE_CONTEXT_PAGE_1_FIXTURE };
+        }
+        if (parsed.operationName === 'changeproof_discoverConfluenceContext') {
+          if (parsed.variables?.pageAri) {
+            requestedPageAris.push(parsed.variables.pageAri);
+          }
+          return { status: 200, body: TWG_CONFLUENCE_CONTEXT_FIXTURE };
+        }
+      }
+
+      return { status: 404, body: { errorMessages: ['Not found'] } };
+    });
+
+    const adapter = createIntegrationAdapter({ api });
+    const port = createIntegrationDiscoveryPort(adapter);
+    const direct = await port.discoverDirectLinks(
+      { correlationId: 'c-twg-live-1' },
+      { changeId: 'chg-1', jiraIssueKey: 'ENGS-40' },
+    );
+    const graph = await port.discoverGraphLinks(
+      { correlationId: 'c-twg-live-1', cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467' },
+      { changeId: 'chg-1', jiraIssueKey: 'ENGS-40' },
+    );
+
+    expect(requestedIssueAris).toContain(
+      'ari:cloud:jira:3a78153d-927a-4d2a-8826-5bf3de0dc467:issue/66435',
+    );
+    expect(requestedPageAris).toContain(
+      'ari:cloud:confluence:3a78153d-927a-4d2a-8826-5bf3de0dc467:page/9001',
+    );
+    expect(graph.partial).toBe(false);
+    expect(graph.missingScopes).toEqual([]);
+
+    const merged = mergeAndSortCandidates(direct, graph.candidates);
+    const seedPage = merged.find((c) => c.artifactRef === '9001');
+    const secondHopPage = merged.find((c) => c.artifactRef === '9002');
+    const childIssue = merged.find((c) => c.artifactRef === 'ENGS-41');
+    const pr = merged.find((c) => c.artifactRef === 'https://github.com/org/repo/pull/101');
+    const goal = merged.find(
+      (c) => c.artifactRef === 'https://example.atlassian.net/o/site-1/goal/goal-1',
+    );
+
+    // Seed page retains link_scan attribution while preserving TWG-resolved page owner.
+    expect(seedPage?.source).toBe('link_scan');
+    expect(seedPage?.graphOwnerId).toBe('acc-seed-owner');
+
+    // 2nd-hop Confluence page discovered exclusively by Teamwork Graph.
+    expect(secondHopPage?.source).toBe('graph_scan');
+    expect(secondHopPage?.graphOwnerId).toBe('acc-sop-owner');
+    expect(secondHopPage?.preclassified).toBeUndefined();
+
+    expect(childIssue?.source).toBe('graph_scan');
+    expect(childIssue?.relationships).toEqual(['implements']);
+    expect(childIssue?.graphOwnerId).toBe('acc-child');
+
+    // TWG-authenticated dev artifacts & goals keep readable titles and owners.
+    expect(pr?.source).toBe('graph_scan');
+    expect(pr?.preclassified?.accessStatus).toBe('available');
+    expect(pr?.preclassified?.title).toBe('PR: Adjust EV-HSG-550 mount clearance');
+    expect(pr?.preclassified?.ownerId).toBe('acc-pr-author');
+
+    expect(goal?.source).toBe('graph_scan');
+    expect(goal?.preclassified?.title).toBe('Goal (GOAL-12): Zero thermal derating in Q4');
+    expect(goal?.preclassified?.ownerId).toBe('acc-goal-owner');
+
+    // Run full scan pipeline where 9001 is available (TWG owner wins over editor) and 9002 is restricted (NFR-034 redacted).
+    const { db, raw } = createMigrationTestDb();
+    seedConfigAndPart(raw, '3a78153d-927a-4d2a-8826-5bf3de0dc467');
+    const progressStore = createInMemoryProgressStore();
+    const enqueued: ScanBatchEventPayload[] = [];
+    const changeService = createChangeImpactService({
+      db,
+      discovery: port,
+      readability: {
+        async probe(input) {
+          if (input.artifactRef === '9001') {
+            return {
+              accessStatus: 'available',
+              accessStatusCheckedAt: '2026-12-07T00:00:00.000Z',
+              accessStatusSource: 'scan',
+              accessStatusContext: 'user',
+              title: 'Thermal Mount Spec',
+              ownerId: 'acc-last-editor',
+            };
+          }
+          return {
+            accessStatus: 'restricted',
+            accessStatusCheckedAt: '2026-12-07T00:00:00.000Z',
+            accessStatusSource: 'scan',
+            accessStatusContext: 'user',
+          };
+        },
+      },
+      scanProgress: progressStore,
+      rateLimiter: createInMemoryRateLimiter(),
+      asyncDispatcher: { async enqueueScanBatch(p) { enqueued.push(p); } },
+      configRules: createSqlConfigRulePort(db),
+      now: () => '2026-12-07T00:00:00.000Z',
+    });
+
+    const change = await changeService.createChange({
+      cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467',
+      accountId: 'acc-maya',
+      correlationId: 'c-twg-scan-1',
+      jiraIssueKey: 'ENGS-40',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Upgrade 800V Inverter Housing Thermal Mount',
+      description: 'Updating mounting tolerances on EV-HSG-550-REV-B',
+      changeType: 'design',
+      partId: 'part-1',
+      reason: 'Thermal improvement',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    if (!change.ok) throw new Error('Expected change creation to succeed');
+
+    const started = await changeService.startScan({
+      cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467',
+      accountId: 'acc-maya',
+      correlationId: 'c-twg-scan-2',
+      changeId: change.value.id,
+    });
+    expect(started.ok).toBe(true);
+    while (enqueued.length > 0) {
+      const batch = enqueued.shift()!;
+      await changeService.processScanBatch(batch);
+    }
+
+    const saved = await changeService.listImpactArtifacts({
+      cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467',
+      correlationId: 'c-twg-scan-3',
+      changeId: change.value.id,
+      limit: 50,
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const savedSeed = saved.value.items.find((a) => a.artifactRef === '9001');
+    const savedRestricted = saved.value.items.find((a) => a.artifactRef === '9002');
+    const savedPr = saved.value.items.find(
+      (a) => a.artifactRef === 'https://github.com/org/repo/pull/101',
+    );
+
+    expect(savedSeed?.ownerId).toBe('acc-seed-owner');
+    expect(savedRestricted?.accessStatus).toBe('restricted');
+    expect(savedRestricted?.title).toBeUndefined();
+    expect(savedRestricted?.ownerId).toBeUndefined();
+    expect(savedPr?.accessStatus).toBe('available');
+    expect(savedPr?.title).toBe('PR: Adjust EV-HSG-550 mount clearance');
+    expect(savedPr?.ownerId).toBe('acc-pr-author');
   });
 });

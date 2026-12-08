@@ -4,11 +4,11 @@ import {
   extractConfluencePageId,
   redactNonAvailableArtifact,
   type IntegrationAdapter,
+  type JiraHierarchyKind,
 } from '../../integrations';
 import type { RegistryService } from '../registry';
 import type {
   ArtifactRelationship,
-  ArtifactType,
   ChangeDiscoveryPort,
   ConfigRulePort,
   ConfigRuleSnapshot,
@@ -292,33 +292,41 @@ export function createDriftProbePort(options: {
   };
 }
 
-function mapGraphObjectType(objectType: string): ArtifactType {
-  const normalized = objectType.trim().toLowerCase();
-  if (normalized.includes('jira') || normalized.includes('issue')) {
-    return 'jira_work_item';
+const MAX_CONFLUENCE_GRAPH_SEEDS = 10;
+
+function mapHierarchyKindToRelationship(kind: JiraHierarchyKind): ArtifactRelationship {
+  switch (kind) {
+    case 'CHILD':
+      return 'implements';
+    case 'PARENT':
+      return 'specifies';
+    case 'BLOCKS':
+    case 'BLOCKED_BY':
+    case 'LINKED':
+    default:
+      return 'references';
   }
-  if (normalized.includes('confluence') || normalized.includes('page')) {
-    return 'confluence_page';
-  }
-  return 'external_link';
 }
 
-function extractRefFromAri(ari: string, artifactType: ArtifactType): string {
-  const parts = ari.split('/');
-  const last = parts[parts.length - 1];
-  if ((artifactType === 'jira_work_item' || artifactType === 'confluence_page') && last) {
-    return last;
+function mapDevTypenameToRelationship(typename: string): ArtifactRelationship {
+  if (typename === 'ExternalDesign') {
+    return 'specifies';
   }
-  return ari;
+  return 'implements';
+}
+
+function buildJiraIssueAri(cloudId: string | undefined, issueId: string): string {
+  return `ari:cloud:jira:${cloudId ?? ''}:issue/${issueId}`;
+}
+
+function buildConfluencePageAri(cloudId: string | undefined, pageId: string): string {
+  return `ari:cloud:confluence:${cloudId ?? ''}:page/${pageId}`;
 }
 
 export function createIntegrationDiscoveryPort(
   integration: Pick<IntegrationAdapter, 'jira' | 'teamworkGraph'>,
-  options: { graphRootAriPrefix?: string; graphObjectTypes?: string[] } = {},
+  options: { defaultCloudId?: string } = {},
 ): ChangeDiscoveryPort {
-  const graphRootAriPrefix = options.graphRootAriPrefix ?? 'ari:cloud:jira::issue/';
-  const graphObjectTypes = options.graphObjectTypes ?? ['jira:issue', 'confluence:page'];
-
   return {
     async discoverDirectLinks(ctx, params): Promise<DiscoveredCandidate[]> {
       const candidates: DiscoveredCandidate[] = [];
@@ -376,40 +384,154 @@ export function createIntegrationDiscoveryPort(
 
     async discoverGraphLinks(ctx, params): Promise<GraphDiscoveryResult> {
       try {
-        const graphResult = await integration.teamworkGraph.queryRelationships(
-          { correlationId: ctx.correlationId, authContext: 'user' },
-          {
-            rootAri: `${graphRootAriPrefix}${params.jiraIssueKey}`,
-            objectTypes: graphObjectTypes,
-          },
+        const reqCtx = { correlationId: ctx.correlationId, authContext: 'user' as const };
+        const cloudId = ctx.cloudId ?? options.defaultCloudId;
+
+        const [issue, remoteLinks] = await Promise.all([
+          integration.jira.getIssue(reqCtx, params.jiraIssueKey),
+          integration.jira.getRemoteLinks(reqCtx, params.jiraIssueKey).catch(() => []),
+        ]);
+
+        const issueAri = buildJiraIssueAri(cloudId, issue.id);
+        const seedPageIds = Array.from(
+          new Set(
+            remoteLinks
+              .map((remote) => parseConfluencePageIdFromUrl(remote.url))
+              .filter((id): id is string => Boolean(id)),
+          ),
+        ).slice(0, MAX_CONFLUENCE_GRAPH_SEEDS);
+
+        const [issueContext, confluenceContexts] = await Promise.all([
+          integration.teamworkGraph.discoverIssueContext(reqCtx, { issueAri }),
+          Promise.all(
+            seedPageIds.map(async (pageId) => ({
+              seedPageId: pageId,
+              result: await integration.teamworkGraph.discoverConfluencePageContext(reqCtx, {
+                pageAri: buildConfluencePageAri(cloudId, pageId),
+              }),
+            })),
+          ),
+        ]);
+
+        const candidates: DiscoveredCandidate[] = [];
+        const checkedAt = new Date().toISOString();
+        const missingScopes = new Set<string>(
+          issueContext.coverageGaps.map((g) => g.missingScope),
         );
+        const gapReasons: string[] = issueContext.coverageGaps.map((g) => g.reason);
 
-        const candidates: DiscoveredCandidate[] = graphResult.relationships.map((rel) => {
-          const artifactType = mapGraphObjectType(rel.targetType);
-          return {
-            artifactType,
-            artifactRef: extractRefFromAri(rel.targetAri, artifactType),
-            relationships: [mapRelationLabel(rel.relationshipType)],
+        // 1. Jira hierarchy & issue links discovered via Teamwork Graph.
+        for (const item of issueContext.jiraIssues) {
+          const ref = item.key ?? item.issueId ?? item.ari;
+          if (ref === params.jiraIssueKey) {
+            continue;
+          }
+          candidates.push({
+            artifactType: 'jira_work_item',
+            artifactRef: ref,
+            relationships: [mapHierarchyKindToRelationship(item.kind)],
             source: 'graph_scan',
-          };
-        });
+            ...(item.assigneeAccountId ? { graphOwnerId: item.assigneeAccountId } : {}),
+          });
+        }
 
-        const missingScopes = graphResult.coverageGaps.map((g) => g.missingScope);
+        // 2. Linked Atlassian Goals (authenticated in user TWG context).
+        for (const goal of issueContext.goals) {
+          const ref = goal.url ?? goal.key ?? goal.ari;
+          const title = goal.key && goal.name
+            ? `Goal (${goal.key}): ${goal.name}`
+            : goal.name
+              ? `Goal: ${goal.name}`
+              : goal.key ?? goal.ari;
+          candidates.push({
+            artifactType: 'external_link',
+            artifactRef: ref,
+            relationships: ['references'],
+            source: 'graph_scan',
+            ...(goal.ownerAccountId ? { graphOwnerId: goal.ownerAccountId } : {}),
+            preclassified: {
+              accessStatus: 'available',
+              accessStatusCheckedAt: checkedAt,
+              accessStatusContext: 'user',
+              title,
+              ...(goal.ownerAccountId ? { ownerId: goal.ownerAccountId } : {}),
+            },
+          });
+        }
+
+        // 3. Linked PRs, Designs, Deployments, Builds, Branches, Commits, Repositories.
+        for (const dev of issueContext.devArtifacts) {
+          candidates.push({
+            artifactType: 'external_link',
+            artifactRef: dev.url ?? dev.ari,
+            relationships: [mapDevTypenameToRelationship(dev.typename)],
+            source: 'graph_scan',
+            ...(dev.ownerAccountId ? { graphOwnerId: dev.ownerAccountId } : {}),
+            preclassified: {
+              accessStatus: 'available',
+              accessStatusCheckedAt: checkedAt,
+              accessStatusContext: 'user',
+              title: dev.title,
+              ...(dev.ownerAccountId ? { ownerId: dev.ownerAccountId } : {}),
+            },
+          });
+        }
+
+        // 4. Multi-hop Confluence pages & true Confluence page owners.
+        for (const { seedPageId, result } of confluenceContexts) {
+          for (const gap of result.coverageGaps) {
+            missingScopes.add(gap.missingScope);
+            gapReasons.push(gap.reason);
+          }
+
+          const seedOwnerId = result.owners[0]?.accountId;
+          if (seedOwnerId) {
+            candidates.push({
+              artifactType: 'confluence_page',
+              artifactRef: seedPageId,
+              relationships: ['references'],
+              source: 'graph_scan',
+              graphOwnerId: seedOwnerId,
+            });
+          }
+
+          for (const linkedPage of result.linkedPages) {
+            if (seedPageIds.includes(linkedPage.pageId)) {
+              continue;
+            }
+            const resolvedOwner = linkedPage.ownerAccountId ?? linkedPage.authorAccountId;
+            candidates.push({
+              artifactType: 'confluence_page',
+              artifactRef: linkedPage.pageId,
+              relationships: ['documents'],
+              source: 'graph_scan',
+              ...(resolvedOwner ? { graphOwnerId: resolvedOwner } : {}),
+            });
+          }
+        }
+
+        const scopeList = Array.from(missingScopes);
+        const partial =
+          issueContext.status === 'partial' ||
+          confluenceContexts.some((c) => c.result.status === 'partial') ||
+          scopeList.length > 0;
+
         return {
           candidates,
-          partial: graphResult.status === 'partial' || missingScopes.length > 0,
-          missingScopes,
-          ...(graphResult.coverageGaps[0]?.reason
-            ? { errorReason: graphResult.coverageGaps[0].reason }
-            : {}),
+          partial,
+          missingScopes: scopeList,
+          ...(gapReasons[0] ? { errorReason: gapReasons[0] } : {}),
         };
-      } catch {
+      } catch (err) {
+        const safeCode = err instanceof IntegrationError ? err.code : 'UNKNOWN_ERROR';
+        const safeMessage = err instanceof Error ? err.message : 'Teamwork Graph API unavailable during scan.';
+        console.warn(`[TeamworkGraphDiscovery] (${ctx.correlationId}) ${safeCode}: ${safeMessage}`);
         // NFR: Teamwork Graph failure must degrade to Partial rather than failing direct-link discovery.
         return {
           candidates: [],
           partial: true,
           missingScopes: ['teamwork_graph_unavailable'],
-          errorReason: 'Teamwork Graph API unavailable during scan.',
+          errorReason: safeMessage,
         };
       }
     },

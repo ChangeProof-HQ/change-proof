@@ -97,6 +97,37 @@ function selectRequester(api: ForgeApiProvider, authContext: AuthContext): Forge
   return authContext === 'user' ? api.asUser() : api.asApp();
 }
 
+function extractTeamworkGraphPayload(body: string | undefined): {
+  query: string;
+  variables?: Record<string, unknown>;
+  operationName?: string;
+  extensions?: Record<string, unknown>;
+} | null {
+  if (!body) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(body) as Record<string, unknown>;
+    if (typeof parsed.query !== 'string' || parsed.query.length === 0) {
+      return null;
+    }
+    return {
+      query: parsed.query,
+      ...(parsed.variables && typeof parsed.variables === 'object'
+        ? { variables: parsed.variables as Record<string, unknown> }
+        : {}),
+      ...(typeof parsed.operationName === 'string' && parsed.operationName.length > 0
+        ? { operationName: parsed.operationName }
+        : {}),
+      ...(parsed.extensions && typeof parsed.extensions === 'object'
+        ? { extensions: parsed.extensions as Record<string, unknown> }
+        : {}),
+    };
+  } catch {
+    return null;
+  }
+}
+
 async function dispatchProductRequest(
   requester: ForgeRequester,
   product: ForgeProduct,
@@ -111,6 +142,18 @@ async function dispatchProductRequest(
   }
   if (product === 'confluence') {
     return requester.requestConfluence(pathWithQuery, init);
+  }
+  if (requester.requestTeamworkGraph) {
+    const twgPayload = extractTeamworkGraphPayload(init.body);
+    if (twgPayload) {
+      return requester.requestTeamworkGraph(
+        twgPayload.query,
+        twgPayload.variables,
+        twgPayload.operationName,
+        twgPayload.extensions,
+        init.headers,
+      );
+    }
   }
   if (requester.requestGraph) {
     return requester.requestGraph(pathWithQuery, init);

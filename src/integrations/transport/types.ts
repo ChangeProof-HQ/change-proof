@@ -34,6 +34,13 @@ export interface ForgeRequester {
   requestJira(path: string, init?: TransportRequestInit): Promise<TransportResponse>;
   requestConfluence(path: string, init?: TransportRequestInit): Promise<TransportResponse>;
   requestGraph?(path: string, init?: TransportRequestInit): Promise<TransportResponse>;
+  requestTeamworkGraph?(
+    query: string,
+    variables?: Record<string, unknown>,
+    operationName?: string,
+    extensions?: Record<string, unknown>,
+    headers?: Record<string, string>,
+  ): Promise<TransportResponse>;
 }
 
 export interface ForgeApiProvider {
