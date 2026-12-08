@@ -13,10 +13,18 @@ export const DraftAssessmentRequestSchema = z
 
 export type DraftAssessmentRequest = z.infer<typeof DraftAssessmentRequestSchema>;
 
+export const ChatHistoryTurnSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  content: z.string().trim().min(1).max(1500),
+});
+
+export type ChatHistoryTurn = z.infer<typeof ChatHistoryTurnSchema>;
+
 export const AskAgentRequestSchema = z
   .object({
     changeId: z.string().min(1).max(128),
     question: z.string().trim().min(1).max(2000),
+    history: z.array(ChatHistoryTurnSchema).max(10).optional(),
   })
   .strict();
 

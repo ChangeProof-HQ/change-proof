@@ -4,7 +4,7 @@ import type { ChangeImpactService } from '../../services/change-impact';
 import type { ConfigService } from '../../services/config';
 import type { CoveragePacketService } from '../../services/coverage-packet';
 import { MODEL_CONFIG, type PinnedModelConfig } from '../config/model';
-import { buildAgentPrompt, type AgentCapability } from '../skill/skill';
+import { buildAgentPrompt, type AgentCapability, type ConversationTurn } from '../skill/skill';
 import { assembleAgentContext } from './context';
 import type { DraftAssessmentOutput, FallbackReason } from './schema';
 import { buildFallbackOutput, validateAndRedactModelResponse } from './validate';
@@ -62,14 +62,17 @@ export interface AgentRequestParams {
   accountId?: string;
   question?: string;
   gapId?: string;
+  history?: readonly ConversationTurn[];
 }
 
 export interface ImpactAgentService {
   draftAssessment(
-    params: Omit<AgentRequestParams, 'question' | 'gapId'>,
+    params: Omit<AgentRequestParams, 'question' | 'gapId' | 'history'>,
   ): Promise<DraftAssessmentOutput>;
   askQuestion(params: AgentRequestParams & { question: string }): Promise<DraftAssessmentOutput>;
-  explainGap(params: AgentRequestParams & { gapId?: string }): Promise<DraftAssessmentOutput>;
+  explainGap(
+    params: Omit<AgentRequestParams, 'question' | 'history'> & { gapId?: string },
+  ): Promise<DraftAssessmentOutput>;
 }
 
 export function createConfigServiceAgentPort(
@@ -133,6 +136,7 @@ export function createImpactAgentService(deps: ImpactAgentServiceDeps): ImpactAg
       capability,
       contextJson: JSON.stringify(contextPayload),
       userRequest,
+      ...(params.history?.length ? { history: params.history } : {}),
     });
 
     let llmResult: ForgeLlmInvokeResult;
