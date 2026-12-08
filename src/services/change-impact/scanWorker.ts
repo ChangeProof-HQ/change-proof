@@ -44,10 +44,7 @@ export function createInitialScanSteps(hasPart: boolean): ScanStepProgress[] {
   ];
 }
 
-function upsertScanStep(
-  steps: ScanStepProgress[],
-  patch: ScanStepProgress,
-): ScanStepProgress[] {
+function upsertScanStep(steps: ScanStepProgress[], patch: ScanStepProgress): ScanStepProgress[] {
   const index = steps.findIndex((step) => step.key === patch.key);
   if (index === -1) {
     return [...steps, patch];

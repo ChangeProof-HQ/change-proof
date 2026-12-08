@@ -96,8 +96,9 @@ export const TwgJiraHierarchyConnectionSchema = makeConnectionSchema(TwgJiraWork
 export const TwgJiraGoalsConnectionSchema = makeConnectionSchema(TwgAtlassianGoalNodeSchema);
 export const TwgJiraDevArtifactsConnectionSchema = makeConnectionSchema(TwgDevArtifactNodeSchema);
 export const TwgJiraLinkedDesignsConnectionSchema = makeConnectionSchema(TwgDevArtifactNodeSchema);
-export const TwgConfluenceLinkedPagesConnectionSchema =
-  makeConnectionSchema(TwgConfluencePageNodeSchema);
+export const TwgConfluenceLinkedPagesConnectionSchema = makeConnectionSchema(
+  TwgConfluencePageNodeSchema,
+);
 export const TwgConfluenceOwnersConnectionSchema = makeConnectionSchema(TwgUserSchema);
 
 export const TwgIssueContextResponseSchema = z.object({

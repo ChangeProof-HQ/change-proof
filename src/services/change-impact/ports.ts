@@ -415,9 +415,7 @@ export function createIntegrationDiscoveryPort(
 
         const candidates: DiscoveredCandidate[] = [];
         const checkedAt = new Date().toISOString();
-        const missingScopes = new Set<string>(
-          issueContext.coverageGaps.map((g) => g.missingScope),
-        );
+        const missingScopes = new Set<string>(issueContext.coverageGaps.map((g) => g.missingScope));
         const gapReasons: string[] = issueContext.coverageGaps.map((g) => g.reason);
 
         // 1. Jira hierarchy & issue links discovered via Teamwork Graph.
@@ -438,11 +436,12 @@ export function createIntegrationDiscoveryPort(
         // 2. Linked Atlassian Goals (authenticated in user TWG context).
         for (const goal of issueContext.goals) {
           const ref = goal.url ?? goal.key ?? goal.ari;
-          const title = goal.key && goal.name
-            ? `Goal (${goal.key}): ${goal.name}`
-            : goal.name
-              ? `Goal: ${goal.name}`
-              : goal.key ?? goal.ari;
+          const title =
+            goal.key && goal.name
+              ? `Goal (${goal.key}): ${goal.name}`
+              : goal.name
+                ? `Goal: ${goal.name}`
+                : (goal.key ?? goal.ari);
           candidates.push({
             artifactType: 'external_link',
             artifactRef: ref,
@@ -524,7 +523,8 @@ export function createIntegrationDiscoveryPort(
         };
       } catch (err) {
         const safeCode = err instanceof IntegrationError ? err.code : 'UNKNOWN_ERROR';
-        const safeMessage = err instanceof Error ? err.message : 'Teamwork Graph API unavailable during scan.';
+        const safeMessage =
+          err instanceof Error ? err.message : 'Teamwork Graph API unavailable during scan.';
         console.warn(`[TeamworkGraphDiscovery] (${ctx.correlationId}) ${safeCode}: ${safeMessage}`);
         // NFR: Teamwork Graph failure must degrade to Partial rather than failing direct-link discovery.
         return {

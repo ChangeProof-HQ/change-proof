@@ -708,14 +708,13 @@ export function createChangeImpactService(
                 );
               }
             });
-            activeRun =
-              (await repo.findCoverageRunById(data.cloudId, activeRun.id)) ?? {
-                ...activeRun,
-                status: 'failed',
-                completedAt: failedAt,
-                errorCode: 'SCAN_TIMEOUT',
-                errorMessage: 'Previous scan attempt timed out or was interrupted.',
-              };
+            activeRun = (await repo.findCoverageRunById(data.cloudId, activeRun.id)) ?? {
+              ...activeRun,
+              status: 'failed',
+              completedAt: failedAt,
+              errorCode: 'SCAN_TIMEOUT',
+              errorMessage: 'Previous scan attempt timed out or was interrupted.',
+            };
           }
         }
 

@@ -1511,7 +1511,11 @@ describe('ChangeImpactService', () => {
       },
       scanProgress: progressStore,
       rateLimiter: createInMemoryRateLimiter(),
-      asyncDispatcher: { async enqueueScanBatch(p) { enqueued.push(p); } },
+      asyncDispatcher: {
+        async enqueueScanBatch(p) {
+          enqueued.push(p);
+        },
+      },
       configRules: createSqlConfigRulePort(db),
       now: () => '2026-12-07T00:00:00.000Z',
     });
