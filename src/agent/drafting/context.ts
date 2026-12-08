@@ -15,7 +15,7 @@ import { filterArtifactForPrompt, type PromptArtifactView } from '../redaction/f
  */
 
 export const MAX_PROMPT_ARTIFACTS = 200;
-const MAX_EXCERPT_CHARS = 600;
+const MAX_EXCERPT_CHARS = 900;
 const MAX_EXCERPT_PAGES = 10;
 
 const SEVERITY_RANK: Record<RiskLevel, number> = {
@@ -156,28 +156,32 @@ export async function assembleAgentContext(
 
   const selected = prioritized.slice(0, MAX_PROMPT_ARTIFACTS);
 
-  // Fetch optional Confluence excerpts strictly for `available` Confluence pages.
+  // Fetch optional Confluence excerpts in parallel strictly for `available` Confluence pages.
   const excerptsById = new Map<string, string>();
   if (deps.integration?.confluence) {
+    const confluenceClient = deps.integration.confluence;
     const availablePages = selected
       .filter((a) => a.accessStatus === 'available' && a.artifactType === 'confluence_page')
       .slice(0, MAX_EXCERPT_PAGES);
 
-    for (const pageArtifact of availablePages) {
-      try {
-        const pageId = extractConfluencePageId(pageArtifact.artifactRef);
-        const page = await deps.integration.confluence.getPage(
-          { correlationId: params.correlationId, authContext: 'user' },
-          pageId,
-        );
-        const excerpt = toPlainExcerpt(page.bodyStorage);
-        if (excerpt) {
-          excerptsById.set(pageArtifact.id, excerpt);
+    await Promise.all(
+      availablePages.map(async (pageArtifact) => {
+        try {
+          const pageId = extractConfluencePageId(pageArtifact.artifactRef);
+          const page = await confluenceClient.getPage(
+            { correlationId: params.correlationId, authContext: 'user' },
+            pageId,
+            { includeBody: true },
+          );
+          const excerpt = toPlainExcerpt(page.bodyStorage);
+          if (excerpt) {
+            excerptsById.set(pageArtifact.id, excerpt);
+          }
+        } catch {
+          // Excerpt enrichment is best-effort; readability snapshot still governs access.
         }
-      } catch {
-        // Excerpt enrichment is best-effort; readability snapshot still governs access.
-      }
-    }
+      }),
+    );
   }
 
   const promptArtifacts = selected.map((artifact) =>

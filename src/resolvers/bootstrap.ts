@@ -1532,6 +1532,7 @@ export function getProductionServices(): ProductionServices {
     configPort: createConfigServiceAgentPort(configService),
     llmPort: {
       async invoke(params) {
+        const startedMs = Date.now();
         try {
           const { chat: forgeLlmChat } = await import('@forge/llm');
           const timeoutPromise = new Promise<never>((_, reject) => {
@@ -1556,6 +1557,9 @@ export function getProductionServices(): ProductionServices {
               : Array.isArray(content)
                 ? content.map((part) => ('text' in part ? part.text : '')).join('')
                 : '';
+          console.info(
+            `[ForgeLlmPort] (${params.correlationId}) model=${params.modelId} elapsedMs=${Date.now() - startedMs} chars=${text.length}`,
+          );
           if (!text.trim()) {
             return {
               ok: false,

@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { loadAgentInstructions } from '../rovo/agent';
+import { PROMPT_ASSET_CONTENTS } from './prompts/assets';
 
 /**
  * Packaged `rovo:skill` loader and untrusted-data prompt assembler.
@@ -16,35 +14,17 @@ export interface PromptAsset {
   content: string;
 }
 
-const PROMPT_ASSETS: Record<AgentCapability, { version: string; relativePath: string }> = {
-  assessment_drafting: {
-    version: 'assessment-drafting-v1',
-    relativePath: 'prompts/assessment-drafting.v1.md',
-  },
-  agent_qa: {
-    version: 'agent-qa-v1',
-    relativePath: 'prompts/agent-qa.v1.md',
-  },
-  gap_explanation: {
-    version: 'gap-explanation-v1',
-    relativePath: 'prompts/gap-explanation.v1.md',
-  },
+const PROMPT_VERSIONS: Record<AgentCapability, string> = {
+  assessment_drafting: 'assessment-drafting-v1',
+  agent_qa: 'agent-qa-v1',
+  gap_explanation: 'gap-explanation-v1',
 };
 
-function resolvePromptPath(relativePath: string): string {
-  if (import.meta.url.startsWith('file:')) {
-    return resolve(dirname(fileURLToPath(import.meta.url)), relativePath);
-  }
-  return resolve(process.cwd(), 'src/agent/skill', relativePath);
-}
-
 export function loadPromptAsset(capability: AgentCapability): PromptAsset {
-  const entry = PROMPT_ASSETS[capability];
-  const content = readFileSync(resolvePromptPath(entry.relativePath), 'utf8').trim();
   return {
     capability,
-    version: entry.version,
-    content,
+    version: PROMPT_VERSIONS[capability],
+    content: PROMPT_ASSET_CONTENTS[capability],
   };
 }
 

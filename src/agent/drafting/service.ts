@@ -131,7 +131,7 @@ export function createImpactAgentService(deps: ImpactAgentServiceDeps): ImpactAg
 
     const prompt = buildAgentPrompt({
       capability,
-      contextJson: JSON.stringify(contextPayload, null, 2),
+      contextJson: JSON.stringify(contextPayload),
       userRequest,
     });
 

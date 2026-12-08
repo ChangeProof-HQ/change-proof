@@ -48,6 +48,9 @@ modules:
         - What does this change touch?
         - Draft an impact assessment for this change
         - Why is coverage incomplete?
+      actions:
+        - get_change_impact
+        - get_coverage
   function:
     - key: resolver
       handler: resolvers/index.handler
@@ -55,6 +58,10 @@ modules:
       handler: resolvers/changes/scanWorker.handler
     - key: mcp-server
       handler: agent/mcp/index.handler
+    - key: rovo-get-change-impact
+      handler: agent/mcp/index.getChangeImpactAction
+    - key: rovo-get-coverage
+      handler: agent/mcp/index.getCoverageAction
     - key: registry-import-worker
       handler: resolvers/registry/csvImportWorker.handler
       timeoutSeconds: 300
@@ -73,7 +80,7 @@ modules:
   action:
     - key: get_change_impact
       name: Get Change Impact
-      function: mcp-server
+      function: rovo-get-change-impact
       actionVerb: GET
       description: Read-only lookup returning a ChangeRecord and its paginated impact register with NFR-034 redaction.
       parameters:
@@ -89,7 +96,7 @@ modules:
           - changeKey
     - key: get_coverage
       name: Get Coverage
-      function: mcp-server
+      function: rovo-get-coverage
       actionVerb: GET
       description: Read-only lookup returning the coverage statement, latest scan run, and paginated open gaps for a change.
       parameters:

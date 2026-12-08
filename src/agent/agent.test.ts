@@ -441,4 +441,67 @@ describe('createImpactAgentService (offline recorded fixtures)', () => {
     expect(disabled.fallbackReason).toBe('disabled');
     expect(disabled.summary).toBe(AGENT_DISABLED_MESSAGE);
   });
+
+  it('keeps bundled TS instructions/prompts byte-identical to versioned markdown files', () => {
+    const mdInstructions = readFileSync(
+      new URL('./rovo/instructions/v1.md', import.meta.url),
+      'utf8',
+    ).trim();
+    expect(loadAgentInstructions().content).toBe(mdInstructions);
+
+    const promptFiles: Array<{
+      capability: 'assessment_drafting' | 'agent_qa' | 'gap_explanation';
+      file: string;
+    }> = [
+      { capability: 'assessment_drafting', file: './skill/prompts/assessment-drafting.v1.md' },
+      { capability: 'agent_qa', file: './skill/prompts/agent-qa.v1.md' },
+      { capability: 'gap_explanation', file: './skill/prompts/gap-explanation.v1.md' },
+    ];
+    for (const entry of promptFiles) {
+      const mdText = readFileSync(new URL(entry.file, import.meta.url), 'utf8').trim();
+      expect(loadPromptAsset(entry.capability).content).toBe(mdText);
+    }
+  });
+
+  it('unwraps a standalone JSON code fence while rejecting surrounding prose', () => {
+    const validRaw = loadRecordedFixture('agent-qa.v1.case-01.json').trim();
+    const fenced = validateAndRedactModelResponse({
+      rawOutput: `\`\`\`json\n${validRaw}\n\`\`\``,
+      promptVersion: 'agent-qa-v1',
+      artifacts: [makeArtifact({ id: 'art-1', artifactRef: 'CONF-101' })],
+    });
+    expect(fenced.status).toBe('ok');
+    expect(fenced.findings).toHaveLength(1);
+
+    const withProse = validateAndRedactModelResponse({
+      rawOutput: `Here is your JSON:\n\`\`\`json\n${validRaw}\n\`\`\``,
+      promptVersion: 'agent-qa-v1',
+      artifacts: [],
+    });
+    expect(withProse.status).toBe('fallback');
+    expect(withProse.fallbackReason).toBe('invalid_output');
+  });
+
+  it('exposes ownerAssigned and source only for available artifacts (NFR-034)', () => {
+    const unassigned = filterArtifactForPrompt(
+      makeArtifact({ id: 'art-unowned', ownerId: undefined, source: 'graph_scan' }),
+    );
+    expect(unassigned.redacted).toBe(false);
+    if (!unassigned.redacted) {
+      expect(unassigned.ownerAssigned).toBe(false);
+      expect(unassigned.source).toBe('graph_scan');
+    }
+
+    const restricted = filterArtifactForPrompt(
+      makeArtifact({
+        id: 'art-locked',
+        accessStatus: 'restricted',
+        ownerId: 'acc-secret-owner',
+        source: 'graph_scan',
+      }),
+    );
+    expect(restricted.redacted).toBe(true);
+    expect('ownerId' in restricted).toBe(false);
+    expect('ownerAssigned' in restricted).toBe(false);
+  });
 });

@@ -49,6 +49,16 @@ export interface ValidateModelResponseParams {
 }
 
 /**
+ * Unwraps a standalone markdown code fence (` ```json ... ``` ` or ` ``` ... ``` `) when the entire
+ * trimmed output is a fenced JSON block; leaves surrounding prose untouched so malformed replies fail closed.
+ */
+function unwrapWholeJsonFence(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^```(?:json)?\s*\r?\n([\s\S]*?)\r?\n```$/i.exec(trimmed);
+  return match?.[1] ? match[1].trim() : trimmed;
+}
+
+/**
  * Parses and validates raw model output against `ModelDraftResponseSchema`,
  * applies NFR-034 redaction to every finding, and maps any failure to `FALLBACK_MESSAGE`.
  */
@@ -66,7 +76,7 @@ export function validateAndRedactModelResponse(
 
   let parsedJson: unknown;
   try {
-    parsedJson = JSON.parse(params.rawOutput.trim());
+    parsedJson = JSON.parse(unwrapWholeJsonFence(params.rawOutput));
   } catch {
     return buildFallbackOutput({
       reason: 'invalid_output',
