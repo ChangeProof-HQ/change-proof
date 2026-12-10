@@ -37,7 +37,7 @@ export interface DraftAssessmentDrawerProps {
 }
 
 const STARTER_PROMPTS = [
-  { label: 'Draft impact assessment', kind: 'draft' as const },
+  { label: 'Analyze impact with AI', kind: 'draft' as const },
   {
     label: 'Check SOP conflicts',
     kind: 'question' as const,
@@ -54,6 +54,58 @@ const STARTER_PROMPTS = [
     question: 'Which artifacts still have no reviewer assigned?',
   },
 ];
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function renderInlineBold(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, index) => {
+    if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+      return <strong key={index}>{part.slice(2, -2)}</strong>;
+    }
+    return part;
+  });
+}
+
+function FormattedAgentText({ text }: { text: string }) {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0);
+
+  const blocks: Array<{ type: 'p'; text: string } | { type: 'ul'; items: string[] }> = [];
+  for (const line of lines) {
+    if (line.startsWith('- ') || line.startsWith('* ')) {
+      const itemText = line.slice(2).trim();
+      const last = blocks[blocks.length - 1];
+      if (last && last.type === 'ul') {
+        last.items.push(itemText);
+      } else {
+        blocks.push({ type: 'ul', items: [itemText] });
+      }
+    } else {
+      blocks.push({ type: 'p', text: line });
+    }
+  }
+
+  return (
+    <>
+      {blocks.map((block, idx) =>
+        block.type === 'ul' ? (
+          <ul key={idx} className="cp-agent-summary-list">
+            {block.items.map((item, itemIdx) => (
+              <li key={itemIdx}>{renderInlineBold(item)}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={idx} className="cp-agent-summary-text">
+            {renderInlineBold(block.text)}
+          </p>
+        ),
+      )}
+    </>
+  );
+}
 
 function findingSelectionKey(messageId: string, findingId: string): string {
   return `${messageId}::${findingId}`;
@@ -76,8 +128,10 @@ export function DraftAssessmentDrawer({
 }: DraftAssessmentDrawerProps) {
   const [question, setQuestion] = useState('');
   const [acceptedKeys, setAcceptedKeys] = useState<Record<string, boolean>>({});
+  const [appliedKeys, setAppliedKeys] = useState<Record<string, boolean>>({});
   const [validationError, setValidationError] = useState<string | null>(null);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const prevIsApplyingRef = useRef(isApplying);
   const panelRef = useRef<HTMLElement | null>(null);
   const askInputRef = useRef<HTMLInputElement | null>(null);
   const threadEndRef = useRef<HTMLDivElement | null>(null);
@@ -93,6 +147,23 @@ export function DraftAssessmentDrawer({
   });
 
   useEffect(() => {
+    const wasApplying = prevIsApplyingRef.current;
+    prevIsApplyingRef.current = isApplying;
+    if (wasApplying && !isApplying && !applyError) {
+      setAppliedKeys((prevApplied) => {
+        const nextApplied = { ...prevApplied };
+        for (const [key, isChecked] of Object.entries(acceptedKeys)) {
+          if (isChecked) {
+            nextApplied[key] = true;
+          }
+        }
+        return nextApplied;
+      });
+      setAcceptedKeys({});
+    }
+  }, [isApplying, applyError, acceptedKeys]);
+
+  useEffect(() => {
     if (open && threadEndRef.current && typeof threadEndRef.current.scrollIntoView === 'function') {
       threadEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
     }
@@ -106,10 +177,13 @@ export function DraftAssessmentDrawer({
   for (const msg of messages) {
     if (msg.role === 'assistant' && msg.response && msg.response.status !== 'fallback') {
       for (const finding of msg.response.findings) {
-        allSelectableFindings.push({
-          key: findingSelectionKey(msg.id, finding.id),
-          finding,
-        });
+        const key = findingSelectionKey(msg.id, finding.id);
+        if (!appliedKeys[key] && !finding.accessBlocked) {
+          allSelectableFindings.push({
+            key,
+            finding,
+          });
+        }
       }
     }
   }
@@ -141,6 +215,7 @@ export function DraftAssessmentDrawer({
 
   function handleClear() {
     setAcceptedKeys({});
+    setAppliedKeys({});
     setValidationError(null);
     onClearChat();
   }
@@ -166,10 +241,10 @@ export function DraftAssessmentDrawer({
         className="cp-agent-drawer-panel"
         role="dialog"
         aria-modal="true"
-        aria-label="Draft assessment"
+        aria-label="Analyze impact with AI"
       >
         <div className="cp-agent-drawer-header">
-          <h2 className="cp-agent-drawer-title">Draft assessment</h2>
+          <h2 className="cp-agent-drawer-title">Analyze impact with AI</h2>
           <div className="cp-agent-drawer-header-actions">
             {messages.length > 0 ? (
               <button
@@ -253,16 +328,13 @@ export function DraftAssessmentDrawer({
 
             return (
               <div key={msg.id} className="cp-agent-msg-assistant">
-                <div className="cp-change-banner cp-change-banner--info">
-                  <div className="cp-change-banner-body">
-                    <p className="cp-change-banner-title">Summary</p>
-                    <p className="cp-change-banner-text">{resp.summary}</p>
-                    {resp.truncated && resp.totalArtifactCount ? (
-                      <p className="cp-agent-citation">
-                        Showing highest-severity findings from {resp.totalArtifactCount} artifacts.
-                      </p>
-                    ) : null}
-                  </div>
+                <div className="cp-agent-summary-card">
+                  <FormattedAgentText text={resp.summary} />
+                  {resp.truncated && resp.totalArtifactCount ? (
+                    <p className="cp-agent-citation">
+                      Showing highest-severity findings from {resp.totalArtifactCount} artifacts.
+                    </p>
+                  ) : null}
                 </div>
 
                 {resp.findings.length > 0 ? (
@@ -273,6 +345,7 @@ export function DraftAssessmentDrawer({
                     <ul className="cp-agent-finding-list">
                       {resp.findings.map((finding) => {
                         const key = findingSelectionKey(msg.id, finding.id);
+                        const isApplied = Boolean(appliedKeys[key]);
                         return (
                           <li key={key} className="cp-agent-finding-item">
                             <div className="cp-agent-finding-header">
@@ -280,12 +353,15 @@ export function DraftAssessmentDrawer({
                                 <input
                                   type="checkbox"
                                   checked={Boolean(acceptedKeys[key])}
-                                  disabled={finding.accessBlocked || isApplying}
+                                  disabled={finding.accessBlocked || isApplied || isApplying}
                                   onChange={() => toggleFinding(key)}
                                 />
                                 <span>{finding.artifactRef}</span>
                               </label>
                               <div style={{ display: 'flex', gap: 'var(--space-xs)' }}>
+                                {isApplied ? (
+                                  <StatusBadge status="complete" label="Applied" />
+                                ) : null}
                                 {finding.accessBlocked ? (
                                   <StatusBadge
                                     status={mapAccessStatusToBadge(finding.accessStatus)}
@@ -315,27 +391,37 @@ export function DraftAssessmentDrawer({
                 ) : null}
 
                 {resp.openQuestions.length > 0 ? (
-                  <div>
-                    <h3 className="cp-agent-section-heading">Open questions</h3>
+                  <details className="cp-agent-details">
+                    <summary className="cp-agent-details-summary">
+                      Open questions ({resp.openQuestions.length})
+                    </summary>
                     <ul className="cp-agent-list">
-                      {resp.openQuestions.map((q) => (
-                        <li key={q.id}>
-                          {q.question} ({q.relatedArtifactRefs.join(', ')})
-                        </li>
-                      ))}
+                      {resp.openQuestions.map((q) => {
+                        const readableRefs = q.relatedArtifactRefs.filter(
+                          (ref) => !UUID_REGEX.test(ref),
+                        );
+                        return (
+                          <li key={q.id}>
+                            {renderInlineBold(q.question)}
+                            {readableRefs.length > 0 ? ` (${readableRefs.join(', ')})` : ''}
+                          </li>
+                        );
+                      })}
                     </ul>
-                  </div>
+                  </details>
                 ) : null}
 
                 {resp.recommendedActions.length > 0 ? (
-                  <div>
-                    <h3 className="cp-agent-section-heading">Recommended actions</h3>
+                  <details className="cp-agent-details">
+                    <summary className="cp-agent-details-summary">
+                      Recommended actions ({resp.recommendedActions.length})
+                    </summary>
                     <ul className="cp-agent-list">
                       {resp.recommendedActions.map((act) => (
                         <li key={act.id}>{act.action}</li>
                       ))}
                     </ul>
-                  </div>
+                  </details>
                 ) : null}
 
                 {resp.conflicts && resp.conflicts.length > 0 ? (
@@ -355,8 +441,8 @@ export function DraftAssessmentDrawer({
           })}
 
           {isLoading ? (
-            <div aria-label="Drafting assessment" className="cp-agent-msg-assistant">
-              <p className="cp-change-banner-text">Drafting assessment from impact register…</p>
+            <div aria-label="Analyzing impact" className="cp-agent-msg-assistant">
+              <p className="cp-change-banner-text">Analyzing impact register…</p>
               <div className="cp-agent-skeleton" />
               <div className="cp-agent-skeleton" />
             </div>

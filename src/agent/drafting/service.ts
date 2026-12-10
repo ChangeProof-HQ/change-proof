@@ -169,13 +169,31 @@ export function createImpactAgentService(deps: ImpactAgentServiceDeps): ImpactAg
       });
     }
 
-    return validateAndRedactModelResponse({
+    const validated = validateAndRedactModelResponse({
       rawOutput: llmResult.text,
       promptVersion: prompt.promptVersion,
       artifacts: assembled.rawArtifacts,
       truncated: assembled.truncated,
       totalArtifactCount: assembled.totalArtifactCount,
     });
+
+    if (capability === 'assessment_drafting' && validated.status === 'ok') {
+      const artifactById = new Map(assembled.rawArtifacts.map((a) => [a.id, a]));
+      const artifactByRef = new Map(assembled.rawArtifacts.map((a) => [a.artifactRef, a]));
+      return {
+        ...validated,
+        findings: validated.findings.filter((finding) => {
+          const artifact =
+            artifactById.get(finding.artifactId) ?? artifactByRef.get(finding.artifactRef);
+          if (!artifact) {
+            return true;
+          }
+          return artifact.disposition === 'unknown' || artifact.disposition === 'deferred';
+        }),
+      };
+    }
+
+    return validated;
   }
 
   return {

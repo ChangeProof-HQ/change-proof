@@ -602,6 +602,7 @@ export function ChangeWorkspace({
       (prev === 'queued' || prev === 'running' || (Boolean(activeRunId) && prev === undefined))
     ) {
       void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+      refreshCoverageAndGaps();
     }
   }, [scanRun?.status, activeRunId, changeId, issueKey, queryClient, scanRun]);
 
@@ -1064,7 +1065,7 @@ export function ChangeWorkspace({
       {
         id: `user-${Date.now()}-${prev.length}`,
         role: 'user',
-        text: 'Draft an impact assessment for this change',
+        text: 'Analyze impact for this change',
       },
     ]);
     draftAssessmentMutation.mutate();
@@ -3218,7 +3219,7 @@ export function ChangeWorkspace({
               }}
             >
               <SemanticIcon name="coverage" size="sm" />
-              <span>Ask agent</span>
+              <span>Ask AI</span>
             </button>
           </DisabledTooltip>
         ) : null}

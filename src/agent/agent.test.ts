@@ -510,4 +510,103 @@ describe('createImpactAgentService (offline recorded fixtures)', () => {
     expect('ownerId' in restricted).toBe(false);
     expect('ownerAssigned' in restricted).toBe(false);
   });
+
+  it('excludes already-decided artifacts from draftAssessment findings so subsequent runs advance to unreviewed rows', async () => {
+    const invoke = vi.fn(async () => ({
+      ok: true as const,
+      text: JSON.stringify({
+        summary: 'Draft summary.',
+        findings: [
+          {
+            id: 'f-decided',
+            artifactId: 'art-1',
+            artifactRef: 'CONF-101',
+            artifactType: 'confluence_page',
+            citation: 'CONF-101',
+            proposedDisposition: 'affected',
+            severity: 'high',
+            rationale: 'Already decided earlier.',
+            accessStatus: 'available',
+            accessBlocked: false,
+          },
+          {
+            id: 'f-unreviewed',
+            artifactId: 'art-2',
+            artifactRef: 'JIRA-202',
+            artifactType: 'jira_work_item',
+            citation: 'JIRA-202',
+            proposedDisposition: 'affected',
+            severity: 'medium',
+            rationale: 'Needs testing.',
+            accessStatus: 'available',
+            accessBlocked: false,
+          },
+        ],
+        openQuestions: [],
+        recommendedActions: [],
+      }),
+    }));
+
+    const service = createImpactAgentService({
+      changeImpactService: {
+        getChange: async () => ({ ok: true, value: makeChange() }),
+        listImpactArtifacts: async () => ({
+          ok: true as const,
+          value: {
+            items: [
+              makeArtifact({ id: 'art-1', artifactRef: 'CONF-101', disposition: 'affected' }),
+              makeArtifact({
+                id: 'art-2',
+                artifactRef: 'JIRA-202',
+                artifactType: 'jira_work_item',
+                disposition: 'unknown',
+              }),
+            ],
+            total: 2,
+            limit: 200,
+            offset: 0,
+          },
+        }),
+      },
+      coveragePacketService: {
+        getCoverageSummary: async () => ({
+          ok: true,
+          value: {
+            changeId: 'chg-1',
+            artifactCount: 2,
+            readableCount: 2,
+            coveredCount: 1,
+            undispositionedCount: 1,
+            unreadableCount: 0,
+            affectedCount: 1,
+            notAffectedCount: 0,
+            coveragePercent: 50,
+            coverageThreshold: 95,
+            meetsThreshold: false,
+            openGapCount: 1,
+            totalGapCount: 1,
+            isComplete: false,
+            coverageStatus: 'incomplete',
+            packetBlocked: true,
+            allNotAffectedWarning: false,
+            certificateExpiryEvaluation: 'not_evaluated',
+            isPartialCoverage: false,
+            gaps: [],
+            statementLines: [],
+          },
+        }),
+      },
+      configPort: { isAgentEnabled: async () => true },
+      llmPort: { invoke },
+    });
+
+    const result = await service.draftAssessment({
+      cloudId: 'cloud-1',
+      correlationId: 'corr-batch-next',
+      changeId: 'chg-1',
+    });
+
+    expect(result.status).toBe('ok');
+    expect(result.findings.map((f) => f.artifactRef)).toEqual(['JIRA-202']);
+  });
 });

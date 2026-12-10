@@ -651,8 +651,8 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       </QueryClientProvider>,
     );
 
-    await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
-    await user.click(await screen.findByRole('button', { name: 'Draft impact assessment' }));
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
+    await user.click(await screen.findByRole('button', { name: 'Analyze impact with AI' }));
     expect(
       await screen.findByText('Impacts Assembly SOP and a restricted page.'),
     ).toBeInTheDocument();
@@ -695,7 +695,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
 
     renderChangeWorkspace(clientDisabled);
     expect(await screen.findByText(/Agent disabled by administrator/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Ask agent' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ask AI' })).not.toBeInTheDocument();
 
     const clientFallback = createMockClient({
       getAgentEnabled: vi.fn().mockResolvedValue(true),
@@ -713,8 +713,8 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
 
     window.sessionStorage.clear();
     renderChangeWorkspace(clientFallback);
-    await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
-    await user.click(await screen.findByRole('button', { name: 'Draft impact assessment' }));
+    await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
+    await user.click(await screen.findByRole('button', { name: 'Analyze impact with AI' }));
     expect(await screen.findByText('Draft unavailable. Continue manually.')).toBeInTheDocument();
   });
 
@@ -1280,9 +1280,9 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
         }),
       );
 
-      const trigger = await screen.findByRole('button', { name: 'Ask agent' });
+      const trigger = await screen.findByRole('button', { name: 'Ask AI' });
       await user.click(trigger);
-      const drawer = await screen.findByRole('dialog', { name: 'Draft assessment' });
+      const drawer = await screen.findByRole('dialog', { name: 'Analyze impact with AI' });
 
       // Initial focus lands in the question input.
       expect(within(drawer).getByLabelText('Ask agent a question')).toHaveFocus();
@@ -1296,7 +1296,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
 
       fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Draft assessment' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('dialog', { name: 'Analyze impact with AI' })).not.toBeInTheDocument();
       });
       expect(trigger).toHaveFocus();
     });
@@ -1312,10 +1312,10 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
         }),
       );
 
-      await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
-      await user.click(await screen.findByRole('button', { name: 'Draft impact assessment' }));
+      await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
+      await user.click(await screen.findByRole('button', { name: 'Analyze impact with AI' }));
       expect(
-        await screen.findByText('Drafting assessment from impact register…'),
+        await screen.findByText('Analyzing impact register…'),
       ).toBeInTheDocument();
 
       pending.resolve({
@@ -1361,7 +1361,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
         }),
       );
 
-      await user.click(await screen.findByRole('button', { name: 'Ask agent' }));
+      await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
       const input = await screen.findByLabelText('Ask agent a question');
       await user.type(input, 'Who owns ENGS-43?');
       await user.click(screen.getByRole('button', { name: 'Ask' }));
@@ -1382,7 +1382,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
 
       await user.click(screen.getByRole('button', { name: 'New chat' }));
       expect(screen.queryByText('First answer about ENGS-43.')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Draft impact assessment' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Analyze impact with AI' })).toBeInTheDocument();
     });
   });
 });

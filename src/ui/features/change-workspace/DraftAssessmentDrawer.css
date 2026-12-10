@@ -55,7 +55,7 @@
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
+  gap: var(--space-lg);
   padding-right: var(--space-xs);
 }
 
@@ -89,17 +89,18 @@
 }
 
 .cp-agent-starter-chip:hover:not(:disabled) {
-  background-color: var(--surface-hover);
-  border-color: var(--accent);
+  background-color: var(--surface-secondary);
+  border-color: var(--primary-500);
 }
 
 .cp-agent-msg-user {
   align-self: flex-end;
   max-width: 85%;
   padding: var(--space-sm) var(--space-md);
-  background-color: var(--accent);
-  color: var(--text-inverse);
+  background-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
   font-size: var(--text-body-size);
   line-height: 1.45;
   white-space: pre-wrap;
@@ -108,7 +109,35 @@
 .cp-agent-msg-assistant {
   display: flex;
   flex-direction: column;
-  gap: var(--space-sm);
+  gap: var(--space-md);
+}
+
+.cp-agent-summary-card {
+  padding: var(--space-md);
+  background-color: var(--surface-secondary);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.cp-agent-summary-text {
+  margin: 0;
+  font-size: var(--text-body-size);
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.cp-agent-summary-list {
+  margin: var(--space-xs) 0 0;
+  padding-left: var(--space-lg);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  font-size: var(--text-body-size);
+  line-height: 1.5;
+  color: var(--text-primary);
 }
 
 .cp-agent-composer {
@@ -183,9 +212,27 @@
 }
 
 .cp-agent-section-heading {
-  margin: 0;
+  margin: 0 0 var(--space-xs);
   font-size: var(--text-h3-size);
   font-weight: var(--text-h3-weight);
+}
+
+.cp-agent-details {
+  padding: var(--space-sm) var(--space-md);
+  background-color: var(--surface-secondary);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.cp-agent-details-summary {
+  cursor: pointer;
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+}
+
+.cp-agent-details[open] .cp-agent-details-summary {
+  margin-bottom: var(--space-sm);
 }
 
 .cp-agent-list {
@@ -193,8 +240,9 @@
   padding-left: var(--space-lg);
   display: flex;
   flex-direction: column;
-  gap: var(--space-xs);
+  gap: var(--space-sm);
   font-size: var(--text-body-size);
+  line-height: 1.5;
 }
 
 .cp-agent-footer {

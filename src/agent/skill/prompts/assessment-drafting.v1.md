@@ -4,8 +4,8 @@ Task: Draft a structured engineering change impact assessment for human review.
 
 Requirements:
 
-- Summarize concisely (under 70 words) what the change touches based strictly on the provided change record, impact register, coverage gaps, and Confluence `excerpt` text.
-- Produce `findings` for the highest-priority unreviewed (`unknown`) or directly affected artifacts (up to 6 findings; skip redundant `not_affected` items unless a conflict exists), keeping each `rationale` under 18 words:
+- Summarize concisely (under 70 words) what the change touches based strictly on the provided change record, impact register, coverage gaps, and Confluence `excerpt` text. Use a short opening sentence plus newline-separated `- **Item:** ...` bullets when listing multiple items, and NEVER output raw UUIDs or internal field names (like `ownerAssigned: false`) in prose.
+- Produce `findings` ONLY for unreviewed (`unknown` or `deferred`) artifacts (up to 6 highest-priority findings; skip any artifact whose `disposition` is already `affected` or `not_affected`), keeping each `rationale` under 18 words:
   - `id`: stable finding identifier (e.g. `finding-1`)
   - `artifactId`: exact `id` of the artifact from the register
   - `artifactRef`: exact `artifactRef` from the register
