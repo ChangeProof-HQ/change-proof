@@ -178,7 +178,7 @@ describe('Phase 3 Gate — Registry UI (04-registry.md, NFR-031)', () => {
     });
     renderRegistry(tableClient);
     const table = await screen.findByRole('table');
-    expect(within(table).getByRole('columnheader', { name: /Part number/ })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: /^Part$/ })).toBeInTheDocument();
     expect(within(table).getByRole('button', { name: 'PN-100' })).toBeInTheDocument();
     expect(await screen.findByText('Elena Ruiz')).toBeInTheDocument();
   });
@@ -276,7 +276,8 @@ describe('Phase 3 Gate — Registry UI (04-registry.md, NFR-031)', () => {
     expect(within(table).getByText('ISO-EXP-01')).toBeInTheDocument();
     expect(within(table).getByText('IATF-OLD-02')).toBeInTheDocument();
     expect(within(table).getByText('ISO-BAD-03')).toBeInTheDocument();
-    expect(within(table).getByText('Missing certificate')).toBeInTheDocument();
+    expect(within(table).getByText('No certificate')).toBeInTheDocument();
+    expect(within(table).getByText('Missing')).toBeInTheDocument();
     expect(within(table).getByText('Incorrect document')).toBeInTheDocument();
     expect(within(table).getByText('Expiring')).toBeInTheDocument();
     expect(within(table).getByText('Expired')).toBeInTheDocument();

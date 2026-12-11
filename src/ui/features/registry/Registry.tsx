@@ -113,9 +113,7 @@ function summarizeCertificates(items: WatchlistItem[]): CertSummary | null {
   }
   const expiredCount = active.filter(
     (item) =>
-      item.status === 'expired' ||
-      item.status === 'revoked' ||
-      item.documentStatus === 'incorrect',
+      item.status === 'expired' || item.status === 'revoked' || item.documentStatus === 'incorrect',
   ).length;
   const attentionCount = active.filter(
     (item) => item.status === 'expiring' || item.status === 'unverified',
@@ -468,11 +466,7 @@ export function Registry({ apiClient }: RegistryProps) {
 
   const hasFilters = Boolean(
     search.trim() ||
-    (tab === 'parts'
-      ? partStatus
-      : tab === 'suppliers'
-        ? supplierStatus
-        : rawStatus || rawScope),
+    (tab === 'parts' ? partStatus : tab === 'suppliers' ? supplierStatus : rawStatus || rawScope),
   );
   const resultCountText =
     tab === 'parts'
@@ -664,9 +658,7 @@ export function Registry({ apiClient }: RegistryProps) {
               <button
                 type="button"
                 className="cp-btn cp-btn-secondary cp-registry-row-btn"
-                onClick={() =>
-                  setAddCertTarget({ scope: 'supplier', supplierId: item.supplierId })
-                }
+                onClick={() => setAddCertTarget({ scope: 'supplier', supplierId: item.supplierId })}
               >
                 Add certificate
               </button>
@@ -1078,14 +1070,14 @@ export function Registry({ apiClient }: RegistryProps) {
                             <div className="cp-registry-target-cell">
                               <span className="cp-registry-mono">{firstPart.partNumber}</span>
                               {partCount > 1 ? (
-                                <span className="cp-registry-more-pill">
-                                  +{partCount - 1} more
-                                </span>
+                                <span className="cp-registry-more-pill">+{partCount - 1} more</span>
                               ) : null}
                             </div>
                           )}
                         </td>
-                        <td>{renderCertificateIndicator(supplierCertMap.get(supplier.id) ?? null)}</td>
+                        <td>
+                          {renderCertificateIndicator(supplierCertMap.get(supplier.id) ?? null)}
+                        </td>
                         <td>{ownerNames[supplier.ownerId] ?? supplier.ownerId}</td>
                         <td>
                           <button
