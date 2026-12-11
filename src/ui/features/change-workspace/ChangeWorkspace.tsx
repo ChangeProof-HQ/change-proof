@@ -27,7 +27,7 @@ import { UserPicker } from '../../components/UserPicker';
 import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog';
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import { formatLabel } from '../../lib/format';
-import { DraftAssessmentDrawer } from './DraftAssessmentDrawer';
+import { DraftAssessmentDrawer, type AgentChatMessage } from './DraftAssessmentDrawer';
 import { startChangedScan as defaultChangedScan } from './drift-scan-client';
 import { useDialogFocus } from './useDialogFocus';
 import {
@@ -344,9 +344,20 @@ export function ChangeWorkspace({
   const [packetMessage, setPacketMessage] = useState<string | null>(null);
   const [packetError, setPacketError] = useState<string | null>(null);
 
-  const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
-  const [agentResponse, setAgentResponse] = useState<AgentResponse | undefined>(undefined);
-  const [agentApplyError, setAgentApplyError] = useState<string | null>(null);
+  function readSessionChatMessages(issueKey: string): AgentChatMessage[] {
+    try {
+      const raw = window.sessionStorage.getItem(`changeproof:agent-chat:${issueKey}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          return parsed as AgentChatMessage[];
+        }
+      }
+    } catch {
+      // Ignore storage errors in sandboxed/test environments.
+    }
+    return [];
+  }
   const [drawerPartId, setDrawerPartId] = useState<string | null>(null);
   const [drawerSupplierId, setDrawerSupplierId] = useState<string | null>(null);
   const [drawerCertId, setDrawerCertId] = useState<string | null>(null);
@@ -591,6 +602,7 @@ export function ChangeWorkspace({
       (prev === 'queued' || prev === 'running' || (Boolean(activeRunId) && prev === undefined))
     ) {
       void invalidateArtifactWrites(queryClient, { issueKey, changeId });
+      refreshCoverageAndGaps();
     }
   }, [scanRun?.status, activeRunId, changeId, issueKey, queryClient, scanRun]);
 
@@ -970,25 +982,113 @@ export function ChangeWorkspace({
   });
   const isAgentEnabled = agentEnabledQuery.data !== false;
 
+  const [isAgentDrawerOpen, setIsAgentDrawerOpen] = useState(false);
+  const [agentMessagesByKey, setAgentMessagesByKey] = useState<Record<string, AgentChatMessage[]>>(
+    {},
+  );
+  const agentMessages = agentMessagesByKey[issueKey] ?? readSessionChatMessages(issueKey);
+  const [agentApplyError, setAgentApplyError] = useState<string | null>(null);
+
+  const updateAgentMessages = (updater: (prev: AgentChatMessage[]) => AgentChatMessage[]) => {
+    setAgentMessagesByKey((prevMap) => {
+      const current = prevMap[issueKey] ?? readSessionChatMessages(issueKey);
+      const next = updater(current);
+      try {
+        window.sessionStorage.setItem(`changeproof:agent-chat:${issueKey}`, JSON.stringify(next));
+      } catch {
+        // Ignore storage quota/sandbox errors.
+      }
+      return { ...prevMap, [issueKey]: next };
+    });
+  };
+
+  const buildChatHistory = (messages: AgentChatMessage[]) =>
+    messages
+      .filter(
+        (
+          m,
+        ): m is AgentChatMessage &
+          ({ role: 'user' } | { role: 'assistant'; response: AgentResponse }) =>
+          m.role === 'user' ||
+          (m.role === 'assistant' && Boolean(m.response) && m.response?.status === 'ok'),
+      )
+      .slice(-10)
+      .map((m) => ({
+        role: m.role,
+        content: m.role === 'user' ? m.text : m.response.summary,
+      }));
+
   const draftAssessmentMutation = useMutation({
     mutationFn: () =>
       client.draftAssessment
         ? client.draftAssessment(change?.id ?? issueKey)
         : Promise.reject(new Error('Agent unavailable')),
     onSuccess: (res) => {
-      setAgentResponse(res);
+      updateAgentMessages((prev) => [
+        ...prev,
+        { id: `asst-${Date.now()}-${prev.length}`, role: 'assistant', response: res },
+      ]);
+    },
+    onError: () => {
+      updateAgentMessages((prev) => [
+        ...prev,
+        { id: `asst-err-${Date.now()}-${prev.length}`, role: 'assistant', isError: true },
+      ]);
     },
   });
 
   const askAgentMutation = useMutation({
-    mutationFn: (question: string) =>
+    mutationFn: (vars: {
+      question: string;
+      history: Array<{ role: 'user' | 'assistant'; content: string }>;
+    }) =>
       client.askAgent
-        ? client.askAgent(change?.id ?? issueKey, question)
+        ? client.askAgent(change?.id ?? issueKey, vars.question, vars.history)
         : Promise.reject(new Error('Agent unavailable')),
     onSuccess: (res) => {
-      setAgentResponse(res);
+      updateAgentMessages((prev) => [
+        ...prev,
+        { id: `asst-${Date.now()}-${prev.length}`, role: 'assistant', response: res },
+      ]);
+    },
+    onError: () => {
+      updateAgentMessages((prev) => [
+        ...prev,
+        { id: `asst-err-${Date.now()}-${prev.length}`, role: 'assistant', isError: true },
+      ]);
     },
   });
+
+  const handleDraftAssessmentAction = () => {
+    updateAgentMessages((prev) => [
+      ...prev,
+      {
+        id: `user-${Date.now()}-${prev.length}`,
+        role: 'user',
+        text: 'Analyze impact for this change',
+      },
+    ]);
+    draftAssessmentMutation.mutate();
+  };
+
+  const handleAskQuestionAction = (questionText: string) => {
+    const history = buildChatHistory(agentMessages);
+    updateAgentMessages((prev) => [
+      ...prev,
+      { id: `user-${Date.now()}-${prev.length}`, role: 'user', text: questionText },
+    ]);
+    askAgentMutation.mutate({ question: questionText, history });
+  };
+
+  const handleClearAgentChat = () => {
+    setAgentApplyError(null);
+    setAgentMessagesByKey((prev) => ({ ...prev, [issueKey]: [] }));
+    try {
+      window.sessionStorage.removeItem(`changeproof:agent-chat:${issueKey}`);
+    } catch {
+      // Ignore storage errors.
+    }
+  };
 
   const applyFindingsMutation = useMutation({
     mutationFn: async (findings: AgentFinding[]) => {
@@ -1556,29 +1656,29 @@ export function ChangeWorkspace({
                 <div className="cp-change-meta-item">
                   <dt>Part</dt>
                   <dd>
-                    {change.partId ? (
-                      (() => {
-                        const partInfo = partLookup.get(change.partId);
-                        const partCode = partInfo?.code ?? change.partId;
-                        const partTitle = partInfo ? `${partInfo.code} · ${partInfo.name}` : partCode;
-                        return registryClient ? (
-                          <button
-                            type="button"
-                            className="cp-change-part-chip"
-                            title={`Open ${partTitle}`}
-                            onClick={() => setDrawerPartId(partInfo?.id ?? change.partId ?? null)}
-                          >
-                            {partCode}
-                          </button>
-                        ) : (
-                          <span className="cp-change-part-chip" title={partTitle}>
-                            {partCode}
-                          </span>
-                        );
-                      })()
-                    ) : (
-                      '—'
-                    )}
+                    {change.partId
+                      ? (() => {
+                          const partInfo = partLookup.get(change.partId);
+                          const partCode = partInfo?.code ?? change.partId;
+                          const partTitle = partInfo
+                            ? `${partInfo.code} · ${partInfo.name}`
+                            : partCode;
+                          return registryClient ? (
+                            <button
+                              type="button"
+                              className="cp-change-part-chip"
+                              title={`Open ${partTitle}`}
+                              onClick={() => setDrawerPartId(partInfo?.id ?? change.partId ?? null)}
+                            >
+                              {partCode}
+                            </button>
+                          ) : (
+                            <span className="cp-change-part-chip" title={partTitle}>
+                              {partCode}
+                            </span>
+                          );
+                        })()
+                      : '—'}
                   </dd>
                 </div>
                 <div className="cp-change-meta-item">
@@ -3114,14 +3214,12 @@ export function ChangeWorkspace({
               tabIndex={isAgentDrawerOpen ? -1 : undefined}
               disabled={Boolean(agentDisabledReason)}
               onClick={() => {
-                setAgentResponse(undefined);
                 setAgentApplyError(null);
                 setIsAgentDrawerOpen(true);
-                draftAssessmentMutation.mutate();
               }}
             >
               <SemanticIcon name="coverage" size="sm" />
-              <span>Ask agent</span>
+              <span>Ask AI</span>
             </button>
           </DisabledTooltip>
         ) : null}
@@ -3129,11 +3227,12 @@ export function ChangeWorkspace({
         <DraftAssessmentDrawer
           open={isAgentDrawerOpen}
           isLoading={draftAssessmentMutation.isPending || askAgentMutation.isPending}
-          isError={draftAssessmentMutation.isError || askAgentMutation.isError}
           isApplying={applyFindingsMutation.isPending}
-          response={agentResponse}
+          messages={agentMessages}
           applyError={agentApplyError}
-          onAskQuestion={(q) => askAgentMutation.mutate(q)}
+          onDraftAssessment={handleDraftAssessmentAction}
+          onAskQuestion={handleAskQuestionAction}
+          onClearChat={handleClearAgentChat}
           onApplyFindings={(findings) => applyFindingsMutation.mutate(findings)}
           onClose={() => setIsAgentDrawerOpen(false)}
         />

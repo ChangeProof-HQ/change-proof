@@ -4,7 +4,7 @@ import type { ChangeImpactService } from '../../services/change-impact';
 import type { ConfigService } from '../../services/config';
 import type { CoveragePacketService } from '../../services/coverage-packet';
 import { MODEL_CONFIG, type PinnedModelConfig } from '../config/model';
-import { buildAgentPrompt, type AgentCapability } from '../skill/skill';
+import { buildAgentPrompt, type AgentCapability, type ConversationTurn } from '../skill/skill';
 import { assembleAgentContext } from './context';
 import type { DraftAssessmentOutput, FallbackReason } from './schema';
 import { buildFallbackOutput, validateAndRedactModelResponse } from './validate';
@@ -62,14 +62,17 @@ export interface AgentRequestParams {
   accountId?: string;
   question?: string;
   gapId?: string;
+  history?: readonly ConversationTurn[];
 }
 
 export interface ImpactAgentService {
   draftAssessment(
-    params: Omit<AgentRequestParams, 'question' | 'gapId'>,
+    params: Omit<AgentRequestParams, 'question' | 'gapId' | 'history'>,
   ): Promise<DraftAssessmentOutput>;
   askQuestion(params: AgentRequestParams & { question: string }): Promise<DraftAssessmentOutput>;
-  explainGap(params: AgentRequestParams & { gapId?: string }): Promise<DraftAssessmentOutput>;
+  explainGap(
+    params: Omit<AgentRequestParams, 'question' | 'history'> & { gapId?: string },
+  ): Promise<DraftAssessmentOutput>;
 }
 
 export function createConfigServiceAgentPort(
@@ -133,6 +136,7 @@ export function createImpactAgentService(deps: ImpactAgentServiceDeps): ImpactAg
       capability,
       contextJson: JSON.stringify(contextPayload),
       userRequest,
+      ...(params.history?.length ? { history: params.history } : {}),
     });
 
     let llmResult: ForgeLlmInvokeResult;
@@ -165,13 +169,31 @@ export function createImpactAgentService(deps: ImpactAgentServiceDeps): ImpactAg
       });
     }
 
-    return validateAndRedactModelResponse({
+    const validated = validateAndRedactModelResponse({
       rawOutput: llmResult.text,
       promptVersion: prompt.promptVersion,
       artifacts: assembled.rawArtifacts,
       truncated: assembled.truncated,
       totalArtifactCount: assembled.totalArtifactCount,
     });
+
+    if (capability === 'assessment_drafting' && validated.status === 'ok') {
+      const artifactById = new Map(assembled.rawArtifacts.map((a) => [a.id, a]));
+      const artifactByRef = new Map(assembled.rawArtifacts.map((a) => [a.artifactRef, a]));
+      return {
+        ...validated,
+        findings: validated.findings.filter((finding) => {
+          const artifact =
+            artifactById.get(finding.artifactId) ?? artifactByRef.get(finding.artifactRef);
+          if (!artifact) {
+            return true;
+          }
+          return artifact.disposition === 'unknown' || artifact.disposition === 'deferred';
+        }),
+      };
+    }
+
+    return validated;
   }
 
   return {

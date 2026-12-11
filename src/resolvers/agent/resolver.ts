@@ -9,6 +9,7 @@ import {
   DraftAssessmentRequestSchema,
   ExplainGapRequestSchema,
   type AgentResponseOutput,
+  type ChatHistoryTurn,
 } from './schema';
 
 export interface AgentAuthorizationPort {
@@ -26,6 +27,7 @@ export interface AgentServicePort {
     correlationId: string;
     changeId: string;
     question: string;
+    history?: ChatHistoryTurn[];
   }): Promise<AgentResponseOutput>;
   explainGap(params: {
     cloudId: string;
@@ -130,6 +132,7 @@ export function createAgentResolvers(deps: AgentResolverDependencies) {
         correlationId: ctx.correlationId,
         changeId: parsed.changeId,
         question: parsed.question,
+        ...(parsed.history?.length ? { history: parsed.history } : {}),
       });
 
       const validated = AgentResponseOutputSchema.parse(result);

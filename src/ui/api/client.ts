@@ -212,7 +212,11 @@ export interface ChangeWorkspaceApiClient {
   getPacket?: (changeId: string) => Promise<PacketDocument | null>;
   generatePacket?: (changeId: string) => Promise<{ packet: { id: string; version: number } }>;
   draftAssessment?: (changeId: string) => Promise<AgentResponse>;
-  askAgent?: (changeId: string, question: string) => Promise<AgentResponse>;
+  askAgent?: (
+    changeId: string,
+    question: string,
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>,
+  ) => Promise<AgentResponse>;
   getAgentEnabled?: () => Promise<boolean>;
 }
 
@@ -328,8 +332,16 @@ export function createBridgeChangeWorkspaceClient(): ChangeWorkspaceApiClient {
       const raw = await invokeBridge<unknown>('draftAssessment', { changeId });
       return AgentResponseSchema.parse(raw);
     },
-    async askAgent(changeId: string, question: string): Promise<AgentResponse> {
-      const raw = await invokeBridge<unknown>('askAgent', { changeId, question });
+    async askAgent(
+      changeId: string,
+      question: string,
+      history?: Array<{ role: 'user' | 'assistant'; content: string }>,
+    ): Promise<AgentResponse> {
+      const raw = await invokeBridge<unknown>('askAgent', {
+        changeId,
+        question,
+        ...(history && history.length > 0 ? { history } : {}),
+      });
       return AgentResponseSchema.parse(raw);
     },
     async getAgentEnabled(): Promise<boolean> {

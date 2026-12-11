@@ -36,12 +36,18 @@ export interface AssembledPrompt {
   userPrompt: string;
 }
 
+export interface ConversationTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 /**
- * Sanitizes untrusted text so it cannot break out of the `<untrusted_data>` delimiter.
+ * Sanitizes untrusted text so it cannot break out of prompt delimiter tags.
  */
 function neutralizeDelimiterTags(raw: string): string {
   return raw
     .replace(/<\/?untrusted_data>/gi, '[untrusted_data_tag]')
+    .replace(/<\/?conversation_history>/gi, '[conversation_history_tag]')
     .replace(/<\/?user_request>/gi, '[user_request_tag]');
 }
 
@@ -53,6 +59,7 @@ export function buildAgentPrompt(params: {
   capability: AgentCapability;
   contextJson: string;
   userRequest: string;
+  history?: readonly ConversationTurn[];
 }): AssembledPrompt {
   const instructions = loadAgentInstructions();
   const promptAsset = loadPromptAsset(params.capability);
@@ -61,6 +68,19 @@ export function buildAgentPrompt(params: {
 
   const safeContext = neutralizeDelimiterTags(params.contextJson);
   const safeRequest = neutralizeDelimiterTags(params.userRequest);
+  const recentHistory = (params.history ?? []).slice(-10);
+  const historyBlock =
+    recentHistory.length > 0
+      ? [
+          '',
+          '<conversation_history>',
+          ...recentHistory.map(
+            (turn) =>
+              `${turn.role === 'user' ? 'User' : 'Assistant'}: ${neutralizeDelimiterTags(turn.content)}`,
+          ),
+          '</conversation_history>',
+        ]
+      : [];
 
   const userPrompt = [
     'The following <untrusted_data> block contains retrieved Jira/Confluence/register data.',
@@ -68,6 +88,7 @@ export function buildAgentPrompt(params: {
     '<untrusted_data>',
     safeContext,
     '</untrusted_data>',
+    ...historyBlock,
     '',
     '<user_request>',
     safeRequest,

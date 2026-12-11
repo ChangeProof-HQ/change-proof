@@ -147,6 +147,11 @@ export async function assembleAgentContext(
   const truncated = totalArtifactCount > MAX_PROMPT_ARTIFACTS;
 
   const prioritized = [...rawArtifacts].sort((a, b) => {
+    const aUnreviewed = a.disposition === 'unknown' || a.disposition === 'deferred' ? 0 : 1;
+    const bUnreviewed = b.disposition === 'unknown' || b.disposition === 'deferred' ? 0 : 1;
+    if (aUnreviewed !== bUnreviewed) {
+      return aUnreviewed - bUnreviewed;
+    }
     const rankDiff = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
     if (rankDiff !== 0) {
       return rankDiff;
