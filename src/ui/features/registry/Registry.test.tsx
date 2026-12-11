@@ -878,9 +878,11 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
   it('edits part, supplier, and certification records, unlinks a supplier, and locks superseded certs', async () => {
     const user = userEvent.setup();
     const updatePart = vi.fn().mockResolvedValue({ ...PART, name: 'Updated Bracket' });
-    const updateSupplier = vi
-      .fn()
-      .mockResolvedValue({ ...SUPPLIER, contactName: 'Dana Holt', contactEmail: 'dana@acme.example' });
+    const updateSupplier = vi.fn().mockResolvedValue({
+      ...SUPPLIER,
+      contactName: 'Dana Holt',
+      contactEmail: 'dana@acme.example',
+    });
     const updateCertification = vi
       .fn()
       .mockResolvedValue(certification({ certificateNumber: 'ISO-2025-99' }));
@@ -909,10 +911,10 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
           },
         ],
       }),
-      listSuppliers: vi.fn().mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 25, offset: 0 }),
-      getCertificationWatchlist: vi
+      listSuppliers: vi
         .fn()
-        .mockResolvedValue(watchlist([EXPIRING_ITEM])),
+        .mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 25, offset: 0 }),
+      getCertificationWatchlist: vi.fn().mockResolvedValue(watchlist([EXPIRING_ITEM])),
       getCertification: vi
         .fn()
         .mockResolvedValueOnce({
@@ -929,7 +931,9 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
       updateSupplier,
       updateCertification,
       unlinkSupplier,
-      resolveUsers: vi.fn().mockResolvedValue({ 'acc-elena': 'Elena Rossi', 'acc-sam': 'Sam Haddad' }),
+      resolveUsers: vi
+        .fn()
+        .mockResolvedValue({ 'acc-elena': 'Elena Rossi', 'acc-sam': 'Sam Haddad' }),
     });
 
     renderRegistry(apiClient);
@@ -1014,7 +1018,9 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     };
 
     const apiClient = baseClient({
-      listSuppliers: vi.fn().mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 100, offset: 0 }),
+      listSuppliers: vi
+        .fn()
+        .mockResolvedValue({ items: [SUPPLIER], total: 1, limit: 100, offset: 0 }),
       getCertificationWatchlist: vi
         .fn()
         .mockResolvedValue(watchlist([EXPIRING_ITEM, MISSING_ITEM, partCertItem])),

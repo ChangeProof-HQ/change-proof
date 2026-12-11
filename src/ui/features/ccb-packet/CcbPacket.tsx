@@ -773,8 +773,10 @@ export function CcbPacket({
                     <ul className="cp-packet-banner-list">
                       {packetDoc.coverageStatement.unreadableArtifacts.map((item) => (
                         <li key={item.id}>
-                          <span className="cp-packet-mono">{resolveRegistryCode(item.artifactRef)}</span> —{' '}
-                          <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
+                          <span className="cp-packet-mono">
+                            {resolveRegistryCode(item.artifactRef)}
+                          </span>{' '}
+                          — <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
                           {item.reason})
                         </li>
                       ))}
@@ -836,7 +838,8 @@ export function CcbPacket({
                           const displayNumber = resolved?.code ?? packetDoc.part.partNumber;
                           const displayName =
                             resolved?.name ??
-                            (packetDoc.part.name && packetDoc.part.name !== packetDoc.part.partNumber
+                            (packetDoc.part.name &&
+                            packetDoc.part.name !== packetDoc.part.partNumber
                               ? packetDoc.part.name
                               : undefined);
                           return displayName && displayName !== displayNumber
@@ -1214,8 +1217,10 @@ export function CcbPacket({
                     <ul className="cp-packet-banner-list">
                       {packetDoc.coverageStatement.unreadableArtifacts.map((item) => (
                         <li key={item.id}>
-                          <span className="cp-packet-mono">{resolveRegistryCode(item.artifactRef)}</span> —{' '}
-                          <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
+                          <span className="cp-packet-mono">
+                            {resolveRegistryCode(item.artifactRef)}
+                          </span>{' '}
+                          — <StatusBadge status={mapAccessStatusToBadge(item.accessStatus)} /> (
                           {item.reason})
                         </li>
                       ))}

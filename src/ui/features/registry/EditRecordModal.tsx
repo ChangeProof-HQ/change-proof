@@ -72,15 +72,17 @@ export function EditRecordModal({
   const queryClient = useQueryClient();
 
   const [partDraft, setPartDraft] = useState<PartDraft>(() =>
-    target.kind === 'part' ? createPartDraftFromRecord(target.part) : createPartDraftFromRecord({
-      id: '',
-      partNumber: '',
-      name: '',
-      lifecycleStatus: 'active',
-      ownerId: '',
-      createdAt: '',
-      updatedAt: '',
-    }),
+    target.kind === 'part'
+      ? createPartDraftFromRecord(target.part)
+      : createPartDraftFromRecord({
+          id: '',
+          partNumber: '',
+          name: '',
+          lifecycleStatus: 'active',
+          ownerId: '',
+          createdAt: '',
+          updatedAt: '',
+        }),
   );
   const [supplierDraft, setSupplierDraft] = useState<SupplierDraft>(() =>
     target.kind === 'supplier'
@@ -435,11 +437,7 @@ export function EditRecordModal({
 
       {target.kind === 'certification' ? (
         <div className="cp-registry-form">
-          <Field
-            label="Certificate type"
-            htmlFor="edit-cert-type"
-            error={errors.certificationType}
-          >
+          <Field label="Certificate type" htmlFor="edit-cert-type" error={errors.certificationType}>
             <Select
               id="edit-cert-type"
               value={certificationDraft.certificationType}

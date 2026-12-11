@@ -1641,14 +1641,25 @@ export const UpdateCertificationInputSchema = z
     idempotencyKey: z.string().min(1).optional(),
     certificationId: z.string().min(1).max(64),
     certificationType: CertificationTypeSchema.optional(),
-    certificateNumber: z.string().trim().min(1, 'Certificate number is required.').max(100).optional(),
+    certificateNumber: z
+      .string()
+      .trim()
+      .min(1, 'Certificate number is required.')
+      .max(100)
+      .optional(),
     scope: CertificationScopeSchema.optional(),
     partId: z.string().min(1).max(64).nullable().optional(),
     supplierId: z.string().min(1).max(64).nullable().optional(),
     issuedAt: IsoDateSchema.optional(),
     expiresAt: IsoDateSchema.optional(),
     status: CertificationStatusSchema.exclude(['superseded']).optional(),
-    evidenceUrl: z.string().trim().url('Enter a valid evidence URL.').max(2048).nullable().optional(),
+    evidenceUrl: z
+      .string()
+      .trim()
+      .url('Enter a valid evidence URL.')
+      .max(2048)
+      .nullable()
+      .optional(),
   })
   .strict()
   .superRefine((value, ctx) => {

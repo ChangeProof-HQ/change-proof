@@ -1296,7 +1296,9 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
 
       fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
       await waitFor(() => {
-        expect(screen.queryByRole('dialog', { name: 'Analyze impact with AI' })).not.toBeInTheDocument();
+        expect(
+          screen.queryByRole('dialog', { name: 'Analyze impact with AI' }),
+        ).not.toBeInTheDocument();
       });
       expect(trigger).toHaveFocus();
     });
@@ -1314,9 +1316,7 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
 
       await user.click(await screen.findByRole('button', { name: 'Ask AI' }));
       await user.click(await screen.findByRole('button', { name: 'Analyze impact with AI' }));
-      expect(
-        await screen.findByText('Analyzing impact register…'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('Analyzing impact register…')).toBeInTheDocument();
 
       pending.resolve({
         status: 'ok',

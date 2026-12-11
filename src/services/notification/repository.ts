@@ -424,10 +424,10 @@ export function createNotificationRepository(db: SqlDatabase): NotificationRepos
 
     async listDueEmailRetries(cloudId, nowIso, limit) {
       const safeLimit = Math.max(1, Math.min(1000, Math.trunc(limit)));
-      const result = await db.query<NotificationRow>(
-        `${DUE_RETRIES_SQL_BASE} LIMIT ${safeLimit}`,
-        [cloudId, nowIso],
-      );
+      const result = await db.query<NotificationRow>(`${DUE_RETRIES_SQL_BASE} LIMIT ${safeLimit}`, [
+        cloudId,
+        nowIso,
+      ]);
       return result.rows.map(mapNotificationRow);
     },
 
