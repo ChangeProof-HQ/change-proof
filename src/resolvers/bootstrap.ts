@@ -474,6 +474,10 @@ const MIGRATION_STATEMENTS: string[] = [
   'ALTER TABLE certification_record ADD COLUMN document_flagged_by VARCHAR(128) NULL',
   'ALTER TABLE certification_record ADD COLUMN document_flagged_at VARCHAR(32) NULL',
   'CREATE INDEX idx_certification_record_cloud_document ON certification_record (cloud_id, document_status)',
+  // Analytics evaluation groups (migration 0007, NFR-025..NFR-027). Existing installs whose
+  // evaluation_run predates the group id receive it here; fresh installs already declare it
+  // in DDL_STATEMENTS and the duplicate-column error is ignored.
+  "ALTER TABLE evaluation_run ADD COLUMN evaluation_group_id VARCHAR(128) NOT NULL DEFAULT ''",
 ];
 
 export function createProductionForgeApiProvider(): ForgeApiProvider {
@@ -517,7 +521,9 @@ export function createProductionSqlDatabase(): SqlDatabase {
   let initPromise: Promise<void> | null = null;
   const logger = createLogger({ correlationId: 'bootstrap-sql', resolver: 'ForgeSqlDatabase' });
 
-  const SCHEMA_KVS_KEY = 'schema_initialized_v4_4';
+  // Bump whenever DDL_STATEMENTS or MIGRATION_STATEMENTS changes so an existing
+  // installation re-runs the idempotent initializer once and receives new tables/columns.
+  const SCHEMA_KVS_KEY = 'schema_initialized_v4_5';
 
   async function executeDdlWithRetry(
     statement: string,
