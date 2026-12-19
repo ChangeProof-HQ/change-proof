@@ -71,6 +71,10 @@ modules:
     - key: analytics-retention
       handler: resolvers/telemetry/retention.handler
       timeoutSeconds: 300
+    # Forge caps webtrigger functions at the 55 s default; custom timeoutSeconds is
+    # only valid for consumer and scheduledTrigger functions (manifest schema).
+    - key: eval-admin
+      handler: resolvers/telemetry/adminWebtrigger.handler
   rovo:mcp:
     - key: changeproof-mcp
       name: ChangeProof Impact Tools
@@ -142,6 +146,14 @@ modules:
     - key: changeproof-product-event-retention
       function: analytics-retention
       interval: day
+  webtrigger:
+    # Token-gated pilot evaluation administration (issue #242). The handler fails
+    # closed unless the shared token header matches CHANGEPROOF_EVAL_TOKEN.
+    - key: eval-admin-webtrigger
+      function: eval-admin
+      urlFormat: v2
+      response:
+        type: dynamic
   sql:
     - key: main
       engine: mysql
