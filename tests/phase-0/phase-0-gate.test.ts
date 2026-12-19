@@ -46,6 +46,8 @@ describe('Phase 0 Gate — Manifest Audit', () => {
     'action',
     'consumer',
     'scheduledTrigger',
+    // Issue #242's declared admin evaluation webtrigger.
+    'webtrigger',
   ]);
 
   it('targets nodejs24.x runtime and declares only allowlisted modules', () => {
