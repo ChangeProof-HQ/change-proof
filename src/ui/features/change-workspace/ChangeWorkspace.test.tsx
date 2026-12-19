@@ -1385,4 +1385,84 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
       expect(screen.getByRole('button', { name: 'Analyze impact with AI' })).toBeInTheDocument();
     });
   });
+
+  it('shows Start impact assessment empty state on NOT_FOUND and creates + scans on submit', async () => {
+    const user = userEvent.setup();
+    const notFoundErr = Object.assign(new Error('Change ENGS-48 was not found.'), {
+      code: 'NOT_FOUND',
+    });
+    const getChange = vi.fn().mockRejectedValueOnce(notFoundErr).mockResolvedValue(BASE_CHANGE);
+    const startScan = vi.fn().mockResolvedValue({
+      run: {
+        id: 'run-new',
+        changeId: 'chg-1',
+        status: 'queued',
+        scannerVersion: '1.0.0',
+        artifactCount: 0,
+        decidedCount: 0,
+        gapCount: 0,
+        coveragePercent: 0,
+        triggeredBy: 'acc-maya',
+        createdAt: '2026-05-01T10:00:00.000Z',
+      },
+      replayed: false,
+    });
+    const lookupJiraIssue = vi.fn().mockResolvedValue({
+      jiraIssueKey: 'ENGS-48',
+      title: 'Upgrade thermal cut-off sensor to Rev B',
+      description: 'Field thermal derating fix',
+      assigneeAccountId: 'acc-maya',
+      assigneeDisplayName: 'Maya Lin',
+    });
+    const createChange = vi.fn().mockResolvedValue(BASE_CHANGE);
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <MemoryRouter initialEntries={['/changes/ENGS-48']}>
+            <Routes>
+              <Route
+                path="/changes/:issueKey"
+                element={
+                  <ChangeWorkspace
+                    apiClient={createMockClient({ getChange, startScan })}
+                    intakeClient={{
+                      lookupJiraIssue,
+                      createChange,
+                      searchUsers: vi.fn().mockResolvedValue([]),
+                    }}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'No impact assessment for ENGS-48 yet' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Start impact assessment' }));
+    expect(
+      await screen.findByDisplayValue('Upgrade thermal cut-off sensor to Rev B'),
+    ).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/Part number/i), 'CHG-904');
+    await user.type(screen.getByLabelText(/Reason for change/i), 'Prevent field thermal trips');
+    await user.click(screen.getByRole('button', { name: 'Start assessment & scan' }));
+
+    await waitFor(() => {
+      expect(createChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          jiraIssueKey: 'ENGS-48',
+          partId: 'CHG-904',
+          reason: 'Prevent field thermal trips',
+        }),
+      );
+      expect(startScan).toHaveBeenCalledWith('chg-1');
+    });
+  });
 });
