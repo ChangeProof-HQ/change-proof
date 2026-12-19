@@ -124,6 +124,10 @@ export function StartAssessmentCard({
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isLookingUp, setIsLookingUp] = useState(false);
   const [autofillNotice, setAutofillNotice] = useState<string | null>(null);
+  const [fetchedIssue, setFetchedIssue] = useState<{ title: string; description: string } | null>(
+    null,
+  );
+  const [partTouched, setPartTouched] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<ChangeIntakeDraft>(() => ({
     ...DEFAULT_CHANGE_INTAKE_DRAFT,
@@ -146,6 +150,7 @@ export function StartAssessmentCard({
     setIsLookingUp(true);
     try {
       const issue = await intakeClient.lookupJiraIssue({ jiraIssueKey: normalizedKey });
+      setFetchedIssue({ title: issue.title, description: issue.description });
       const hints = extractIntakeHintsFromIssue(issue.title, issue.description, parts);
       setDraft((prev) => ({
         ...prev,
@@ -176,6 +181,9 @@ export function StartAssessmentCard({
   }
 
   function updateDraft<K extends keyof ChangeIntakeDraft>(key: K, value: ChangeIntakeDraft[K]) {
+    if (key === 'partId') {
+      setPartTouched(true);
+    }
     setDraft((prev) => ({ ...prev, [key]: value }));
     setFieldErrors((prev) => {
       if (!prev[key]) return prev;
@@ -185,33 +193,42 @@ export function StartAssessmentCard({
     });
   }
 
+  const resolvedPartId =
+    draft.partId.trim() || partTouched || !fetchedIssue
+      ? draft.partId
+      : (extractIntakeHintsFromIssue(fetchedIssue.title, fetchedIssue.description, parts).partId ??
+        '');
+
+  const effectiveDraft: ChangeIntakeDraft =
+    resolvedPartId === draft.partId ? draft : { ...draft, partId: resolvedPartId };
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isOffline || createMutation.isPending) {
       return;
     }
 
-    const errors = validateChangeIntakeDraft(draft);
+    const errors = validateChangeIntakeDraft(effectiveDraft);
     if (Object.keys(errors).length > 0) {
       setFieldErrors(errors);
       return;
     }
 
-    const key = draft.jiraIssueKey.trim().toUpperCase();
+    const key = effectiveDraft.jiraIssueKey.trim().toUpperCase();
     const projectKey = key.split('-')[0] ?? '';
 
     createMutation.mutate({
       jiraIssueKey: key,
-      projectId: projectKey || draft.projectId.trim(),
-      issueTypeId: draft.issueTypeId.trim(),
-      title: draft.title.trim(),
-      description: draft.description,
-      changeType: draft.changeType,
-      partId: draft.partId.trim() || undefined,
-      reason: draft.reason.trim(),
-      ownerId: draft.ownerId.trim(),
-      implementationDate: draft.implementationDate.trim() || undefined,
-      riskLevel: draft.riskLevel,
+      projectId: projectKey || effectiveDraft.projectId.trim(),
+      issueTypeId: effectiveDraft.issueTypeId.trim(),
+      title: effectiveDraft.title.trim(),
+      description: effectiveDraft.description,
+      changeType: effectiveDraft.changeType,
+      partId: effectiveDraft.partId.trim() || undefined,
+      reason: effectiveDraft.reason.trim(),
+      ownerId: effectiveDraft.ownerId.trim(),
+      implementationDate: effectiveDraft.implementationDate.trim() || undefined,
+      riskLevel: effectiveDraft.riskLevel,
     });
   }
 
@@ -347,7 +364,7 @@ export function StartAssessmentCard({
             type="text"
             list="start-assessment-part-options"
             placeholder="e.g. CHG-904"
-            value={draft.partId}
+            value={effectiveDraft.partId}
             disabled={createMutation.isPending}
             onChange={(event) => updateDraft('partId', event.target.value)}
           />

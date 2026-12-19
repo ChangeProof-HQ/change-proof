@@ -478,7 +478,9 @@ export function ChangeWorkspace({
   const registryPartsQuery = useQuery({
     queryKey: registryPartsQueryKey({ limit: 100 }),
     queryFn: () => registryClient!.listParts({ limit: 100 }),
-    enabled: Boolean(registryClient && change),
+    enabled: Boolean(
+      registryClient && (change || (changeQuery.isError && isNotFoundError(changeQuery.error))),
+    ),
   });
 
   const registrySuppliersQuery = useQuery({

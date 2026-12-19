@@ -40,6 +40,7 @@ export interface JiraIssue {
   id: string;
   key: string;
   title: string;
+  description?: string;
   issueTypeId: string;
   issueTypeName: string;
   projectId: string;
@@ -120,15 +121,72 @@ export function mapJiraIssueLink(raw: RawJiraIssueLink): JiraIssueLink | null {
   return null;
 }
 
+function collectAdfText(node: unknown, chunks: string[]): void {
+  if (!node || typeof node !== 'object') {
+    return;
+  }
+  const record = node as {
+    type?: unknown;
+    text?: unknown;
+    attrs?: { text?: unknown; url?: unknown };
+    content?: unknown;
+  };
+  if (typeof record.text === 'string') {
+    chunks.push(record.text);
+  } else if (record.type === 'hardBreak') {
+    chunks.push('\n');
+  } else if (record.type === 'mention' && typeof record.attrs?.text === 'string') {
+    chunks.push(record.attrs.text);
+  } else if (record.type === 'inlineCard' && typeof record.attrs?.url === 'string') {
+    chunks.push(record.attrs.url);
+  }
+
+  if (Array.isArray(record.content)) {
+    for (const child of record.content) {
+      collectAdfText(child, chunks);
+    }
+  }
+
+  if (
+    record.type === 'paragraph' ||
+    record.type === 'heading' ||
+    record.type === 'listItem' ||
+    record.type === 'blockquote' ||
+    record.type === 'codeBlock'
+  ) {
+    chunks.push('\n');
+  }
+}
+
+export function extractJiraDescriptionText(raw: unknown): string | undefined {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+  }
+  if (!raw || typeof raw !== 'object') {
+    return undefined;
+  }
+  const chunks: string[] = [];
+  collectAdfText(raw, chunks);
+  const text = chunks
+    .join('')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return text.length > 0 ? text : undefined;
+}
+
 export function mapJiraIssue(raw: RawJiraIssue): JiraIssue {
   const links = (raw.fields.issuelinks ?? [])
     .map(mapJiraIssueLink)
     .filter((link): link is JiraIssueLink => link !== null);
+  const description = extractJiraDescriptionText(raw.fields.description);
 
   return {
     id: raw.id,
     key: raw.key,
     title: raw.fields.summary,
+    ...(description ? { description } : {}),
     issueTypeId: raw.fields.issuetype.id,
     issueTypeName: raw.fields.issuetype.name,
     projectId: raw.fields.project.id,
