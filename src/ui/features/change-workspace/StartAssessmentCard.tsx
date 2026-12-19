@@ -128,6 +128,7 @@ export function StartAssessmentCard({
     null,
   );
   const [partTouched, setPartTouched] = useState(false);
+  const [ownerDisplayName, setOwnerDisplayName] = useState<string | undefined>(undefined);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [draft, setDraft] = useState<ChangeIntakeDraft>(() => ({
     ...DEFAULT_CHANGE_INTAKE_DRAFT,
@@ -413,10 +414,17 @@ export function StartAssessmentCard({
                 : 'cp-start-assessment-input cp-user-picker-input'
             }
             value={draft.ownerId}
+            displayValue={ownerDisplayName}
             placeholder="Search Jira users…"
             disabled={createMutation.isPending}
             searchUsers={intakeClient.searchUsers}
-            onChange={(accountId) => updateDraft('ownerId', accountId)}
+            onChange={(accountId) => {
+              if (!accountId) {
+                setOwnerDisplayName(undefined);
+              }
+              updateDraft('ownerId', accountId);
+            }}
+            onSelectUser={(user) => setOwnerDisplayName(user.displayName)}
           />
           {fieldErrors.ownerId ? (
             <p className="cp-start-assessment-error" role="alert">
