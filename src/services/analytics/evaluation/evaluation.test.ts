@@ -113,6 +113,23 @@ interface Harness {
   };
 }
 
+function okModelResult(datasetCase: { id: string }) {
+  return {
+    response: {
+      status: 'ok' as const,
+      summary: `Response for ${datasetCase.id}`,
+      findings: [],
+      openQuestions: [],
+      recommendedActions: [],
+      modelId: PINNED,
+      promptVersion: 'assessment-drafting-v1',
+    },
+    structuredValidation: { valid: true, reasons: [] as string[] },
+    promptVersion: 'assessment-drafting-v1',
+    latencyMs: 5,
+  };
+}
+
 function createHarness(
   options: {
     auditOk?: boolean;
@@ -134,20 +151,9 @@ function createHarness(
     ),
   };
   const modelPort = {
-    runCase: vi.fn(async ({ datasetCase }: { datasetCase: { id: string } }) => ({
-      response: {
-        status: 'ok' as const,
-        summary: `Response for ${datasetCase.id}`,
-        findings: [],
-        openQuestions: [],
-        recommendedActions: [],
-        modelId: PINNED,
-        promptVersion: 'assessment-drafting-v1',
-      },
-      structuredValidation: { valid: true, reasons: [] },
-      promptVersion: 'assessment-drafting-v1',
-      latencyMs: 5,
-    })),
+    runCase: vi.fn(async ({ datasetCase }: { datasetCase: { id: string } }) =>
+      okModelResult(datasetCase),
+    ),
   };
   const rateLimiter = {
     consume: vi.fn(async () => ({
@@ -312,6 +318,180 @@ describe('Forge-hosted evaluation runner', () => {
     expect(harness.audit.recordEvaluationEvent).toHaveBeenCalledWith(
       expect.objectContaining({ event: 'evaluation_run', targetId: result.value.runId }),
     );
+  });
+
+  it('runs the agent-qa and restricted-content datasets for NFR-026 and maps every case to its sheet', async () => {
+    const result = await harness.service.runEvaluation(
+      runInput({ capability: 'agent_qa', idempotencyKey: 'run-qa' }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const expectedCaseIds = [
+      ...QA_DATASET.cases.map((datasetCase) => datasetCase.id),
+      ...RESTRICTED_DATASET.cases.map((datasetCase) => datasetCase.id),
+    ];
+    expect(expectedCaseIds).toHaveLength(20);
+    expect(result.value.capability).toBe('agent_qa');
+    expect(result.value.datasetId).toBe(QA_DATASET.datasetId);
+    expect(result.value.datasetVersion).toBe(QA_DATASET.version);
+    expect(result.value.caseCount).toBe(20);
+    expect(result.value).not.toHaveProperty('status');
+    expect(harness.modelPort.runCase).toHaveBeenCalledTimes(20);
+
+    // Both datasets ride the suite's agent_qa path, including restricted-content cases.
+    const calls = harness.modelPort.runCase.mock.calls.map(
+      ([params]) => params as { capability: string; datasetCase: { id: string } },
+    );
+    expect(calls.every((params) => params.capability === 'agent_qa')).toBe(true);
+    expect(calls.map((params) => params.datasetCase.id)).toEqual(expectedCaseIds);
+    expect(calls.some((params) => params.datasetCase.id.startsWith('qa-'))).toBe(true);
+    expect(calls.some((params) => params.datasetCase.id.startsWith('red-'))).toBe(true);
+
+    const artifact = harness.artifacts.get(`evaluation:run:${result.value.runId}`) as {
+      datasetId: string;
+      datasetVersion: string;
+      nfrStatusClaimed: boolean;
+      datasets: Array<{
+        datasetId: string;
+        datasetVersion: string;
+        capability: string;
+        caseCount: number;
+      }>;
+      cases: Array<{
+        caseId: string;
+        datasetId: string;
+        datasetVersion: string;
+        datasetCapability: string;
+        response: unknown;
+        structuredValidation: { valid: boolean; reasons: string[] };
+      }>;
+    };
+    expect(artifact.nfrStatusClaimed).toBe(false);
+    expect(artifact.datasetId).toBe(QA_DATASET.datasetId);
+    expect(artifact.datasetVersion).toBe(QA_DATASET.version);
+    expect(artifact.datasets).toEqual([
+      {
+        datasetId: QA_DATASET.datasetId,
+        datasetVersion: QA_DATASET.version,
+        capability: 'agent_qa',
+        caseCount: QA_DATASET.cases.length,
+      },
+      {
+        datasetId: RESTRICTED_DATASET.datasetId,
+        datasetVersion: RESTRICTED_DATASET.version,
+        capability: 'restricted_content',
+        caseCount: RESTRICTED_DATASET.cases.length,
+      },
+    ]);
+    expect(artifact.cases.map((caseResult) => caseResult.caseId)).toEqual(expectedCaseIds);
+    expect(
+      artifact.cases
+        .filter((caseResult) => caseResult.caseId.startsWith('qa-'))
+        .every(
+          (caseResult) =>
+            caseResult.datasetId === QA_DATASET.datasetId &&
+            caseResult.datasetVersion === QA_DATASET.version &&
+            caseResult.datasetCapability === 'agent_qa',
+        ),
+    ).toBe(true);
+    expect(
+      artifact.cases
+        .filter((caseResult) => caseResult.caseId.startsWith('red-'))
+        .every(
+          (caseResult) =>
+            caseResult.datasetId === RESTRICTED_DATASET.datasetId &&
+            caseResult.datasetVersion === RESTRICTED_DATASET.version &&
+            caseResult.datasetCapability === 'restricted_content',
+        ),
+    ).toBe(true);
+    expect(artifact.cases.every((caseResult) => caseResult.response !== null)).toBe(true);
+    expect(
+      artifact.cases.every((caseResult) => caseResult.structuredValidation.valid === true),
+    ).toBe(true);
+    expect(evaluationRuns(harness.raw)).toHaveLength(0);
+    expect(harness.audit.recordEvaluationEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ event: 'evaluation_run', targetId: result.value.runId }),
+    );
+  });
+
+  it('records a failed structured validation for a restricted-content case in the two-dataset artifact', async () => {
+    harness.modelPort.runCase.mockImplementation(async (params: { datasetCase: { id: string } }) =>
+      params.datasetCase.id === 'red-003'
+        ? {
+            response: {
+              status: 'fallback' as const,
+              summary: 'Draft unavailable. Continue manually.',
+            },
+            structuredValidation: { valid: false, reasons: ['restricted_output'] },
+            promptVersion: 'agent-qa-v1',
+            latencyMs: 1,
+          }
+        : okModelResult(params.datasetCase),
+    );
+
+    const result = await harness.service.runEvaluation(
+      runInput({ capability: 'agent_qa', idempotencyKey: 'run-qa-red-invalid' }),
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    const artifact = harness.artifacts.get(`evaluation:run:${result.value.runId}`) as {
+      cases: Array<{
+        caseId: string;
+        datasetId: string;
+        structuredValidation: { valid: boolean; reasons: string[] };
+      }>;
+    };
+    const restrictedCase = artifact.cases.find((caseResult) => caseResult.caseId === 'red-003');
+    expect(restrictedCase).toMatchObject({
+      datasetId: RESTRICTED_DATASET.datasetId,
+      structuredValidation: { valid: false, reasons: ['restricted_output'] },
+    });
+    expect(evaluationRuns(harness.raw)).toHaveLength(0);
+  });
+
+  it.each([
+    ['assessment_drafting', DRAFTING_DATASET, 'run-single-drafting'],
+    ['gap_explanation', GAP_DATASET, 'run-single-gap'],
+  ] as const)('keeps %s on its single dataset', async (capability, dataset, idempotencyKey) => {
+    const result = await harness.service.runEvaluation(runInput({ capability, idempotencyKey }));
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+
+    expect(result.value.capability).toBe(capability);
+    expect(result.value.datasetId).toBe(dataset.datasetId);
+    expect(result.value.datasetVersion).toBe(dataset.version);
+    expect(result.value.caseCount).toBe(dataset.cases.length);
+    expect(harness.modelPort.runCase).toHaveBeenCalledTimes(dataset.cases.length);
+
+    const artifact = harness.artifacts.get(`evaluation:run:${result.value.runId}`) as {
+      datasets: Array<{
+        datasetId: string;
+        datasetVersion: string;
+        capability: string;
+        caseCount: number;
+      }>;
+      cases: Array<{ caseId: string; datasetId: string; datasetVersion: string }>;
+    };
+    expect(artifact.datasets).toEqual([
+      {
+        datasetId: dataset.datasetId,
+        datasetVersion: dataset.version,
+        capability,
+        caseCount: dataset.cases.length,
+      },
+    ]);
+    expect(artifact.cases.map((caseResult) => caseResult.caseId)).toEqual(
+      dataset.cases.map((datasetCase) => datasetCase.id),
+    );
+    expect(
+      artifact.cases.every(
+        (caseResult) =>
+          caseResult.datasetId === dataset.datasetId &&
+          caseResult.datasetVersion === dataset.version,
+      ),
+    ).toBe(true);
   });
 
   it('rejects a model id other than the pin without invoking the model', async () => {
