@@ -28,8 +28,9 @@ vi.mock('../bootstrap', () => ({
   }),
 }));
 
+import type { AsyncEvent } from '@forge/events';
 import { AppError } from '../lib/errors';
-import { processEvaluationJob } from './evalWorker';
+import { handler, processEvaluationJob } from './evalWorker';
 import { evaluationJobStorageKey, type EvaluationJobState } from './schema';
 
 const JOB_ID = 'evaljob-246';
@@ -159,5 +160,23 @@ describe('evaluation queue worker', () => {
 
     expect(mocks.kvsSet).not.toHaveBeenCalled();
     expect(mocks.runEvaluation).not.toHaveBeenCalled();
+  });
+
+  it('v2 consumer handler passes event.body to the evaluation job processor', async () => {
+    mocks.runEvaluation.mockResolvedValue({
+      ok: false,
+      error: { code: 'VALIDATION_ERROR', message: 'Unpinned model.' },
+    });
+    const event: AsyncEvent = {
+      body: { jobId: JOB_ID, input: jobInput() },
+      queueName: 'eval-evaluation-queue',
+      jobId: 'job-250',
+      eventId: 'event-250',
+    };
+
+    const state = await handler(event, {});
+
+    expect(mocks.runEvaluation).toHaveBeenCalledWith(jobInput());
+    expect(state).toMatchObject({ jobId: JOB_ID, status: 'error' });
   });
 });

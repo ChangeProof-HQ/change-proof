@@ -1,4 +1,4 @@
-import Resolver from '@forge/resolver';
+import type { AsyncEvent } from '@forge/events';
 import { CsvImportBatchPayloadSchema, type CsvImportSummary } from '../../services/registry';
 import { AppError, ERROR_CODES } from '../lib/errors';
 import { createLogger } from '../lib/logger';
@@ -46,9 +46,11 @@ export async function processCsvImportBatch(
   }
 }
 
-const csvImportWorkerResolver = new Resolver();
-csvImportWorkerResolver.define('processCsvImportBatch', async (req) => {
-  return await processCsvImportBatch(req as unknown as AsyncCsvImportQueueEvent);
-});
-
-export const handler = csvImportWorkerResolver.getDefinitions();
+/**
+ * Forge async consumer entry referenced by `registry-import-consumer` in manifest.yml.
+ * Accepts the @forge/events v2 `AsyncEvent` and delegates its body to the processor.
+ */
+export async function handler(event: AsyncEvent, context?: unknown): Promise<CsvImportSummary> {
+  void context;
+  return await processCsvImportBatch(event);
+}

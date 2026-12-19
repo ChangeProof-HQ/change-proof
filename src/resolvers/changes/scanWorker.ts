@@ -1,4 +1,4 @@
-import Resolver from '@forge/resolver';
+import type { AsyncEvent } from '@forge/events';
 import {
   ScanBatchEventPayloadSchema,
   type ChangeImpactService,
@@ -75,9 +75,11 @@ export async function processScanBatch(event: AsyncQueueEvent): Promise<Coverage
   );
 }
 
-const scanWorkerResolver = new Resolver();
-scanWorkerResolver.define('processScanBatch', async (req) => {
-  return await processScanBatch(req as unknown as AsyncQueueEvent);
-});
-
-export const handler = scanWorkerResolver.getDefinitions();
+/**
+ * Forge async consumer entry referenced by `impact-scan-consumer` in manifest.yml.
+ * Accepts the @forge/events v2 `AsyncEvent` and delegates its body to the processor.
+ */
+export async function handler(event: AsyncEvent, context?: unknown): Promise<CoverageRun> {
+  void context;
+  return await processScanBatch(event);
+}

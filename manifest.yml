@@ -119,22 +119,17 @@ modules:
             description: Opaque cursor returned as pageInfo.nextPageToken by an earlier call.
         required:
           - changeKey
+  # @forge/events 3.x consumers bind a function key; the v1 `resolver:` form is rejected at deploy.
   consumer:
     - key: impact-scan-consumer
       queue: impact-scan-queue
-      resolver:
-        function: scan-worker
-        method: processScanBatch
+      function: scan-worker
     - key: registry-import-consumer
       queue: registry-import-queue
-      resolver:
-        function: registry-import-worker
-        method: processCsvImportBatch
+      function: registry-import-worker
     - key: eval-evaluation-consumer
       queue: eval-evaluation-queue
-      resolver:
-        function: eval-worker
-        method: processEvaluationJob
+      function: eval-worker
   scheduledTrigger:
     # The five-minute run also drains the queued email retry backlog (FEAT-012).
     - key: changeproof-disposition-due-reminder

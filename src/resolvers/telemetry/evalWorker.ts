@@ -1,4 +1,4 @@
-import Resolver from '@forge/resolver';
+import type { AsyncEvent } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { getProductionServices } from '../bootstrap';
 import { AppError, ERROR_CODES } from '../lib/errors';
@@ -114,9 +114,11 @@ export async function processEvaluationJob(
   }
 }
 
-const evalWorkerResolver = new Resolver();
-evalWorkerResolver.define('processEvaluationJob', async (req) => {
-  return await processEvaluationJob(req as unknown as AsyncEvaluationQueueEvent);
-});
-
-export const handler = evalWorkerResolver.getDefinitions();
+/**
+ * Forge async consumer entry referenced by `eval-evaluation-consumer` in manifest.yml.
+ * Accepts the @forge/events v2 `AsyncEvent` and delegates its body to the processor.
+ */
+export async function handler(event: AsyncEvent, context?: unknown): Promise<EvaluationJobState> {
+  void context;
+  return await processEvaluationJob(event);
+}
