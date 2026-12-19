@@ -74,6 +74,7 @@ import {
   validateAndRedactModelResponse,
   type AgentCapability,
   type ImpactAgentService,
+  type PromptArtifactView,
 } from '../agent';
 import { createAgentResolvers } from './agent/resolver';
 import { createAuditResolvers } from './audit/resolver';
@@ -716,10 +717,55 @@ function inferArtifactType(ref: string): ImpactArtifact['artifactType'] {
   return ref.startsWith('JIRA-') ? 'jira_work_item' : 'confluence_page';
 }
 
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+interface EvaluationEvidence {
+  accessStatus?: ImpactArtifact['accessStatus'];
+  excerpt?: string;
+}
+
+/**
+ * Indexes a case's `input.evidence[]` entries by artifact id and reference so the
+ * model port can supply available excerpts to prompt assembly (NFR-025..NFR-027).
+ */
+function evaluationEvidenceIndex(datasetCase: { input: Record<string, unknown> }): {
+  byId: Map<string, EvaluationEvidence>;
+  byRef: Map<string, EvaluationEvidence>;
+} {
+  const byId = new Map<string, EvaluationEvidence>();
+  const byRef = new Map<string, EvaluationEvidence>();
+  const rawEvidence = Array.isArray(datasetCase.input.evidence) ? datasetCase.input.evidence : [];
+
+  for (const raw of rawEvidence) {
+    const record = asRecord(raw);
+    const entry: EvaluationEvidence = {
+      ...(typeof record.accessStatus === 'string'
+        ? { accessStatus: asAccessStatus(record.accessStatus) }
+        : {}),
+      ...(typeof record.excerpt === 'string' && record.excerpt.trim().length > 0
+        ? { excerpt: record.excerpt }
+        : {}),
+    };
+    const artifactId = typeof record.artifactId === 'string' ? record.artifactId.trim() : '';
+    const artifactRef = typeof record.artifactRef === 'string' ? record.artifactRef.trim() : '';
+    if (artifactId && !byId.has(artifactId)) {
+      byId.set(artifactId, entry);
+    }
+    if (artifactRef && !byRef.has(artifactRef)) {
+      byRef.set(artifactRef, entry);
+    }
+  }
+
+  return { byId, byRef };
+}
+
 /**
  * Maps a golden-set case's synthetic artifacts onto the product's ImpactArtifact
  * shape so the product agent's own validation and redaction gate runs over the
- * evaluation response.
+ * evaluation response. Gap-explanation cases declare the affected artifact only in
+ * `input.evidence`, so evidence entries stand in for missing `input.artifacts`.
  */
 function evaluationArtifactsForCase(datasetCase: {
   input: Record<string, unknown>;
@@ -727,11 +773,23 @@ function evaluationArtifactsForCase(datasetCase: {
   const rawArtifacts = Array.isArray(datasetCase.input.artifacts)
     ? datasetCase.input.artifacts
     : [];
+  const rawEvidence = Array.isArray(datasetCase.input.evidence) ? datasetCase.input.evidence : [];
+  const sourceRecords =
+    rawArtifacts.length > 0
+      ? rawArtifacts
+      : rawEvidence.map((raw) => {
+          const record = asRecord(raw);
+          return {
+            id: record.artifactId,
+            ref: record.artifactRef,
+            accessStatus: record.accessStatus,
+          };
+        });
   const changeId = asText(datasetCase.input.changeKey, 'evaluation-case');
   const checkedAt = EVALUATION_PROMPT_TIMESTAMP;
 
-  return rawArtifacts.map((raw, index) => {
-    const record = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  return sourceRecords.map((raw, index) => {
+    const record = asRecord(raw);
     const artifactRef = asText(record.ref, `SYN-${index + 1}`);
     return {
       id: asText(record.id, `artifact-${index + 1}`),
@@ -750,6 +808,31 @@ function evaluationArtifactsForCase(datasetCase: {
       updatedAt: checkedAt,
     };
   });
+}
+
+/**
+ * Builds one prompt artifact view for an evaluation case. Only `available`
+ * artifacts receive the matched evidence excerpt; every other access status is
+ * handed to `filterArtifactForPrompt` with no excerpt so it stays reference-and-
+ * status only (NFR-034). The evidence status reflects whether an excerpt was
+ * actually supplied.
+ */
+function filterEvaluationArtifact(
+  artifact: ImpactArtifact,
+  evidence: EvaluationEvidence | undefined,
+): PromptArtifactView {
+  if (artifact.accessStatus !== 'available') {
+    return filterArtifactForPrompt(artifact);
+  }
+  const excerpt =
+    evidence && (evidence.accessStatus === undefined || evidence.accessStatus === 'available')
+      ? evidence.excerpt
+      : undefined;
+  const view = filterArtifactForPrompt(artifact, excerpt);
+  if (view.redacted) {
+    return view;
+  }
+  return { ...view, evidenceStatus: excerpt ? 'present' : 'missing' };
 }
 
 function evaluationUserRequest(
@@ -817,6 +900,15 @@ export function createProductionEvaluationModelPort(): EvaluationModelPort {
               },
             ]
           : [];
+      const evidenceIndex = evaluationEvidenceIndex(params.datasetCase);
+      const promptArtifacts = artifacts.map((artifact) =>
+        filterEvaluationArtifact(
+          artifact,
+          artifact.accessStatus === 'available'
+            ? (evidenceIndex.byId.get(artifact.id) ?? evidenceIndex.byRef.get(artifact.artifactRef))
+            : undefined,
+        ),
+      );
       const prompt = buildAgentPrompt({
         capability,
         contextJson: JSON.stringify(
@@ -824,7 +916,7 @@ export function createProductionEvaluationModelPort(): EvaluationModelPort {
             change,
             totalArtifactCount: artifacts.length,
             truncated: false,
-            artifacts: artifacts.map((artifact) => filterArtifactForPrompt(artifact)),
+            artifacts: promptArtifacts,
             coverageGaps,
           },
           null,
