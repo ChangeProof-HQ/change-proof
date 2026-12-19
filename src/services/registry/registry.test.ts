@@ -1606,4 +1606,101 @@ describe('RegistryService', () => {
       expect(primary?.linkedParts?.map((p) => p.partNumber)).toEqual(['PN-LIST-A', 'PN-LIST-B']);
     }
   });
+
+  it('lists parts, suppliers, and certifications newest-first (created_at DESC)', async () => {
+    let tick = 0;
+    let seq = 0;
+    const orderedService = createRegistryService({
+      db: testDb.db,
+      now: () => new Date(Date.parse(FIXED_NOW) + ++tick * 1000).toISOString(),
+      generateId: () => `ord-${++seq}`,
+      certificationWarningWindowDays: 30,
+    });
+
+    const olderPart = await orderedService.createPart({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partNumber: 'PN-AAA',
+      name: 'Older Part',
+      lifecycleStatus: 'active',
+      ownerId: 'acc-elena',
+    });
+    const newerPart = await orderedService.createPart({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      partNumber: 'PN-ZZZ',
+      name: 'Newer Part',
+      lifecycleStatus: 'active',
+      ownerId: 'acc-elena',
+    });
+    expect(olderPart.ok && newerPart.ok).toBe(true);
+
+    const parts = await orderedService.listParts({ cloudId: CLOUD, limit: 25, offset: 0 });
+    expect(parts.ok).toBe(true);
+    if (parts.ok) {
+      expect(parts.value.items.map((p) => p.partNumber)).toEqual(['PN-ZZZ', 'PN-AAA']);
+    }
+
+    const olderSup = await orderedService.createSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierCode: 'SUP-001',
+      name: 'Older Supplier',
+      status: 'approved',
+      riskTier: 'low',
+      ownerId: 'acc-elena',
+    });
+    const newerSup = await orderedService.createSupplier({
+      cloudId: CLOUD,
+      accountId: 'acc-elena',
+      supplierCode: 'SUP-999',
+      name: 'Newer Supplier',
+      status: 'approved',
+      riskTier: 'low',
+      ownerId: 'acc-elena',
+    });
+    expect(olderSup.ok && newerSup.ok).toBe(true);
+
+    const suppliers = await orderedService.listSuppliers({ cloudId: CLOUD, limit: 25, offset: 0 });
+    expect(suppliers.ok).toBe(true);
+    if (suppliers.ok) {
+      expect(suppliers.value.items.map((s) => s.supplierCode)).toEqual(['SUP-999', 'SUP-001']);
+    }
+
+    if (olderSup.ok && newerSup.ok) {
+      const olderCert = await orderedService.createCertification({
+        cloudId: CLOUD,
+        accountId: 'acc-elena',
+        certificationType: 'iso_9001',
+        certificateNumber: 'CERT-001',
+        scope: 'supplier',
+        supplierId: olderSup.value.id,
+        issuedAt: '2025-01-01',
+        expiresAt: '2027-01-01',
+        evidenceUrl: 'https://example.com/cert-1',
+      });
+      const newerCert = await orderedService.createCertification({
+        cloudId: CLOUD,
+        accountId: 'acc-elena',
+        certificationType: 'ul',
+        certificateNumber: 'CERT-002',
+        scope: 'supplier',
+        supplierId: newerSup.value.id,
+        issuedAt: '2025-01-01',
+        expiresAt: '2028-01-01',
+        evidenceUrl: 'https://example.com/cert-2',
+      });
+      expect(olderCert.ok && newerCert.ok).toBe(true);
+
+      const certs = await orderedService.listCertifications({
+        cloudId: CLOUD,
+        limit: 25,
+        offset: 0,
+      });
+      expect(certs.ok).toBe(true);
+      if (certs.ok) {
+        expect(certs.value.items.map((c) => c.certificateNumber)).toEqual(['CERT-002', 'CERT-001']);
+      }
+    }
+  });
 });

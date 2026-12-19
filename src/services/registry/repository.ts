@@ -570,7 +570,7 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
       const safeOffset = Math.max(0, Math.trunc(filter.offset));
       const rows = await db.query<PartRow>(
         `SELECT ${PART_SELECT} FROM part_record WHERE ${clause}
-         ORDER BY part_number ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+         ORDER BY created_at DESC, part_number ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         params,
       );
       return {
@@ -773,7 +773,7 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
       const safeOffset = Math.max(0, Math.trunc(filter.offset));
       const rows = await db.query<SupplierRow>(
         `SELECT ${SUPPLIER_SELECT} FROM supplier_record WHERE ${clause}
-         ORDER BY supplier_code ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+         ORDER BY created_at DESC, supplier_code ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         params,
       );
       return {
@@ -1013,7 +1013,7 @@ export function createRegistryRepository(db: SqlDatabase): RegistryRepository {
       const safeOffset = Math.max(0, Math.trunc(filter.offset));
       const rows = await db.query<CertificationRow>(
         `SELECT ${CERTIFICATION_SELECT} FROM certification_record WHERE ${clause}
-         ORDER BY expires_at ASC, certificate_number ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
+         ORDER BY created_at DESC, expires_at ASC, certificate_number ASC LIMIT ${safeLimit} OFFSET ${safeOffset}`,
         params,
       );
       return {
