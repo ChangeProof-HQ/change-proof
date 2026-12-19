@@ -7,6 +7,7 @@ import { ForgeRuntimeProvider } from '../../bootstrap/forgeContext';
 import { ThemeProvider } from '../../theme/ThemeProvider';
 import type { ChangeRecord } from '../../api/schemas';
 import { ChangeWorkspace } from './ChangeWorkspace';
+import { extractIntakeHintsFromIssue } from './StartAssessmentCard';
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import type { ChangeWorkspaceApiClient } from '../../api/client';
 import type {
@@ -1460,6 +1461,111 @@ describe('ChangeWorkspace (FEAT-001, FEAT-002, FEAT-003, 02-change-workspace.md,
           jiraIssueKey: 'ENGS-48',
           partId: 'CHG-904',
           reason: 'Prevent field thermal trips',
+        }),
+      );
+      expect(startScan).toHaveBeenCalledWith('chg-1');
+    });
+  });
+
+  it('extracts partId from registry parts plus labeled date, risk, type, and reason', () => {
+    const hints = extractIntakeHintsFromIssue(
+      'Upgrade thermal cut-off sensor to Rev B',
+      'Upgrade sensor (CHG-904). Change Type: design. Reason for Change: Prevent thermal trips. Target Implementation Date: 2027-01-20. Risk Level: High.',
+      [
+        {
+          id: 'part-1',
+          partNumber: 'CHG-904',
+          name: 'Thermal Cut-Off Sensor Assembly',
+          lifecycleStatus: 'active',
+          ownerId: 'acc-maya',
+          createdAt: '2026-05-01T10:00:00.000Z',
+          updatedAt: '2026-05-01T10:00:00.000Z',
+        },
+      ],
+    );
+    expect(hints).toEqual({
+      partId: 'CHG-904',
+      changeType: 'design',
+      reason: 'Prevent thermal trips.',
+      implementationDate: '2027-01-20',
+      riskLevel: 'high',
+    });
+  });
+
+  it('auto-populates partId, implementationDate, riskLevel, and reason from Jira description', async () => {
+    const user = userEvent.setup();
+    const notFoundErr = Object.assign(new Error('Change ENGS-48 was not found.'), {
+      code: 'NOT_FOUND',
+    });
+    const getChange = vi.fn().mockRejectedValueOnce(notFoundErr).mockResolvedValue(BASE_CHANGE);
+    const lookupJiraIssue = vi.fn().mockResolvedValue({
+      jiraIssueKey: 'ENGS-48',
+      title: 'Upgrade thermal cut-off sensor to Rev B on AeroVolt 150kW Charger',
+      description:
+        'Engineering Change Summary: Upgrade sensor (CHG-904). Reason for Change: Field telemetry showed intermittent derating above 48C ambient. Target Implementation Date: 2027-01-20. Risk Level: High.',
+      assigneeAccountId: 'acc-maya',
+      assigneeDisplayName: 'Maya Lin',
+    });
+    const createChange = vi.fn().mockResolvedValue(BASE_CHANGE);
+    const startScan = vi.fn().mockResolvedValue({
+      run: {
+        id: 'run-auto',
+        changeId: 'chg-1',
+        status: 'queued',
+        scannerVersion: '1.0.0',
+        artifactCount: 0,
+        decidedCount: 0,
+        gapCount: 0,
+        coveragePercent: 0,
+        triggeredBy: 'acc-maya',
+        createdAt: '2026-05-01T10:00:00.000Z',
+      },
+      replayed: false,
+    });
+
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <MemoryRouter initialEntries={['/changes/ENGS-48']}>
+            <Routes>
+              <Route
+                path="/changes/:issueKey"
+                element={
+                  <ChangeWorkspace
+                    apiClient={createMockClient({ getChange, startScan })}
+                    intakeClient={{
+                      lookupJiraIssue,
+                      createChange,
+                      searchUsers: vi.fn().mockResolvedValue([]),
+                    }}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </ThemeProvider>
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole('button', { name: 'Start impact assessment' }));
+    expect(await screen.findByDisplayValue('2027-01-20')).toBeInTheDocument();
+    expect(
+      screen.getByDisplayValue('Field telemetry showed intermittent derating above 48C ambient.'),
+    ).toBeInTheDocument();
+
+    // Part number falls back to Part Number: / registry match; verify submit with parsed fields
+    await user.type(screen.getByLabelText(/Part number/i), 'CHG-904');
+    await user.click(screen.getByRole('button', { name: 'Start assessment & scan' }));
+
+    await waitFor(() => {
+      expect(createChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          jiraIssueKey: 'ENGS-48',
+          partId: 'CHG-904',
+          implementationDate: '2027-01-20',
+          riskLevel: 'high',
+          reason: 'Field telemetry showed intermittent derating above 48C ambient.',
         }),
       );
       expect(startScan).toHaveBeenCalledWith('chg-1');

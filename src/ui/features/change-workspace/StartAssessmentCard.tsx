@@ -22,6 +22,86 @@ import { Select } from '../../components/Select';
 import { UserPicker } from '../../components/UserPicker';
 import { formatLabel } from '../../lib/format';
 
+export interface ExtractedIntakeHints {
+  partId?: string;
+  implementationDate?: string;
+  riskLevel?: RiskLevel;
+  changeType?: ChangeType;
+  reason?: string;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Extracts structured change intake fields (part number, implementation date, risk level,
+ * change type, and reason) from a Jira issue's title and description (FEAT-001).
+ */
+export function extractIntakeHintsFromIssue(
+  title: string,
+  description: string,
+  parts: readonly PartRecord[],
+): ExtractedIntakeHints {
+  const combined = `${title}\n${description}`;
+  const hints: ExtractedIntakeHints = {};
+
+  const sortedParts = [...parts].sort((a, b) => b.partNumber.length - a.partNumber.length);
+  for (const part of sortedParts) {
+    const pattern = new RegExp(
+      `(?<![A-Za-z0-9-])${escapeRegExp(part.partNumber)}(?![A-Za-z0-9-])`,
+      'i',
+    );
+    if (pattern.test(combined)) {
+      hints.partId = part.partNumber;
+      break;
+    }
+  }
+  if (!hints.partId) {
+    const partMatch =
+      /\bPart(?:\s*(?:Number|No\.?|#))?\s*[:-]\s*([A-Za-z0-9][A-Za-z0-9._-]{1,49})/i.exec(combined);
+    if (partMatch?.[1]) {
+      hints.partId = partMatch[1].trim();
+    }
+  }
+
+  const dateMatch = /\b(?:Target\s+)?Implementation\s+Date\s*[:-]\s*(\d{4}-\d{2}-\d{2})\b/i.exec(
+    combined,
+  );
+  if (dateMatch?.[1]) {
+    hints.implementationDate = dateMatch[1];
+  }
+
+  const riskMatch = /\bRisk(?:\s+Level)?\s*[:-]\s*(low|medium|high|critical)\b/i.exec(combined);
+  if (riskMatch?.[1]) {
+    const parsedRisk = RiskLevelSchema.safeParse(riskMatch[1].toLowerCase());
+    if (parsedRisk.success) {
+      hints.riskLevel = parsedRisk.data;
+    }
+  }
+
+  const typeMatch =
+    /\bChange\s+Type\s*[:-]\s*(design|material|process|supplier|software|documentation|other)\b/i.exec(
+      combined,
+    );
+  if (typeMatch?.[1]) {
+    const parsedType = ChangeTypeSchema.safeParse(typeMatch[1].toLowerCase());
+    if (parsedType.success) {
+      hints.changeType = parsedType.data;
+    }
+  }
+
+  const reasonMatch =
+    /\bReason(?:\s+for\s+Change)?\s*[:-]\s*([\s\S]+?)(?=(?:\s+(?:Target\s+)?Implementation\s+Date\s*[:-]|\s+Risk(?:\s+Level)?\s*[:-]|\s+Change\s+Type\s*[:-]|\s+Part(?:\s*(?:Number|No\.?|#))?\s*[:-]|\r?\n|$))/i.exec(
+      description,
+    );
+  if (reasonMatch?.[1]?.trim()) {
+    hints.reason = reasonMatch[1].trim();
+  }
+
+  return hints;
+}
+
 export interface StartAssessmentCardProps {
   issueKey: string;
   isOffline: boolean;
@@ -66,12 +146,26 @@ export function StartAssessmentCard({
     setIsLookingUp(true);
     try {
       const issue = await intakeClient.lookupJiraIssue({ jiraIssueKey: normalizedKey });
+      const hints = extractIntakeHintsFromIssue(issue.title, issue.description, parts);
       setDraft((prev) => ({
         ...prev,
         jiraIssueKey: normalizedKey,
         title: prev.title.trim() ? prev.title : issue.title,
         description: prev.description.trim() ? prev.description : issue.description,
         ownerId: prev.ownerId.trim() ? prev.ownerId : (issue.assigneeAccountId ?? prev.ownerId),
+        partId: prev.partId.trim() ? prev.partId : (hints.partId ?? prev.partId),
+        implementationDate: prev.implementationDate.trim()
+          ? prev.implementationDate
+          : (hints.implementationDate ?? prev.implementationDate),
+        riskLevel:
+          prev.riskLevel === DEFAULT_CHANGE_INTAKE_DRAFT.riskLevel && hints.riskLevel
+            ? hints.riskLevel
+            : prev.riskLevel,
+        changeType:
+          prev.changeType === DEFAULT_CHANGE_INTAKE_DRAFT.changeType && hints.changeType
+            ? hints.changeType
+            : prev.changeType,
+        reason: prev.reason.trim() ? prev.reason : (hints.reason ?? prev.reason),
       }));
       setAutofillNotice(`Auto-filled from Jira: "${issue.title}"`);
     } catch {
