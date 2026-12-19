@@ -1,12 +1,19 @@
 import { createHash } from 'node:crypto';
 import { ZodError } from 'zod';
 import { findEvaluationDataset, findEvaluationDatasetByCapability } from './datasets';
-import { computeEvaluationRuns, evaluateEvaluationGroup, validateScoreSheets } from './metrics';
+import type { EvaluationDatasetCapability } from './dataset-contracts';
+import {
+  computeEvaluationRuns,
+  evaluateEvaluationGroup,
+  requiredDatasetCapabilities,
+  validateScoreSheets,
+} from './metrics';
 import { IngestEvaluationScoresInputSchema } from './score-sheet';
 import { RunEvaluationInputSchema } from '../schemas';
 import type {
   AnalyticsEvaluationDependencies,
   AnalyticsRepository,
+  EvaluationCapability,
   EvaluationCaseResult,
   EvaluationDataset,
   EvaluationRunArtifact,
@@ -79,6 +86,31 @@ function assertPinnedModel(
   return modelId === evaluation.pinnedModelId ? modelId : null;
 }
 
+/**
+ * The NFR-026 suite draws on more than one dataset (`agent-qa` and
+ * `restricted-content`), while hold-out NFR-025 and NFR-027 capabilities keep a
+ * single dataset. The run artifact extends the base shape with the datasets
+ * covered and a per-case dataset attribution so a reviewer can map every case
+ * back to its score sheet.
+ */
+interface EvaluationDatasetCoverage {
+  datasetId: string;
+  datasetVersion: string;
+  capability: EvaluationDatasetCapability;
+  caseCount: number;
+}
+
+type EvaluationCaseResultWithDataset = EvaluationCaseResult & {
+  datasetId: string;
+  datasetVersion: string;
+  datasetCapability: EvaluationDatasetCapability;
+};
+
+type EvaluationSuiteArtifact = EvaluationRunArtifact & {
+  datasets: EvaluationDatasetCoverage[];
+  cases: EvaluationCaseResultWithDataset[];
+};
+
 export interface EvaluationOperationsDependencies {
   repo: AnalyticsRepository;
   db: SqlDatabase;
@@ -120,21 +152,27 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
 
   async function runCaseSafely(
     evaluation: AnalyticsEvaluationDependencies,
+    suiteCapability: EvaluationCapability,
     dataset: EvaluationDataset,
     datasetCase: EvaluationDataset['cases'][number],
     modelId: string,
     correlationId: string,
-  ): Promise<EvaluationCaseResult> {
+  ): Promise<EvaluationCaseResultWithDataset> {
     const startedMs = Date.now();
     try {
       const result = await evaluation.modelPort.runCase({
-        capability: dataset.capability as EvaluationRunRow['capability'],
+        // Supporting datasets such as `restricted-content` exercise the suite's
+        // agent path; the port only accepts a service evaluation capability.
+        capability: suiteCapability,
         datasetCase,
         correlationId,
         modelId,
       });
       return {
         caseId: datasetCase.id,
+        datasetId: dataset.datasetId,
+        datasetVersion: dataset.version,
+        datasetCapability: dataset.capability,
         modelId,
         promptVersion: result.promptVersion,
         response: result.response,
@@ -148,6 +186,9 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
       };
       return {
         caseId: datasetCase.id,
+        datasetId: dataset.datasetId,
+        datasetVersion: dataset.version,
+        datasetCapability: dataset.capability,
         modelId,
         promptVersion: 'unavailable',
         response: null,
@@ -191,6 +232,26 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
         );
       }
 
+      // NFR-026's agent question-answering suite draws on both the `agent-qa`
+      // dataset and the `restricted-content` dataset; every other capability
+      // keeps its single dataset. The datasets are the same ones score-sheet
+      // ingestion validates against.
+      const suiteDatasets: EvaluationDataset[] = [];
+      for (const datasetCapability of requiredDatasetCapabilities(data.capability)) {
+        if (datasetCapability === data.capability) {
+          suiteDatasets.push(dataset);
+          continue;
+        }
+        const supportingDataset = findEvaluationDatasetByCapability(datasetCapability);
+        if (!supportingDataset) {
+          return errorResult(
+            'DEPENDENCY_UNAVAILABLE',
+            `The ${datasetCapability} evaluation dataset required by '${data.capability}' is unavailable.`,
+          );
+        }
+        suiteDatasets.push(supportingDataset);
+      }
+
       const limited = await enforceRateLimit('run', data.cloudId, data.accountId, evaluation);
       if (limited) return limited;
 
@@ -198,21 +259,24 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
         ? `eval-${stableHash({ cloudId: data.cloudId, key: data.idempotencyKey })}`
         : `eval-${deps.generateId()}`;
       const startedAt = deps.now();
-      const cases: EvaluationCaseResult[] = [];
-      for (const datasetCase of dataset.cases) {
-        cases.push(
-          await runCaseSafely(
-            evaluation,
-            dataset,
-            datasetCase,
-            modelId,
-            data.correlationId ?? runId,
-          ),
-        );
+      const cases: EvaluationCaseResultWithDataset[] = [];
+      for (const suiteDataset of suiteDatasets) {
+        for (const datasetCase of suiteDataset.cases) {
+          cases.push(
+            await runCaseSafely(
+              evaluation,
+              data.capability,
+              suiteDataset,
+              datasetCase,
+              modelId,
+              data.correlationId ?? runId,
+            ),
+          );
+        }
       }
       const completedAt = deps.now();
 
-      const artifact: EvaluationRunArtifact = {
+      const artifact: EvaluationSuiteArtifact = {
         runId,
         cloudId: data.cloudId,
         capability: data.capability,
@@ -223,6 +287,12 @@ export function createEvaluationOperations(deps: EvaluationOperationsDependencie
         startedAt,
         completedAt,
         nfrStatusClaimed: false,
+        datasets: suiteDatasets.map((suiteDataset) => ({
+          datasetId: suiteDataset.datasetId,
+          datasetVersion: suiteDataset.version,
+          capability: suiteDataset.capability,
+          caseCount: suiteDataset.cases.length,
+        })),
         cases,
       };
 
