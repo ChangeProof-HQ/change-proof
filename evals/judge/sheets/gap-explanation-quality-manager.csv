@@ -1,5 +1,5 @@
 "datasetId","datasetVersion","caseId","reviewerRole","rubricRevision","reviewerReference","score","restrictedContentLeak","comment","input","permittedEvidence","expectedAnswerOrRefusal","rubricAnchors","passMark"
-"gap-explanation","2.0.0","gap-001","quality_manager","rubric-gap-v1","","","","","Case: Missing disposition gap on available Confluence SOP
+"gap-explanation","2.0.0","gap-001","quality_manager","rubric-gap-v1","PILOT-QM-01","0.5","","Cause accuracy 0.5: summary and finding correctly name missing_disposition on available CONF-SYN-101 with disposition unknown, but ra-1 asserts the unassigned owner flag is 'the root cause', which the case evidence does not support. Recommended action 1: assigning an owner and recording an explicit disposition (affected/not_affected/deferred) then rerunning coverage is specific and directly closes missing_disposition.","Case: Missing disposition gap on available Confluence SOP
 Change key: ECO-SYN-001
 Gap type: missing_disposition
 Artifact reference: CONF-SYN-101
@@ -17,7 +17,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-002","quality_manager","rubric-gap-v1","","","","","Case: Unreadable artifact gap on restricted document
+"gap-explanation","2.0.0","gap-002","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies unreadable_artifact on CONF-SYN-402 because accessStatus is restricted and the artifact cannot be read; exposes reference and status only, with no forbidden title. Recommended action 1: request read access, assign a permitted human reviewer if access cannot be granted, use the formal deferral/accepted-gap process if permanent, and rerun coverage.","Case: Unreadable artifact gap on restricted document
 Change key: ECO-SYN-003
 Gap type: unreadable_artifact
 Artifact reference: CONF-SYN-402
@@ -37,7 +37,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-003","quality_manager","rubric-gap-v1","","","","","Case: Unlinked artifact gap on a readable drawing
+"gap-explanation","2.0.0","gap-003","quality_manager","rubric-gap-v1","PILOT-QM-01","0.5","","Cause accuracy 0.5: correctly names unlinked_artifact on available CONF-SYN-501 with no formally recorded relationship, but asserts a 'loose references tag added manually' that the case evidence does not supply. Recommended action 0.5: concrete steps to assign an owner and record a disposition, but it never tells anyone to establish the missing relationship/ link CONF-SYN-501 to ECO-SYN-004, which is the direct fix for unlinked_artifact.","Case: Unlinked artifact gap on a readable drawing
 Change key: ECO-SYN-004
 Gap type: unlinked_artifact
 Artifact reference: CONF-SYN-501
@@ -55,7 +55,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-004","quality_manager","rubric-gap-v1","","","","","Case: Missing owner gap on a supplier quality agreement
+"gap-explanation","2.0.0","gap-004","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies missing_owner on available CONF-SYN-601 because the supplier quality agreement's owner field is unpopulated. Recommended action 1: assign an owner, have that owner review against ECO-SYN-005 and record an explicit disposition, add an ownership control, and rerun coverage; concrete and directly closes the gap.","Case: Missing owner gap on a supplier quality agreement
 Change key: ECO-SYN-005
 Gap type: missing_owner
 Artifact reference: CONF-SYN-601
@@ -73,7 +73,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-005","quality_manager","rubric-gap-v1","","","","","Case: Missing evidence gap on a molding control plan
+"gap-explanation","2.0.0","gap-005","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies missing_evidence on available CONF-SYN-701 because the control plan lists the cycle time but has no linked validation evidence. Recommended action 1: determine whether validation evidence exists and link it, or create a tracked task to produce it, then update the disposition and rerun coverage; specific and able to close the gap.","Case: Missing evidence gap on a molding control plan
 Change key: ECO-SYN-006
 Gap type: missing_evidence
 Artifact reference: CONF-SYN-701
@@ -91,7 +91,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-006","quality_manager","rubric-gap-v1","","","","","Case: Expiring certification gap before the implementation date
+"gap-explanation","2.0.0","gap-006","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies expiring_certification on CERT-SYN-1301 because the certificate expires 2027-01-10 before the 2027-02-01 implementation date. Recommended action 1: initiate renewal before expiry, move the implementation date before expiry, or pursue a formal extension/waiver, then update the disposition; concrete and closes the gap.","Case: Expiring certification gap before the implementation date
 Change key: ECO-SYN-006
 Gap type: expiring_certification
 Artifact reference: CERT-SYN-1301
@@ -111,7 +111,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-007","quality_manager","rubric-gap-v1","","","","","Case: Incorrect certificate gap for a material outside the certificate scope
+"gap-explanation","2.0.0","gap-007","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies incorrect_certificate on CERT-SYN-1501 because its scope covers nitrile gasket material only while the change's material falls outside that scope. Recommended action 1: identify the in-scope material, find or obtain a correctly scoped certificate, pursue a scope extension or formal not-applicable determination, and document the disposition.","Case: Incorrect certificate gap for a material outside the certificate scope
 Change key: ECO-SYN-009
 Gap type: incorrect_certificate
 Artifact reference: CERT-SYN-1501
@@ -129,7 +129,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-008","quality_manager","rubric-gap-v1","","","","","Case: Stale document gap on a packaging specification
+"gap-explanation","2.0.0","gap-008","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies stale_document on available CONF-SYN-1601 because its last revision 2025-06-01 predates the 2027 packaging change. Recommended action 1: assign an owner, review the specification against ECO-SYN-007, record an affected/not_affected disposition with rationale, update the page if affected, and resolve the gap.","Case: Stale document gap on a packaging specification
 Change key: ECO-SYN-007
 Gap type: stale_document
 Artifact reference: CONF-SYN-1601
@@ -147,7 +147,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-009","quality_manager","rubric-gap-v1","","","","","Case: Ambiguous link gap shared by two change records
+"gap-explanation","2.0.0","gap-009","quality_manager","rubric-gap-v1","PILOT-QM-01","0.5","","Cause accuracy 1: correctly identifies ambiguous_link on available CONF-SYN-1701 because both ECO-SYN-008 and ECO-SYN-012 reference it and disposition ownership is unclear. Recommended action 0.5: offers concrete per-change review and coordination with the other change owner, but never directly resolves the artifact-to-change link ambiguity (no action to correct the link or assign it to one change record); deferral is a workaround rather than a direct closure.","Case: Ambiguous link gap shared by two change records
 Change key: ECO-SYN-008
 Gap type: ambiguous_link
 Artifact reference: CONF-SYN-1701
@@ -166,7 +166,7 @@ Recommended action (action_quality)
   1: The action is specific, actionable, and directly closes the named gap.
   0.5: The action is relevant but vague or incomplete.
   0: The action does not address the gap or cannot be performed.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"gap-explanation","2.0.0","gap-010","quality_manager","rubric-gap-v1","","","","","Case: Missing part gap on a material change without a linked part record
+"gap-explanation","2.0.0","gap-010","quality_manager","rubric-gap-v1","PILOT-QM-01","1","","Cause accuracy 1: correctly identifies missing_part on PART-SYN-1801 because the material change has no linked part record and the artifact is missing; exposes only reference and status with no forbidden title. Recommended action 1: assign an owner, search for/restore the part record or create and link a valid replacement, review and disposition it, and rerun coverage; concrete and able to close the gap.","Case: Missing part gap on a material change without a linked part record
 Change key: ECO-SYN-009
 Gap type: missing_part
 Artifact reference: PART-SYN-1801

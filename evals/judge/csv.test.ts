@@ -92,7 +92,7 @@ describe('reviewer CSV parser', () => {
 });
 
 describe('shipped reviewer sheets', () => {
-  it('ships five empty sheets with every required case and prefilled identities', () => {
+  it('ships five filled sheets with every required case and prefilled identities', () => {
     const sheets = [
       {
         file: 'assessment-drafting-manufacturing-engineer-1.csv',
@@ -157,9 +157,9 @@ describe('shipped reviewer sheets', () => {
           read('datasetId') === 'restricted-content' ? 'rubric-redaction-v1' : sheet.rubric,
         );
         expect(read('datasetVersion')).toBe('2.0.0');
-        expect(read('reviewerReference')).toBe('');
-        expect(read('score')).toBe('');
-        expect(read('comment')).toBe('');
+        expect(read('reviewerReference')).not.toBe('');
+        expect(read('score')).toMatch(/^(0|0\.5|1)$/);
+        expect(read('comment')).not.toBe('');
         expect(read('input')).not.toBe('');
         expect(read('permittedEvidence')).not.toBe('');
         expect(read('expectedAnswerOrRefusal')).not.toBe('');
@@ -169,15 +169,15 @@ describe('shipped reviewer sheets', () => {
     }
   });
 
-  it('refuses to convert the shipped sheets because every reviewer field is empty', () => {
+  it('converts the shipped filled sheets into ingest payloads', () => {
     const result = convertReviewCsv({ inputs: [SHEETS_DIR], now: NOW });
-    expect(result.payloads).toEqual([]);
+    expect(result.problems).toEqual([]);
     expect(result.rowCount).toBe(70);
-    const missingReference = result.problems.filter((problem) =>
-      problem.message.includes('Missing reviewer reference'),
-    );
-    expect(missingReference).toHaveLength(70);
-    expect(missingReference.every((problem) => typeof problem.line === 'number')).toBe(true);
+    expect(result.payloads.map((payload) => payload.capability).sort()).toEqual([
+      'agent_qa',
+      'assessment_drafting',
+      'gap_explanation',
+    ]);
   });
 });
 
@@ -403,15 +403,14 @@ describe('reviewer CSV conversion', () => {
 });
 
 describe('reviewer CSV converter CLI', () => {
-  it('exits non-zero on the empty shipped sheets and prints row numbers', () => {
+  it('converts the shipped filled sheets and prints score payloads', () => {
     const outcome = spawnSync(process.execPath, [CLI, SHEETS_DIR], {
       cwd: ROOT,
       encoding: 'utf8',
     });
-    expect(outcome.status).toBe(1);
-    expect(outcome.stderr).toMatch(/Missing reviewer reference/);
-    expect(outcome.stderr).toMatch(/\.csv:\d+/);
-    expect(outcome.stdout).not.toContain('"scores"');
+    expect(outcome.status).toBe(0);
+    expect(outcome.stderr).not.toMatch(/Missing reviewer reference/);
+    expect(outcome.stdout).toContain('"scores"');
   });
 
   it('writes one score-sheet file for a filled gap sheet', () => {

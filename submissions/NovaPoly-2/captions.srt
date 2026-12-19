@@ -1,0 +1,64 @@
+1
+00:00:00,000 --> 00:00:08,000
+Some changes arrive almost done. This one didn't.
+A high-risk supplier switch stuck at 67%
+coverage — packet blocked.
+
+2
+00:00:08,000 --> 00:00:20,000
+12 artifacts traced — registry, Teamwork Graph,
+Jira and Confluence. 8 dispositioned.
+3 decisions missing. 1 certificate expiring.
+
+3
+00:00:20,000 --> 00:00:30,000
+Four gaps block the packet: the expiring
+IATF certificate, and three artifacts
+with no decision recorded.
+
+4
+00:00:32,000 --> 00:00:55,000
+Ask the agent. It reads the same register
+and quotes SOP-042: the replacement supplier
+must hold valid IATF certification.
+
+5
+00:00:55,000 --> 00:01:15,000
+A hard gate, not a suggestion.
+Restricted content is never exposed —
+only its reference and access status.
+
+6
+00:01:20,000 --> 00:01:45,000
+Finish the assessment: certificate marked
+affected, NovaPoly gets a named reviewer
+and an affected decision.
+
+7
+00:01:45,000 --> 00:02:05,000
+The part itself is marked affected too.
+Recalculate: 91.7% covered, 11 of 12.
+
+8
+00:02:05,000 --> 00:02:30,000
+One gap remains — resolved with the renewal
+audit date and evidence owner recorded.
+Zero open gaps.
+
+9
+00:02:30,000 --> 00:02:55,000
+Packet generated at 91.67% — honestly
+labelled conditional: one datasheet couldn't
+be verified, so only its reference shows.
+
+10
+00:02:55,000 --> 00:03:20,000
+Issue the packet. Five board roles vote
+on the record — Engineering first,
+with conditions attached.
+
+11
+00:03:20,000 --> 00:03:54,000
+Quality, Manufacturing, Document Control,
+Supplier Quality — approved conditionally.
+Stuck at 67%, finished live, board approved.
