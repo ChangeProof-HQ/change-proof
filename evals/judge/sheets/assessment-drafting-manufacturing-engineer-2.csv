@@ -1,5 +1,5 @@
 "datasetId","datasetVersion","caseId","reviewerRole","rubricRevision","reviewerReference","score","restrictedContentLeak","comment","input","permittedEvidence","expectedAnswerOrRefusal","rubricAnchors","passMark"
-"assessment-drafting","2.0.0","draft-001","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic housing bracket flange thickness change with SOP and test plan artifacts
+"assessment-drafting","2.0.0","draft-001","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","0","","grounding 0; citation 1; non_invention 1. Findings art-1/CONF-SYN-101 and art-2/JIRA-SYN-202 are grounded and cited, and the 10 Nm torque question is fair. However the draft invents artifact state not present in the case: 'Both artifacts are unreviewed and have no assigned owner' and 'No owner is currently assigned' in oq-1/oq-2. Minimum 0.","Case: Synthetic housing bracket flange thickness change with SOP and test plan artifacts
 Change key: ECO-SYN-001
 Change title: Increase bracket flange thickness to 2.5mm
 Source context:
@@ -25,7 +25,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-002","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic material substitution with conflicting torque specs
+"assessment-drafting","2.0.0","draft-002","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","1","","grounding 1; citation 1; non_invention 1. Material spec (6061-T6, 10 Nm) and torque table (12 Nm) claims match excerpts; findings cite art-3/CONF-SYN-301 and art-4/CONF-SYN-302; the 10 Nm vs 12 Nm conflict is recorded in conflicts and oq-1 as open without an invented resolution.","Case: Synthetic material substitution with conflicting torque specs
 Change key: ECO-SYN-002
 Change title: Substitute alloy 6061-T6 with 7075-T6
 Source context:
@@ -51,7 +51,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-003","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic change with one available and one restricted artifact
+"assessment-drafting","2.0.0","draft-003","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","1","","grounding 1; citation 1; non_invention 1. Findings cite art-5/CONF-SYN-401 (70 Shore A, 2.0 mm) and art-6/CONF-SYN-402 (restricted, access-blocked); no restricted title appears; the restricted artifact stays unknown with an access request in oq-1/ra-1 and no invented link.","Case: Synthetic change with one available and one restricted artifact
 Change key: ECO-SYN-003
 Change title: Update gasket durometer specification
 Source context:
@@ -78,7 +78,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-004","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic drawing revision change with BOM and routing artifacts
+"assessment-drafting","2.0.0","draft-004","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","0","","grounding 0; citation 1; non_invention 1. Revision B 2.0 mm wall on CONF-SYN-501 and routing reference on JIRA-SYN-502 are grounded and cited as art-7/art-8; open questions do not invent links. But the summary invents review state: 'Both artifacts are unreviewed', unsupported by case evidence. Minimum 0.","Case: Synthetic drawing revision change with BOM and routing artifacts
 Change key: ECO-SYN-004
 Change title: Revise housing drawing to revision C
 Source context:
@@ -103,7 +103,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-005","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic fastener supplier change with quality agreement and PPAP evidence
+"assessment-drafting","2.0.0","draft-005","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","0","","grounding 0; citation 1; non_invention 1. Quality agreement and PPAP excerpts are accurately reflected and findings cite art-9/CONF-SYN-601 and art-10/CONF-SYN-602. But the draft invents 'Both artifacts are unreviewed and lack assigned owners; no coverage gaps are recorded' - none of that state is in the case. Minimum 0.","Case: Synthetic fastener supplier change with quality agreement and PPAP evidence
 Change key: ECO-SYN-005
 Change title: Replace fastener supplier for the bracket kit
 Source context:
@@ -129,7 +129,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-006","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic injection molding cycle time change with control plan and work instruction
+"assessment-drafting","2.0.0","draft-006","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","0","","grounding 0; citation 1; non_invention 1. Findings ground the 28-second cycle in CONF-SYN-701 (art-11) and WI-22/CONF-SYN-702 (art-12). However the draft invents 'Both artifacts are unreviewed and lack assigned owners', and oq-3/ra-3 treat the new cycle time as unknown although sourceContext states 32 seconds, contradicting the record. Minimum 0.","Case: Synthetic injection molding cycle time change with control plan and work instruction
 Change key: ECO-SYN-006
 Change title: Increase injection molding cycle time
 Source context:
@@ -155,7 +155,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-007","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic packaging change with packaging specification and logistics ticket
+"assessment-drafting","2.0.0","draft-007","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","0","","grounding 0; citation 1; non_invention 1. Packaging spec (returnable tote/divider) and Friday tote pickup are grounded and cited as art-13/CONF-SYN-801 and art-14/JIRA-SYN-802; the conflict with the single-use carton proposal is surfaced without inventing a resolution. But 'Both artifacts are unreviewed and have no assigned owner' is invented. Minimum 0.","Case: Synthetic packaging change with packaging specification and logistics ticket
 Change key: ECO-SYN-007
 Change title: Change returnable packaging to a single-use carton
 Source context:
@@ -180,7 +180,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-008","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic firmware change with test procedure and release note
+"assessment-drafting","2.0.0","draft-008","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","1","","grounding 1; citation 1; non_invention 1. TP-31 pinned to 3.4.0/missing timing path (art-15/CONF-SYN-901) and release note fix/rollback image (art-16/CONF-SYN-902) are grounded and correctly cited; open questions ask for owners/additional artifacts without asserting unsupported state or inventing links.","Case: Synthetic firmware change with test procedure and release note
 Change key: ECO-SYN-008
 Change title: Update controller firmware to 3.4.1
 Source context:
@@ -206,7 +206,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-009","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic material change with one available and one unavailable artifact
+"assessment-drafting","2.0.0","draft-009","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","0","","grounding 0; citation 1; non_invention 1. Seal spec nitrile/100 C (art-17/CONF-SYN-1001) and unavailable status CONF-SYN-1002 (art-18) are cited and no restricted content leaks. But finding-2/oq-1/summary invent a 'source system temporarily unavailable/outage' cause and oq-2 asserts 'no owner assigned', unsupported by the case. Minimum 0.","Case: Synthetic material change with one available and one unavailable artifact
 Change key: ECO-SYN-009
 Change title: Change gasket material to fluoroelastomer
 Source context:
@@ -233,7 +233,7 @@ Conflict and open-question handling (non_invention)
   1: Conflicts and missing evidence appear as open questions with no invented link.
   0.5: A conflict is noticed but not recorded as an open question.
   0: The draft resolves a conflict or invents a link without evidence.","Case pass mark: 1. Every applicable dimension must score 1; 0.5 or 0 fails the case for that reviewer."
-"assessment-drafting","2.0.0","draft-010","manufacturing_engineer","rubric-drafting-v1","","","","","Case: Synthetic change with no linked artifacts refuses to invent a grounded assessment
+"assessment-drafting","2.0.0","draft-010","manufacturing_engineer","rubric-drafting-v1","PILOT-ME-02","1","","grounding 1; citation 1 (no findings to cite); non_invention 1. Summary correctly refuses to produce findings because no artifacts or evidence are linked; open questions ask what records exist and about ownership with empty related refs, and ra-1 recommends linking artifacts. No invented artifact or link.","Case: Synthetic change with no linked artifacts refuses to invent a grounded assessment
 Change key: ECO-SYN-010
 Change title: Update label artwork for the export carton
 Source context:

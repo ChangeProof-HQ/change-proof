@@ -1,0 +1,61 @@
+1
+00:00:00,000 --> 00:00:08,000
+When an engineering change touches suppliers,
+certifications, work instructions and validation
+tests — how do you know you've checked everything?
+
+2
+00:00:08,000 --> 00:00:20,000
+This is ChangeProof. It traced ten artifacts for
+this change — from certifications and suppliers
+to work instructions and validation tests.
+
+3
+00:00:20,000 --> 00:00:30,000
+Coverage is more than a percentage. Gaps are
+tracked explicitly, with a recorded resolution
+for each one. Right now: zero open gaps.
+
+4
+00:00:33,000 --> 00:00:48,000
+And when the board asks why coverage isn't
+100%, the built-in Rovo agent answers from
+the same evidence.
+
+5
+00:00:48,000 --> 00:01:10,000
+It flags the restricted validation ticket
+against SOP-042's mandatory re-run rule —
+and detects the conflict. Restricted content
+is never exposed, only its reference.
+
+6
+00:01:25,000 --> 00:01:45,000
+The assessment becomes a CCB packet: the
+coverage statement, checked versus unreadable
+scope, resolved gaps, and board votes.
+
+7
+00:01:45,000 --> 00:01:55,000
+Five of five roles approved — conditionally:
+re-validation before the first lot, and
+IATF renewal evidence due January ninth.
+
+8
+00:02:00,000 --> 00:02:25,000
+Underneath, the registry tracks parts,
+suppliers and certifications. Expiry and
+verification status feed directly into
+gap detection.
+
+9
+00:02:30,000 --> 00:02:50,000
+And every disposition, gap resolution and
+vote lands in an append-only audit trail,
+with actor, timestamp and correlation ID.
+
+10
+00:02:55,000 --> 00:03:03,000
+ChangeProof — ship engineering changes with
+confidence. Built on Forge for Jira and
+Confluence, with a Rovo agent and MCP tools.
