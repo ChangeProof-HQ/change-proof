@@ -322,9 +322,7 @@ describe('admin evaluation webtrigger', () => {
     };
     mocks.kvsGet.mockResolvedValue(running);
 
-    const response = await handler(
-      request({ action: 'artifact', input: { jobId: 'evaljob-1' } }),
-    );
+    const response = await handler(request({ action: 'artifact', input: { jobId: 'evaljob-1' } }));
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual(running);
@@ -335,9 +333,7 @@ describe('admin evaluation webtrigger', () => {
   it('returns the artifact for a complete job queried by jobId', async () => {
     mocks.kvsGet.mockResolvedValueOnce(jobComplete()).mockResolvedValueOnce(ARTIFACT);
 
-    const response = await handler(
-      request({ action: 'artifact', input: { jobId: 'evaljob-1' } }),
-    );
+    const response = await handler(request({ action: 'artifact', input: { jobId: 'evaljob-1' } }));
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual(ARTIFACT);
@@ -354,9 +350,7 @@ describe('admin evaluation webtrigger', () => {
     };
     mocks.kvsGet.mockResolvedValue(failed);
 
-    const response = await handler(
-      request({ action: 'artifact', input: { jobId: 'evaljob-2' } }),
-    );
+    const response = await handler(request({ action: 'artifact', input: { jobId: 'evaljob-2' } }));
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual(failed);

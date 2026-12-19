@@ -129,9 +129,7 @@ export const EvaluationJobErrorSchema = z
       'INTERNAL_ERROR',
     ]),
     message: z.string().min(1),
-    details: z
-      .array(z.object({ path: z.string(), message: z.string() }).strict())
-      .optional(),
+    details: z.array(z.object({ path: z.string(), message: z.string() }).strict()).optional(),
   })
   .strict();
 

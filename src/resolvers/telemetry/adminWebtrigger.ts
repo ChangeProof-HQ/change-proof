@@ -9,11 +9,7 @@ import {
   type ServiceErrorCode,
 } from '../../services/analytics';
 import { getProductionServices } from '../bootstrap';
-import {
-  ArtifactRequestSchema,
-  evaluationJobStorageKey,
-  type EvaluationJobState,
-} from './schema';
+import { ArtifactRequestSchema, evaluationJobStorageKey, type EvaluationJobState } from './schema';
 
 /**
  * Token-gated Forge webtrigger transport for pilot evaluation administration.
