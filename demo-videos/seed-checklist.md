@@ -29,7 +29,7 @@ Fill `<…>` at seed time; note the real keys in this file before filming.
 ## 3. The change (FEAT-001)
 
 - [ ] Jira issue `<ECO-___>`: “Revise seal material: CR compound → FKM, SP-1042”
-  change type **material** (part required), owner Maya, risk **High**
+      change type **material** (part required), owner Maya, risk **High**
 - [ ] Implementation date **2027-02-01** (after the cert expiry → expiring-cert gap is real)
 - [ ] Link in Jira/Confluence: drawing DWG-1042 Rev C, work instruction WI-ASSY-17,
       control plan CP-1042, PFMEA PF-1042, test plan TP-1042, training record TR-1042,

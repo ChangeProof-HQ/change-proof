@@ -6,7 +6,7 @@ The earlier `01-main/02-bonus-tech/03-board-audit` finals are **superseded — d
 
 ## Deliverable shape (per user direction, 2026-12-19)
 
-- **3 complete, standalone films.** Each film contains the *whole* arc —
+- **3 complete, standalone films.** Each film contains the _whole_ arc —
   Problem → Solution → Target audience (`overview.md`) and **all seven flows**
   (`user-flow.md`): F1 Maya assessment, F2 Darius approval, F3 Ask-agent,
   F4 Elena registry, F5 Sam cert renewal, F6 Priya audit, F7 Aisha setup.
@@ -16,11 +16,11 @@ The earlier `01-main/02-bonus-tech/03-board-audit` finals are **superseded — d
 - **Edit:** HyperFrames (1920×1080, 30 fps, deterministic timeline). One scene per
   sub-composition; live footage, graphics and captions on separate tracks.
 
-| Film | Script | Lead persona / change seed | Opens with |
-|---|---|---|---|
-| 1 — Hero | `scripts/video-1-hero-maya.md` | Maya · material change SP-1042 | The problem (thin vs thorough) |
-| 2 — Supplier | `scripts/video-2-sam-supplier.md` | Sam · supplier change (alternate seal supplier) | Expiring cert crisis, in medias res |
-| 3 — Board/Audit | `scripts/video-3-darius-audit.md` | Darius + Priya · process/fixture change | Audit question, six months later |
+| Film            | Script                            | Lead persona / change seed                      | Opens with                          |
+| --------------- | --------------------------------- | ----------------------------------------------- | ----------------------------------- |
+| 1 — Hero        | `scripts/video-1-hero-maya.md`    | Maya · material change SP-1042                  | The problem (thin vs thorough)      |
+| 2 — Supplier    | `scripts/video-2-sam-supplier.md` | Sam · supplier change (alternate seal supplier) | Expiring cert crisis, in medias res |
+| 3 — Board/Audit | `scripts/video-3-darius-audit.md` | Darius + Priya · process/fixture change         | Audit question, six months later    |
 
 All three share the world already seeded on the staging install
 (`one-atlas-ixbx.atlassian.net`): PROC project configured, threshold 90%,
@@ -47,7 +47,7 @@ never the reverse.**
 3. **Write VO to the measured scene length**: target ≤2.5 words/sec
    (≈150 wpm). Count words per line before generation (scripts show counts).
 4. **Generate ElevenLabs VO per scene**, measure each mp3 with ffprobe.
-   If a line overruns its scene by >1.5 s, rewrite/regenerate *that line* —
+   If a line overruns its scene by >1.5 s, rewrite/regenerate _that line_ —
    never stretch, pad, or shift later scenes to compensate.
 5. **Assemble in HyperFrames** with the VO audio starting exactly at its scene
    start; captions generated from the final VO timings (one caption track).
@@ -98,7 +98,7 @@ this plan was wrong and is superseded by `AGENTS.md`.
    missing consent. Gate: accept the Partial/manual-artifact framing in the
    scripts, or fund a code investigation in `src/integrations/teamwork-graph`
    to split/tolerate the failing field before filming TWG-discovery claims.
-3. **Packet rule**: generation blocks until *zero* open gaps (`packetBlocked`),
+3. **Packet rule**: generation blocks until _zero_ open gaps (`packetBlocked`),
    so every film resolves/accepts gaps on camera before packet generation —
    scripts are written that way; do not improvise around it.
 
