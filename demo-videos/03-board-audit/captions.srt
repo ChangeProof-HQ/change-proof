@@ -1,0 +1,36 @@
+1
+00:00:00,000 --> 00:00:25,000
+The coverage statement: what was checked,
+what was not, what could not be read.
+
+2
+00:00:25,000 --> 00:00:45,000
+Unreadable stays visible — and in the denominator.
+
+3
+00:00:45,000 --> 00:01:10,000
+Conditional approval: role, condition, packet version.
+Audit event written. No duplicates.
+
+4
+00:01:10,000 --> 00:01:30,000
+Every role's decision on one packet version.
+Never auto-approved.
+
+5
+00:01:30,000 --> 00:01:55,000
+Sam renews the IATF certificate in the Registry.
+Superseded, not deleted.
+
+6
+00:01:55,000 --> 00:02:15,000
+Gap cleared. Coverage recalculated.
+
+7
+00:02:15,000 --> 00:02:40,000
+Append-only audit trail. Filter, inspect, export CSV.
+Defensible in six months.
+
+8
+00:02:40,000 --> 00:02:50,000
+Sign it now. Defend it later. — ChangeProof
