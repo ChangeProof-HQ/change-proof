@@ -185,7 +185,9 @@ export function StartAssessmentCard({
           </label>
           <input
             id="start-change-title"
-            className="cp-input"
+            className={`cp-start-assessment-input${
+              fieldErrors.title ? ' cp-start-assessment-input--error' : ''
+            }`}
             type="text"
             value={draft.title}
             disabled={createMutation.isPending}
@@ -245,7 +247,9 @@ export function StartAssessmentCard({
           </label>
           <input
             id="start-change-part"
-            className="cp-input"
+            className={`cp-start-assessment-input${
+              fieldErrors.partId ? ' cp-start-assessment-input--error' : ''
+            }`}
             type="text"
             list="start-assessment-part-options"
             placeholder="e.g. CHG-904"
@@ -273,7 +277,7 @@ export function StartAssessmentCard({
           </label>
           <input
             id="start-change-date"
-            className="cp-input"
+            className="cp-start-assessment-input"
             type="date"
             value={draft.implementationDate}
             disabled={createMutation.isPending}
@@ -311,7 +315,9 @@ export function StartAssessmentCard({
           </label>
           <input
             id="start-change-reason"
-            className="cp-input"
+            className={`cp-start-assessment-input${
+              fieldErrors.reason ? ' cp-start-assessment-input--error' : ''
+            }`}
             type="text"
             placeholder="Why is this engineering change needed?"
             value={draft.reason}
@@ -331,7 +337,7 @@ export function StartAssessmentCard({
           </label>
           <textarea
             id="start-change-description"
-            className="cp-textarea"
+            className="cp-start-assessment-textarea"
             rows={3}
             value={draft.description}
             disabled={createMutation.isPending}

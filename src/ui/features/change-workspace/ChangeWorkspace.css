@@ -1061,13 +1061,13 @@ button.cp-change-part-chip:hover {
 }
 
 .cp-start-assessment-card {
+  width: min(100%, calc(var(--sidebar-width) * 3));
+  margin: 0 auto;
   display: flex;
   flex-direction: column;
-  gap: var(--space-md);
-  padding: var(--space-lg);
-  background-color: var(--surface-primary);
-  border: var(--border-width) solid var(--border);
-  border-radius: var(--radius-md);
+  gap: var(--space-lg);
+  padding: var(--space-sm) 0 var(--space-xl);
+  background-color: var(--surface);
 }
 
 .cp-start-assessment-header {
@@ -1080,6 +1080,7 @@ button.cp-change-part-chip:hover {
 .cp-start-assessment-title {
   margin: 0;
   font-size: var(--text-h2-size);
+  font-weight: var(--text-h2-weight);
   line-height: var(--text-h2-line-height);
   color: var(--text-primary);
 }
@@ -1087,6 +1088,7 @@ button.cp-change-part-chip:hover {
 .cp-start-assessment-subtitle {
   margin: var(--space-xs) 0 0;
   font-size: var(--text-caption-size);
+  line-height: var(--text-caption-line-height);
   color: var(--text-secondary);
 }
 
@@ -1110,9 +1112,37 @@ button.cp-change-part-chip:hover {
   display: inline-flex;
   align-items: center;
   gap: var(--space-xs);
-  font-size: var(--text-caption-size);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--text-body-strong-weight);
   color: var(--text-primary);
+}
+
+.cp-start-assessment-input,
+.cp-start-assessment-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: var(--space-xs) var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-body-size);
+}
+
+.cp-start-assessment-input {
+  min-height: var(--button-height);
+}
+
+.cp-start-assessment-input:focus-visible,
+.cp-start-assessment-textarea:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: 1px;
+}
+
+.cp-start-assessment-input--error,
+.cp-start-assessment-textarea--error {
+  border-color: var(--error-500);
 }
 
 .cp-start-assessment-error {
