@@ -3,9 +3,11 @@ import { ZodError } from 'zod';
 import { emitSafely } from '../analytics';
 import { createChangeImpactRepository } from './repository';
 import {
+  artifactCandidateKey,
   createInitialScanSteps,
   executeScanBatch,
   getScanProgressKey,
+  mergeAndSortCandidates,
   SCANNER_VERSION,
 } from './scanWorker';
 import {
@@ -36,6 +38,7 @@ import {
   DriftFinding,
   DriftReason,
   ImpactArtifact,
+  type ReadabilityProbeOutput,
   Result,
   ServiceError,
   ServiceErrorCode,
@@ -510,6 +513,63 @@ export function createChangeImpactService(
           );
         });
 
+        const [prefetchedDirectCandidates, prefetchedGraphResult] = await Promise.all([
+          deps.discovery
+            .discoverDirectLinks(
+              { correlationId: data.correlationId },
+              {
+                changeId: change.id,
+                jiraIssueKey: change.jiraIssueKey,
+                ...(change.partId ? { partId: change.partId } : {}),
+              },
+            )
+            .catch(() => undefined),
+          deps.discovery
+            .discoverGraphLinks(
+              { correlationId: data.correlationId, cloudId: data.cloudId },
+              { changeId: change.id, jiraIssueKey: change.jiraIssueKey },
+            )
+            .catch(() => undefined),
+        ]);
+
+        const prefetchCandidates = mergeAndSortCandidates(
+          prefetchedDirectCandidates ?? [],
+          prefetchedGraphResult?.candidates ?? [],
+        ).filter(
+          (candidate) =>
+            !candidate.preclassified &&
+            (candidate.artifactType === 'jira_work_item' ||
+              candidate.artifactType === 'confluence_page'),
+        );
+
+        const prefetchedProbes: Record<string, ReadabilityProbeOutput> = {};
+        if (prefetchCandidates.length > 0 && prefetchCandidates.length <= 50) {
+          const probeResults = await Promise.all(
+            prefetchCandidates.map(async (candidate) => {
+              const probe = await deps.readability
+                .probe({
+                  artifactType: candidate.artifactType,
+                  artifactRef: candidate.artifactRef,
+                  relationships: candidate.relationships,
+                  source: 'scan',
+                  correlationId: data.correlationId,
+                })
+                .catch(() => undefined);
+              return probe
+                ? ([
+                    artifactCandidateKey(candidate.artifactType, candidate.artifactRef),
+                    probe,
+                  ] as const)
+                : null;
+            }),
+          );
+          for (const entry of probeResults) {
+            if (entry) {
+              prefetchedProbes[entry[0]] = entry[1];
+            }
+          }
+        }
+
         await deps.scanProgress.set(
           getScanProgressKey(data.cloudId, change.id, run.id),
           {
@@ -524,6 +584,9 @@ export function createChangeImpactService(
             partialReasons: [],
             candidates: [],
             steps: createInitialScanSteps(Boolean(change.partId)),
+            ...(prefetchedDirectCandidates ? { prefetchedDirectCandidates } : {}),
+            ...(prefetchedGraphResult ? { prefetchedGraphResult } : {}),
+            ...(Object.keys(prefetchedProbes).length > 0 ? { prefetchedProbes } : {}),
             leaseOwner: data.correlationId,
             leaseExpiresAt: new Date(Date.parse(createdAt) + 60_000).toISOString(),
             updatedAt: createdAt,

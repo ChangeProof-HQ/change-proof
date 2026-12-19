@@ -352,6 +352,9 @@ export interface ScanProgressState {
   discoveredKeys?: string[];
   registryFindings?: { missingSupplier: boolean; missingCertification: boolean };
   steps?: ScanStepProgress[];
+  prefetchedDirectCandidates?: DiscoveredCandidate[];
+  prefetchedGraphResult?: GraphDiscoveryResult;
+  prefetchedProbes?: Record<string, ReadabilityProbeOutput>;
   leaseOwner: string;
   leaseExpiresAt: string;
   updatedAt: string;

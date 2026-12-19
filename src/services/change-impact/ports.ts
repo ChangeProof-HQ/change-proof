@@ -384,14 +384,25 @@ export function createIntegrationDiscoveryPort(
 
     async discoverGraphLinks(ctx, params): Promise<GraphDiscoveryResult> {
       try {
-        const reqCtx = { correlationId: ctx.correlationId, authContext: 'user' as const };
+        let reqCtx: { correlationId: string; authContext: 'user' | 'app' } = {
+          correlationId: ctx.correlationId,
+          authContext: 'user',
+        };
         const cloudId = ctx.cloudId ?? options.defaultCloudId;
 
-        const [issue, remoteLinks] = await Promise.all([
-          integration.jira.getIssue(reqCtx, params.jiraIssueKey),
-          integration.jira.getRemoteLinks(reqCtx, params.jiraIssueKey).catch(() => []),
-        ]);
+        let issue;
+        try {
+          issue = await integration.jira.getIssue(reqCtx, params.jiraIssueKey);
+        } catch {
+          // Async @forge/events workers lack a user context; fall back to app context.
+          reqCtx = { correlationId: ctx.correlationId, authContext: 'app' };
+          issue = await integration.jira.getIssue(reqCtx, params.jiraIssueKey);
+        }
+        const remoteLinks = await integration.jira
+          .getRemoteLinks(reqCtx, params.jiraIssueKey)
+          .catch(() => []);
 
+        const graphReqCtx = { correlationId: ctx.correlationId, authContext: 'user' as const };
         const issueAri = buildJiraIssueAri(cloudId, issue.id);
         const seedPageIds = Array.from(
           new Set(
@@ -402,11 +413,11 @@ export function createIntegrationDiscoveryPort(
         ).slice(0, MAX_CONFLUENCE_GRAPH_SEEDS);
 
         const [issueContext, confluenceContexts] = await Promise.all([
-          integration.teamworkGraph.discoverIssueContext(reqCtx, { issueAri }),
+          integration.teamworkGraph.discoverIssueContext(graphReqCtx, { issueAri }),
           Promise.all(
             seedPageIds.map(async (pageId) => ({
               seedPageId: pageId,
-              result: await integration.teamworkGraph.discoverConfluencePageContext(reqCtx, {
+              result: await integration.teamworkGraph.discoverConfluencePageContext(graphReqCtx, {
                 pageAri: buildConfluencePageAri(cloudId, pageId),
               }),
             })),

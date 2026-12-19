@@ -1173,12 +1173,19 @@ export function createProductionDiscoveryPort(
   return {
     async discoverDirectLinks(ctx, params) {
       const candidates: DiscoveredCandidate[] = [];
-      const reqCtx = {
+      let reqCtx: { correlationId: string; authContext: 'user' | 'app' } = {
         correlationId: ctx.correlationId,
-        authContext: 'user' as const,
+        authContext: 'user',
       };
       try {
-        const issue = await integration.jira.getIssue(reqCtx, params.jiraIssueKey);
+        let issue;
+        try {
+          issue = await integration.jira.getIssue(reqCtx, params.jiraIssueKey);
+        } catch {
+          // Async @forge/events workers run without a user OAuth token; fall back to app context.
+          reqCtx = { correlationId: ctx.correlationId, authContext: 'app' };
+          issue = await integration.jira.getIssue(reqCtx, params.jiraIssueKey);
+        }
         if (issue && Array.isArray(issue.links)) {
           for (const link of issue.links) {
             candidates.push({
