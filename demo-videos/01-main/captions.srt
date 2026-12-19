@@ -1,0 +1,54 @@
+1
+00:00:00,000 --> 00:00:15,000
+A thin assessment and a thorough one look identical on paper.
+ChangeProof shows the difference. Every change, fully traced.
+
+2
+00:00:15,000 --> 00:00:30,000
+A material change on seal kit SP-1042 — high risk,
+implementation 2027-02-01. Next action: run the scan.
+
+3
+00:00:30,000 --> 00:00:55,000
+Discovering links in Jira, Confluence and Teamwork Graph.
+Probing access. Computing coverage.
+
+4
+00:00:55,000 --> 00:01:25,000
+13 artifacts traced. 6 have no decision yet.
+1 is unverified: redacted reference only, never its content.
+
+5
+00:01:25,000 --> 00:01:55,000
+The Rovo agent reads the same register and cites it.
+The unverified datasheet is access-blocked — not summarized.
+
+6
+00:01:55,000 --> 00:02:15,000
+The agent advises. Humans decide.
+Nothing changed until a person decides it.
+
+7
+00:02:15,000 --> 00:02:40,000
+Coverage: readable artifacts with an explicit decision.
+Below 90%, the packet stays blocked.
+
+8
+00:02:40,000 --> 00:03:15,000
+Test plan, PFMEA, part and certificate marked affected,
+the certificate with a named reviewer.
+
+9
+00:03:15,000 --> 00:03:45,000
+92.3% covered. The unreadable gap is accepted with a note.
+The expiring certificate stays open — visible to the board.
+
+10
+00:03:45,000 --> 00:04:00,000
+Packet generated — honestly labelled conditional.
+What was checked, what was not, what could not be read.
+
+11
+00:04:00,000 --> 00:04:15,000
+Issued for board decision.
+ChangeProof — every change, fully traced.

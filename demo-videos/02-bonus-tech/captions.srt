@@ -1,0 +1,29 @@
+1
+00:00:00,000 --> 00:00:15,000
+Same change, asked three ways —
+Rovo agent, external MCP client, Teamwork Graph.
+
+2
+00:00:15,000 --> 00:00:45,000
+The Rovo agent answers with citations.
+The restricted page is access-blocked, not summarized.
+
+3
+00:00:45,000 --> 00:01:05,000
+"Why is coverage incomplete?"
+The same open gaps the Coverage tab shows.
+
+4
+00:01:05,000 --> 00:01:30,000
+MCP: get_change_impact — read-only.
+Restricted row: reference and status only.
+
+5
+00:01:30,000 --> 00:01:50,000
+MCP: get_coverage — percent, threshold, gaps, last scan.
+The model never changes the score.
+
+6
+00:01:50,000 --> 00:02:05,000
+rovo:agent · rovo:mcp · Teamwork Graph scopes
+— declared in manifest.yml.
