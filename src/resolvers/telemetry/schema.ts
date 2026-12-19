@@ -3,6 +3,7 @@ import {
   EvaluationCapabilitySchema,
   EvaluationScoreSheetSchema,
   ProductEventSchema,
+  RunEvaluationInputSchema,
 } from '../../services/analytics';
 import { IdempotencyKeySchema } from '../lib/idempotency';
 
@@ -94,6 +95,87 @@ export const IngestEvaluationScoresOutputSchema = z
     duplicate: z.boolean(),
   })
   .strict();
+
+/**
+ * Async evaluation job state stored in KVS under `evaluation:job:<jobId>`.
+ * Specs: architecture.md (long work is dispatched through an async queue),
+ *        NFR-025..NFR-027, issue #246.
+ */
+export const EvaluationJobStatusSchema = z.enum(['queued', 'running', 'complete', 'error']);
+
+export const EvaluationJobResultSchema = z
+  .object({
+    runId: z.string().min(1),
+    capability: EvaluationCapabilitySchema,
+    datasetId: z.string().min(1),
+    datasetVersion: z.string().min(1),
+    modelId: z.string().min(1),
+    caseCount: z.number().int().nonnegative(),
+    completedAt: z.string().min(1),
+    duplicate: z.boolean(),
+  })
+  .strict();
+
+export const EvaluationJobErrorSchema = z
+  .object({
+    code: z.enum([
+      'VALIDATION_ERROR',
+      'FORBIDDEN',
+      'NOT_FOUND',
+      'CONFLICT',
+      'RATE_LIMITED',
+      'AUDIT_UNAVAILABLE',
+      'DEPENDENCY_UNAVAILABLE',
+      'INTERNAL_ERROR',
+    ]),
+    message: z.string().min(1),
+    details: z.array(z.object({ path: z.string(), message: z.string() }).strict()).optional(),
+  })
+  .strict();
+
+export const EvaluationJobStateSchema = z
+  .object({
+    jobId: z.string().min(1),
+    status: EvaluationJobStatusSchema,
+    createdAt: z.string().min(1).optional(),
+    startedAt: z.string().min(1).optional(),
+    updatedAt: z.string().min(1),
+    runId: z.string().min(1).optional(),
+    result: EvaluationJobResultSchema.optional(),
+    error: EvaluationJobErrorSchema.optional(),
+  })
+  .strict();
+
+export const EvaluationJobEventSchema = z
+  .object({
+    jobId: z.string().trim().min(1).max(160),
+    input: RunEvaluationInputSchema,
+  })
+  .strict();
+
+export const ArtifactRequestSchema = z.union([
+  z
+    .object({
+      runId: z.string().trim().min(1).max(160),
+    })
+    .strict(),
+  z
+    .object({
+      jobId: z.string().trim().min(1).max(160),
+    })
+    .strict(),
+]);
+
+export function evaluationJobStorageKey(jobId: string): string {
+  return `evaluation:job:${jobId}`;
+}
+
+export type EvaluationJobStatus = z.infer<typeof EvaluationJobStatusSchema>;
+export type EvaluationJobResult = z.infer<typeof EvaluationJobResultSchema>;
+export type EvaluationJobError = z.infer<typeof EvaluationJobErrorSchema>;
+export type EvaluationJobState = z.infer<typeof EvaluationJobStateSchema>;
+export type EvaluationJobEvent = z.infer<typeof EvaluationJobEventSchema>;
+export type ArtifactRequest = z.infer<typeof ArtifactRequestSchema>;
 
 export type TrackEventRequest = z.infer<typeof TrackEventRequestSchema>;
 export type TrackEventOutput = z.infer<typeof TrackEventOutputSchema>;

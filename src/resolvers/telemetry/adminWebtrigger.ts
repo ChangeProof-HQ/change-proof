@@ -1,4 +1,5 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { Queue } from '@forge/events';
 import { kvs } from '@forge/kvs';
 import { z, type ZodError } from 'zod';
 import {
@@ -8,6 +9,7 @@ import {
   type ServiceErrorCode,
 } from '../../services/analytics';
 import { getProductionServices } from '../bootstrap';
+import { ArtifactRequestSchema, evaluationJobStorageKey, type EvaluationJobState } from './schema';
 
 /**
  * Token-gated Forge webtrigger transport for pilot evaluation administration.
@@ -23,6 +25,7 @@ import { getProductionServices } from '../bootstrap';
 
 export const EVAL_ADMIN_TOKEN_HEADER = 'x-changeproof-eval-token';
 export const EVAL_ADMIN_TOKEN_ENV = 'CHANGEPROOF_EVAL_TOKEN';
+export const EVAL_EVALUATION_QUEUE_KEY = 'eval-evaluation-queue';
 
 export interface AdminWebtriggerRequest {
   method?: string;
@@ -37,12 +40,6 @@ export interface AdminWebtriggerResponse {
   headers?: Record<string, string[]>;
   body: string;
 }
-
-const ArtifactRequestSchema = z
-  .object({
-    runId: z.string().trim().min(1).max(160),
-  })
-  .strict();
 
 const ERROR_STATUS: Record<ServiceErrorCode, number> = {
   VALIDATION_ERROR: 400,
@@ -144,19 +141,63 @@ function parseInput<T>(
   return { ok: true, data: parsed.data };
 }
 
+/**
+ * Enqueues an evaluation job and returns 202 immediately. Forge caps webtrigger
+ * functions at 55 s, so the actual run happens in the 300 s `eval-worker`
+ * consumer (issue #246, architecture.md async dispatch, NFR-025..NFR-027).
+ * Fails closed with a typed error when the queue or job store is unavailable.
+ */
 async function handleRun(input: unknown): Promise<AdminWebtriggerResponse> {
   const parsed = parseInput(RunEvaluationInputSchema, input);
   if (!parsed.ok) return parsed.response;
+
+  let queue: Queue;
   try {
-    const result = await getProductionServices().analyticsService.runEvaluation(parsed.data);
-    if (!result.ok) return errorResponse(result.error);
-    return jsonResponse(200, result.value);
+    queue = new Queue({ key: EVAL_EVALUATION_QUEUE_KEY });
   } catch {
     return errorResponse({
-      code: 'INTERNAL_ERROR',
-      message: 'Evaluation admin action failed.',
+      code: 'DEPENDENCY_UNAVAILABLE',
+      message: 'Evaluation queue is unavailable.',
     });
   }
+
+  const jobId = `evaljob-${randomUUID()}`;
+  const queuedAt = new Date().toISOString();
+  const queued: EvaluationJobState = {
+    jobId,
+    status: 'queued',
+    createdAt: queuedAt,
+    updatedAt: queuedAt,
+  };
+
+  try {
+    await kvs.set(evaluationJobStorageKey(jobId), queued);
+  } catch {
+    return errorResponse({
+      code: 'DEPENDENCY_UNAVAILABLE',
+      message: 'Evaluation job store is unavailable.',
+    });
+  }
+
+  try {
+    await queue.push({ body: { jobId, input: parsed.data } });
+  } catch {
+    const error: ServiceError = {
+      code: 'DEPENDENCY_UNAVAILABLE',
+      message: 'Evaluation job could not be queued.',
+    };
+    await kvs
+      .set(evaluationJobStorageKey(jobId), {
+        jobId,
+        status: 'error',
+        error,
+        updatedAt: new Date().toISOString(),
+      } satisfies EvaluationJobState)
+      .catch(() => undefined);
+    return errorResponse(error);
+  }
+
+  return jsonResponse(202, { jobId, status: 'queued' });
 }
 
 async function handleIngest(input: unknown): Promise<AdminWebtriggerResponse> {
@@ -180,7 +221,34 @@ async function handleArtifact(input: unknown): Promise<AdminWebtriggerResponse> 
   const parsed = parseInput(ArtifactRequestSchema, input);
   if (!parsed.ok) return parsed.response;
   try {
-    const artifact = await kvs.get(`evaluation:run:${parsed.data.runId}`);
+    if ('runId' in parsed.data) {
+      const artifact = await kvs.get(`evaluation:run:${parsed.data.runId}`);
+      if (artifact === undefined || artifact === null) {
+        return errorResponse({
+          code: 'NOT_FOUND',
+          message: 'Evaluation run artifact was not found.',
+        });
+      }
+      return jsonResponse(200, artifact);
+    }
+
+    const job = await kvs.get<EvaluationJobState>(evaluationJobStorageKey(parsed.data.jobId));
+    if (job === undefined || job === null) {
+      return errorResponse({
+        code: 'NOT_FOUND',
+        message: 'Evaluation job was not found.',
+      });
+    }
+    if (job.status !== 'complete') {
+      return jsonResponse(200, job);
+    }
+    if (!job.runId) {
+      return errorResponse({
+        code: 'NOT_FOUND',
+        message: 'Evaluation run artifact was not found.',
+      });
+    }
+    const artifact = await kvs.get(`evaluation:run:${job.runId}`);
     if (artifact === undefined || artifact === null) {
       return errorResponse({
         code: 'NOT_FOUND',

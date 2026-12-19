@@ -75,6 +75,11 @@ modules:
     # only valid for consumer and scheduledTrigger functions (manifest schema).
     - key: eval-admin
       handler: resolvers/telemetry/adminWebtrigger.handler
+    # Evaluation runs are dispatched to this 300 s consumer instead of running inside
+    # the 55 s webtrigger (issue #246, NFR-025..NFR-027).
+    - key: eval-worker
+      handler: resolvers/telemetry/evalWorker.handler
+      timeoutSeconds: 300
   rovo:mcp:
     - key: changeproof-mcp
       name: ChangeProof Impact Tools
@@ -125,6 +130,11 @@ modules:
       resolver:
         function: registry-import-worker
         method: processCsvImportBatch
+    - key: eval-evaluation-consumer
+      queue: eval-evaluation-queue
+      resolver:
+        function: eval-worker
+        method: processEvaluationJob
   scheduledTrigger:
     # The five-minute run also drains the queued email retry backlog (FEAT-012).
     - key: changeproof-disposition-due-reminder
