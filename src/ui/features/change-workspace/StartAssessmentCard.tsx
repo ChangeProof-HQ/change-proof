@@ -296,6 +296,11 @@ export function StartAssessmentCard({
           </label>
           <UserPicker
             id="start-change-owner"
+            className={
+              fieldErrors.ownerId
+                ? 'cp-start-assessment-input cp-start-assessment-input--error cp-user-picker-input'
+                : 'cp-start-assessment-input cp-user-picker-input'
+            }
             value={draft.ownerId}
             placeholder="Search Jira users…"
             disabled={createMutation.isPending}
