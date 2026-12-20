@@ -228,58 +228,60 @@ export async function executeScanBatch(
       };
 
       const [directCandidates, graphResult, registryResult] = await Promise.all([
-        deps.discovery
-          .discoverDirectLinks(
-            { correlationId: payload.correlationId },
-            {
-              changeId: change.id,
-              jiraIssueKey: change.jiraIssueKey,
-              partId: change.partId,
-            },
-          )
-          .then((items) => {
-            flushLiveDiscovery(
+        (progress?.prefetchedDirectCandidates
+          ? Promise.resolve(progress.prefetchedDirectCandidates)
+          : deps.discovery.discoverDirectLinks(
+              { correlationId: payload.correlationId },
               {
-                key: 'direct',
-                label: 'Jira & Confluence links',
-                status: 'completed',
-                count: items.length,
-                detail:
-                  items.length === 0
-                    ? 'No direct links found'
-                    : `${items.length} linked ${items.length === 1 ? 'artifact' : 'artifacts'}`,
+                changeId: change.id,
+                jiraIssueKey: change.jiraIssueKey,
+                partId: change.partId,
               },
-              items.length,
-            );
-            return items;
-          }),
-        deps.discovery
-          .discoverGraphLinks(
-            { correlationId: payload.correlationId, cloudId: payload.cloudId },
+            )
+        ).then((items) => {
+          flushLiveDiscovery(
             {
-              changeId: change.id,
-              jiraIssueKey: change.jiraIssueKey,
+              key: 'direct',
+              label: 'Jira & Confluence links',
+              status: 'completed',
+              count: items.length,
+              detail:
+                items.length === 0
+                  ? 'No direct links found'
+                  : `${items.length} linked ${items.length === 1 ? 'artifact' : 'artifacts'}`,
             },
-          )
-          .then((res) => {
-            flushLiveDiscovery(
+            items.length,
+          );
+          return items;
+        }),
+        (progress?.prefetchedGraphResult
+          ? Promise.resolve(progress.prefetchedGraphResult)
+          : deps.discovery.discoverGraphLinks(
+              { correlationId: payload.correlationId, cloudId: payload.cloudId },
               {
-                key: 'graph',
-                label: 'Teamwork Graph',
-                status: res.partial ? 'warning' : 'completed',
-                count: res.candidates.length,
-                detail: res.partial
-                  ? res.missingScopes.length > 0
-                    ? 'Missing scope — partial results'
-                    : 'Unavailable — partial results'
-                  : res.candidates.length === 0
-                    ? 'No indirect items found'
-                    : `${res.candidates.length} related ${res.candidates.length === 1 ? 'item' : 'items'}`,
+                changeId: change.id,
+                jiraIssueKey: change.jiraIssueKey,
               },
-              res.candidates.length,
-            );
-            return res;
-          }),
+            )
+        ).then((res) => {
+          flushLiveDiscovery(
+            {
+              key: 'graph',
+              label: 'Teamwork Graph',
+              status: res.partial ? 'warning' : 'completed',
+              count: res.candidates.length,
+              detail: res.partial
+                ? res.missingScopes.length > 0
+                  ? 'Missing scope — partial results'
+                  : 'Unavailable — partial results'
+                : res.candidates.length === 0
+                  ? 'No indirect items found'
+                  : `${res.candidates.length} related ${res.candidates.length === 1 ? 'item' : 'items'}`,
+            },
+            res.candidates.length,
+          );
+          return res;
+        }),
         (change.partId && deps.registryDiscovery
           ? deps.registryDiscovery.discoverForPart(
               { cloudId: payload.cloudId, correlationId: payload.correlationId },
@@ -446,13 +448,17 @@ export async function executeScanBatch(
             },
           };
         }
-        const probe = await deps.readability.probe({
-          artifactType: candidate.artifactType,
-          artifactRef: candidate.artifactRef,
-          relationships: candidate.relationships,
-          source: 'scan',
-          correlationId: payload.correlationId,
-        });
+        const probe =
+          progress?.prefetchedProbes?.[
+            artifactCandidateKey(candidate.artifactType, candidate.artifactRef)
+          ] ??
+          (await deps.readability.probe({
+            artifactType: candidate.artifactType,
+            artifactRef: candidate.artifactRef,
+            relationships: candidate.relationships,
+            source: 'scan',
+            correlationId: payload.correlationId,
+          }));
         return { candidate, probe };
       }),
     );
