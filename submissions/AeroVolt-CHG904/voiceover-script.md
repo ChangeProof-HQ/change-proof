@@ -9,11 +9,11 @@ Runtime target: ~4:00 (hard limit 5:00) · Natural spoken delivery (zero em-dash
 **On screen:** Clean title slide for the first two paragraphs, then cut to ChangeProof as you introduce it.  
 **On-screen caption during Paragraph 2:** *Industry research (Terwiesch & Loch): Engineering change orders consume 1/3 to 1/2 of engineering capacity.*
 
-> "Approving an engineering change is easy. Proving you checked everything it touches before it ships is the hard part.
+> "Signing off on an engineering change takes seconds. Proving you checked everything it touches does not.
 >
 > In manufacturing and hardware, one change never stays isolated. You update a spec or modify a component, and suddenly work instructions, test plans, and sign-offs across different teams are all affected.
 >
-> Welcome to ChangeProof, an Atlassian Forge app that traces the full impact of an engineering change across Jira, Confluence, multi-hop links, and supplier records, and proves coverage before sign-off. Let me show you how it works."
+> Welcome to ChangeProof, built natively on Atlassian Forge. It traces the full impact of an engineering change across Jira, Confluence, multi-hop links, and your supply chain, and proves every affected item is covered before the change is approved and executed. Let me show you how it works."
 
 ---
 
