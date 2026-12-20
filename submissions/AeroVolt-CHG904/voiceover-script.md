@@ -1,25 +1,23 @@
 # AeroVolt (`CHG-904` / `ENGS-48`) — Demo Script
 
-Runtime target: ~4:15 (hard limit 5:00) · Natural spoken delivery (zero em-dashes).
+Runtime target: ~4:00 (hard limit 5:00) · Natural spoken delivery (zero em-dashes).
 
 ---
 
-## Scene 1: Opening Hook (0:00 to 0:40)
+## Scene 1: Opening Hook (0:00 to 0:25)
 
-**On screen:** Clean title slide for the first two lines, then cut to Jira/ChangeProof as you talk about Jira and Confluence.  
+**On screen:** Clean title slide for the first two paragraphs, then cut to ChangeProof as you introduce it.  
 **On-screen caption during Paragraph 2:** *Industry research (Terwiesch & Loch): Engineering change orders consume 1/3 to 1/2 of engineering capacity.*
 
 > "Approving an engineering change is easy. Proving you checked everything it touches before it ships is the hard part.
 >
 > In manufacturing and hardware, one change never stays isolated. You update a spec or modify a component, and suddenly work instructions, test plans, and sign-offs across different teams are all affected.
 >
-> Jira and Confluence already do a great job holding the change tickets, direct links, and documentation. However, links alone don't trace downstream dependencies, or prove that every affected doc and test was actually reviewed before approval.
->
-> So we built ChangeProof inside Atlassian Forge to trace the full impact of a change and verify coverage before anything ships. Let me show you how it works."
+> Welcome to ChangeProof, an Atlassian Forge app that traces the full impact of an engineering change across Jira, Confluence, multi-hop links, and supplier records, and proves coverage before sign-off. Let me show you how it works."
 
 ---
 
-## Scene 2: Settings & Configuration (0:40 to 0:52)
+## Scene 2: Settings & Configuration (0:25 to 0:38)
 
 **On screen:** Open **Settings** (`/settings`) in ChangeProof. Briefly scroll past Jira projects, Confluence spaces, coverage threshold, Rovo AI toggle, and notification preferences.
 
