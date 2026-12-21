@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=1600, height=900"/>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1600px; height: 900px; overflow: hidden; background: #091934; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  #root { position: relative; width: 100%; height: 100%; }
+  video.clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .caphost { position: absolute; left: 0; right: 0; bottom: 28px; display: flex; justify-content: center; pointer-events: none; z-index: 10; }
+  .cap { max-width: 1180px; background: rgba(9, 25, 52, 0.86); color: #ffffff; font-size: 24px; line-height: 1.35; padding: 12px 24px; border-radius: 10px; text-align: center; box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="263.36" data-width="1600" data-height="900">
+  <!-- Track 0: Video segments synced 1:1 to each voiceover cue -->
+  <video id="vid-01" class="clip" data-track-index="0" data-start="0.00" data-duration="50.45" data-media-start="0.00" data-playback-rate="0.535" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-02" class="clip" data-track-index="0" data-start="50.45" data-duration="7.95" data-media-start="27.00" data-playback-rate="0.629" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-03" class="clip" data-track-index="0" data-start="58.40" data-duration="10.51" data-media-start="32.00" data-playback-rate="0.381" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-04" class="clip" data-track-index="0" data-start="68.91" data-duration="9.80" data-media-start="36.00" data-playback-rate="0.408" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-05" class="clip" data-track-index="0" data-start="78.71" data-duration="7.17" data-media-start="40.00" data-playback-rate="0.488" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-06" class="clip" data-track-index="0" data-start="85.88" data-duration="10.20" data-media-start="43.50" data-playback-rate="0.931" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-07" class="clip" data-track-index="0" data-start="96.08" data-duration="9.07" data-media-start="53.00" data-playback-rate="2.756" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-08" class="clip" data-track-index="0" data-start="105.15" data-duration="13.88" data-media-start="80.00" data-playback-rate="1.585" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-09" class="clip" data-track-index="0" data-start="119.03" data-duration="19.63" data-media-start="102.00" data-playback-rate="0.815" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-10" class="clip" data-track-index="0" data-start="138.66" data-duration="23.88" data-media-start="118.00" data-playback-rate="1.047" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-11" class="clip" data-track-index="0" data-start="162.54" data-duration="19.39" data-media-start="145.00" data-playback-rate="1.031" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-12a" class="clip" data-track-index="0" data-start="181.93" data-duration="4.50" data-media-start="165.00" data-playback-rate="1.111" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-12b" class="clip" data-track-index="0" data-start="186.43" data-duration="7.63" data-media-start="222.00" data-playback-rate="1.442" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-13" class="clip" data-track-index="0" data-start="194.06" data-duration="20.20" data-media-start="233.00" data-playback-rate="0.545" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-14" class="clip" data-track-index="0" data-start="214.26" data-duration="13.15" data-media-start="244.00" data-playback-rate="1.673" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-15" class="clip" data-hold data-track-index="0" data-start="227.41" data-duration="16.99" data-media-start="261.00" data-playback-rate="0.412" src="assets/video/demo-walkthrough.webm" muted></video>
+  <video id="vid-16" class="clip" data-hold data-track-index="0" data-start="244.40" data-duration="18.96" data-media-start="265.00" data-playback-rate="0.179" src="assets/video/demo-walkthrough.webm" muted></video>
+
+  <!-- Track 1: ElevenLabs Voiceover -->
+  <audio id="vo-01" class="clip" data-track-index="1" data-start="0.00" data-duration="49.95" src="assets/audio/cue-01.mp3"></audio>
+  <audio id="vo-02" class="clip" data-track-index="1" data-start="50.45" data-duration="7.55" src="assets/audio/cue-02.mp3"></audio>
+  <audio id="vo-03" class="clip" data-track-index="1" data-start="58.40" data-duration="10.11" src="assets/audio/cue-03.mp3"></audio>
+  <audio id="vo-04" class="clip" data-track-index="1" data-start="68.91" data-duration="9.40" src="assets/audio/cue-04.mp3"></audio>
+  <audio id="vo-05" class="clip" data-track-index="1" data-start="78.71" data-duration="6.77" src="assets/audio/cue-05.mp3"></audio>
+  <audio id="vo-06" class="clip" data-track-index="1" data-start="85.88" data-duration="9.80" src="assets/audio/cue-06.mp3"></audio>
+  <audio id="vo-07" class="clip" data-track-index="1" data-start="96.08" data-duration="8.67" src="assets/audio/cue-07.mp3"></audio>
+  <audio id="vo-08" class="clip" data-track-index="1" data-start="105.15" data-duration="13.48" src="assets/audio/cue-08.mp3"></audio>
+  <audio id="vo-09" class="clip" data-track-index="1" data-start="119.03" data-duration="19.23" src="assets/audio/cue-09.mp3"></audio>
+  <audio id="vo-10" class="clip" data-track-index="1" data-start="138.66" data-duration="23.48" src="assets/audio/cue-10.mp3"></audio>
+  <audio id="vo-11" class="clip" data-track-index="1" data-start="162.54" data-duration="18.99" src="assets/audio/cue-11.mp3"></audio>
+  <audio id="vo-12" class="clip" data-track-index="1" data-start="181.93" data-duration="11.73" src="assets/audio/cue-12.mp3"></audio>
+  <audio id="vo-13" class="clip" data-track-index="1" data-start="194.06" data-duration="19.80" src="assets/audio/cue-13.mp3"></audio>
+  <audio id="vo-14" class="clip" data-track-index="1" data-start="214.26" data-duration="12.75" src="assets/audio/cue-14.mp3"></audio>
+  <audio id="vo-15" class="clip" data-track-index="1" data-start="227.41" data-duration="16.59" src="assets/audio/cue-15.mp3"></audio>
+  <audio id="vo-16" class="clip" data-track-index="1" data-start="244.40" data-duration="18.36" src="assets/audio/cue-16.mp3"></audio>
+
+  <!-- Track 2: Captions -->
+  <div id="captions" class="caphost clip" data-track-index="2" data-track-kind="captions" data-start="0" data-duration="263.36">
+    <div id="cap-01" class="clip cap" data-start="0.00" data-duration="50.45">ChangeProof — built natively on Atlassian Forge to trace every engineering change before it ships.</div>
+    <div id="cap-02" class="clip cap" data-start="50.45" data-duration="7.95">Projects &amp; Data Scopes: review permissions and select active Jira projects.</div>
+    <div id="cap-03" class="clip cap" data-start="58.40" data-duration="10.51">Issue Type Mapping connects Jira issue types to changes, parts, suppliers, and certificates.</div>
+    <div id="cap-04" class="clip cap" data-start="68.91" data-duration="9.80">CCB Approval Policy sets board voting deadlines and required sign-off roles by risk level.</div>
+    <div id="cap-05" class="clip cap" data-start="78.71" data-duration="7.17">Enable Rovo AI drafting and read-only MCP tools right from Settings.</div>
+    <div id="cap-06" class="clip cap" data-start="85.88" data-duration="10.20">Impact Workspace: total ECOs, average coverage, and open gaps in one view.</div>
+    <div id="cap-07" class="clip cap" data-start="96.08" data-duration="9.07">Create a change in ChangeProof with instant Autofill from Jira.</div>
+    <div id="cap-08" class="clip cap" data-start="105.15" data-duration="13.88">Or start straight inside a Jira ticket — auto-parsing the description and launching the scan.</div>
+    <div id="cap-09" class="clip cap" data-start="119.03" data-duration="19.63">Impact Register &amp; Open Gaps: traced links, redacted external items, and expiring certificates.</div>
+    <div id="cap-10" class="clip cap" data-start="138.66" data-duration="23.88">Rovo Impact Agent: cited findings with human-in-the-loop Confirm dispositions.</div>
+    <div id="cap-11" class="clip cap" data-start="162.54" data-duration="19.39">Registry: renew the expiring supplier certificate with updated dates and evidence.</div>
+    <div id="cap-12" class="clip cap" data-start="181.93" data-duration="12.13">Round-trip back to Change Workspace — gaps cleared, coverage above threshold, packet unlocked.</div>
+    <div id="cap-13" class="clip cap" data-start="194.06" data-duration="20.20">Generate and issue a versioned CCB Packet with a full Coverage Statement.</div>
+    <div id="cap-14" class="clip cap" data-start="214.26" data-duration="13.15">Role-based board approval checklist — sign off on the record to move to Approved.</div>
+    <div id="cap-15" class="clip cap" data-start="227.41" data-duration="16.99">Immutable Audit Trail with before/after values, correlation IDs, and one-click Export CSV.</div>
+    <div id="cap-16" class="clip cap" data-start="244.40" data-duration="18.96">Read-only MCP tools &amp; Rovo — prove what every change touches, before it ever ships.</div>
+  </div>
+</div>
+<script>
+  const tl = window.gsap ? window.gsap.timeline({ paused: true }) : { seek() {}, pause() {}, duration: () => 263.36 };
+  if (window.gsap) tl.to({}, { duration: 263.36 }, 0);
+  window.__timelines = window.__timelines || {};
+  window.__timelines.main = tl;
+</script>
+</body>
+</html>
