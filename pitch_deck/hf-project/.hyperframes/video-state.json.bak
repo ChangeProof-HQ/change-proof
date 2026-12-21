@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "historyId": "0a3c1280-960c-447e-80f1-9e9b5cf401d5",
+  "currentRevision": "bffebf73-9fa3-402d-9949-5a1ac3784969",
+  "pendingChanges": false,
+  "files": {
+    "assets/audio/cue-01.mp3": {
+      "hash": "1df6e7d17ec60eccd326df0e04cef8f64426cdd76c57767862fb9b9071220612",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\1d\\1df6e7d17ec60eccd326df0e04cef8f64426cdd76c57767862fb9b9071220612"
+    },
+    "assets/audio/cue-02.mp3": {
+      "hash": "803b7d05842f6fc57c63f9324338f627bd2d3571ef7544c69ab2a67401067896",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\80\\803b7d05842f6fc57c63f9324338f627bd2d3571ef7544c69ab2a67401067896"
+    },
+    "assets/audio/cue-03.mp3": {
+      "hash": "1309e5b787060b8fe4d65ee070e0ba44a711ea49fd0911c46cea5a86ba20d7b8",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\13\\1309e5b787060b8fe4d65ee070e0ba44a711ea49fd0911c46cea5a86ba20d7b8"
+    },
+    "assets/audio/cue-04.mp3": {
+      "hash": "4154f770557fba45a7a8afe51e41bf2c62d1c67352364b8a53eafcffd3f21621",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\41\\4154f770557fba45a7a8afe51e41bf2c62d1c67352364b8a53eafcffd3f21621"
+    },
+    "assets/audio/cue-05.mp3": {
+      "hash": "583737c13126f7a49944f28ea0a75f90815651b2e0c86acd929dc0fe7b243646",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\58\\583737c13126f7a49944f28ea0a75f90815651b2e0c86acd929dc0fe7b243646"
+    },
+    "assets/audio/cue-06.mp3": {
+      "hash": "0bfab89a03a420be2ddff39a7ccd2095b9a3fd576adb8995448c99ec71d55ffe",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\0b\\0bfab89a03a420be2ddff39a7ccd2095b9a3fd576adb8995448c99ec71d55ffe"
+    },
+    "assets/audio/cue-07.mp3": {
+      "hash": "528384a91d173b95ed2f4107ed23314af108131d3563321783ae5db130549f28",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\52\\528384a91d173b95ed2f4107ed23314af108131d3563321783ae5db130549f28"
+    },
+    "assets/audio/cue-08.mp3": {
+      "hash": "57110c874a355715fa665163b25e51a800b31ad867d33ca2021bd70a61a7459f",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\57\\57110c874a355715fa665163b25e51a800b31ad867d33ca2021bd70a61a7459f"
+    },
+    "assets/audio/cue-09.mp3": {
+      "hash": "fbbb23c6922f20506547c44926cc0782a463d91ab91f8e4ed47187815f11a41d",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\fb\\fbbb23c6922f20506547c44926cc0782a463d91ab91f8e4ed47187815f11a41d"
+    },
+    "assets/audio/cue-10.mp3": {
+      "hash": "2b95b2036cbe8df45dc9d905d2b6c608c1988cd9288d0e73040a307e867fc5a0",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\2b\\2b95b2036cbe8df45dc9d905d2b6c608c1988cd9288d0e73040a307e867fc5a0"
+    },
+    "assets/audio/cue-11.mp3": {
+      "hash": "8104e9813f5c94a3a17594c603cff4fc272f284508c387fb38d115bf5de57e00",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\81\\8104e9813f5c94a3a17594c603cff4fc272f284508c387fb38d115bf5de57e00"
+    },
+    "assets/audio/cue-12.mp3": {
+      "hash": "44feb9a63576084f2eefa90f596116c48c222cc82c4948be1777a85082722c8c",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\44\\44feb9a63576084f2eefa90f596116c48c222cc82c4948be1777a85082722c8c"
+    },
+    "assets/audio/cue-13.mp3": {
+      "hash": "7bf7f465a05ce2ed359b04941786c0be7804969d728ba12914e588ffa9e2f108",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\7b\\7bf7f465a05ce2ed359b04941786c0be7804969d728ba12914e588ffa9e2f108"
+    },
+    "assets/audio/cue-14.mp3": {
+      "hash": "c0b1baf99f469de44def0acf598f88b9bebefd37b2961c619115b047bb83a154",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\c0\\c0b1baf99f469de44def0acf598f88b9bebefd37b2961c619115b047bb83a154"
+    },
+    "assets/audio/cue-15.mp3": {
+      "hash": "0569421833314ee7745bda82a3e13bb91f690639202cb78a279c0f3ef1766ead",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\05\\0569421833314ee7745bda82a3e13bb91f690639202cb78a279c0f3ef1766ead"
+    },
+    "assets/audio/cue-16.mp3": {
+      "hash": "662d764afc28a74bc17e27cec29868640a6d86f289cc2fc8c31fa404e917a7df",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\66\\662d764afc28a74bc17e27cec29868640a6d86f289cc2fc8c31fa404e917a7df"
+    },
+    "hyperframes.json": {
+      "hash": "dce937b0e8707311577de4f5c77be525e483c86b2efc1bb74c41473c84a0cede",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\dc\\dce937b0e8707311577de4f5c77be525e483c86b2efc1bb74c41473c84a0cede"
+    },
+    "index.html": {
+      "hash": "4efdf4725b95c3f539e6a92d884c49a58120f84395f7ae42e2bf75fef101050d",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\4e\\4efdf4725b95c3f539e6a92d884c49a58120f84395f7ae42e2bf75fef101050d"
+    },
+    "package.json": {
+      "hash": "a18954e5d1ef19e2aaeaf3ec793513cf61417814cee54bee03a2d559acdab181",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\a1\\a18954e5d1ef19e2aaeaf3ec793513cf61417814cee54bee03a2d559acdab181"
+    },
+    "assets/video/demo-walkthrough.webm": {
+      "hash": "7d8319f26455db4264695ac466c539fded575c172f3278584e070177f2f55d20",
+      "content": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\7d\\7d8319f26455db4264695ac466c539fded575c172f3278584e070177f2f55d20"
+    }
+  },
+  "revisions": {
+    "bffebf73-9fa3-402d-9949-5a1ac3784969": {
+      "actor": {
+        "kind": "outside",
+        "name": "Outside"
+      },
+      "label": "Changed outside the app",
+      "startedAt": 1797818390606,
+      "endedAt": 1797818390614,
+      "files": {
+        "index.html": {
+          "before": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\e0\\e0012b84511ca936afd5050896e4beefa9c6d01aea5513cea9ae7f1290cbf1c9",
+          "after": "C:\\Users\\Larry Mosh\\.cache\\hyperframes\\history\\0a3c1280-960c-447e-80f1-9e9b5cf401d5\\blobs\\4e\\4efdf4725b95c3f539e6a92d884c49a58120f84395f7ae42e2bf75fef101050d"
+        }
+      }
+    }
+  },
+  "checks": {
+    "latest": {
+      "revision": "bffebf73-9fa3-402d-9949-5a1ac3784969",
+      "id": "2136bd7f-54c2-4337-b169-be7309fc33bb"
+    },
+    "revisions": {
+      "bffebf73-9fa3-402d-9949-5a1ac3784969": [
+        {
+          "id": "2136bd7f-54c2-4337-b169-be7309fc33bb",
+          "scope": "project",
+          "report": "C:\\Users\\Larry Mosh\\hackathon-projects\\change-proof\\pitch_deck\\hf-project\\.hyperframes\\artifacts\\checks\\2136bd7f-54c2-4337-b169-be7309fc33bb.json",
+          "metadata": {
+            "ok": true,
+            "browserSkipped": false,
+            "options": {
+              "samples": 9,
+              "atTransitions": false,
+              "maxIssues": 80,
+              "collapseStatic": true,
+              "tolerance": 2,
+              "timeout": 45000,
+              "cache": true,
+              "contrast": true,
+              "craft": true,
+              "strict": false,
+              "snapshots": false,
+              "safeZones": [
+                "tiktok",
+                "reels",
+                "shorts"
+              ],
+              "browserGpuMode": "auto",
+              "includeUnmounted": false
+            }
+          },
+          "createdAt": 1797818445842,
+          "contentHash": "fefd0fb2b24f18fec9c72c6a2c8e5ea5a9395e239109b921861168e4d085b683",
+          "revision": "bffebf73-9fa3-402d-9949-5a1ac3784969",
+          "inputFingerprint": "ffbc3d685073474e83d059e0d4be103301c3398d69158ec409b80c603220253a",
+          "inputScope": "local-project-files",
+          "attribution": "recorded-revision"
+        }
+      ]
+    },
+    "unversioned": [
+      {
+        "id": "b82f3ff8-269a-4440-aaf3-dd2c4ff22d02",
+        "scope": "project",
+        "report": "C:\\Users\\Larry Mosh\\hackathon-projects\\change-proof\\pitch_deck\\hf-project\\.hyperframes\\artifacts\\checks\\b82f3ff8-269a-4440-aaf3-dd2c4ff22d02.json",
+        "metadata": {
+          "ok": false,
+          "browserSkipped": false,
+          "options": {
+            "samples": 9,
+            "atTransitions": false,
+            "maxIssues": 80,
+            "collapseStatic": true,
+            "tolerance": 2,
+            "timeout": 45000,
+            "cache": true,
+            "contrast": true,
+            "craft": true,
+            "strict": false,
+            "snapshots": false,
+            "safeZones": [
+              "tiktok",
+              "reels",
+              "shorts"
+            ],
+            "browserGpuMode": "auto",
+            "includeUnmounted": false
+          }
+        },
+        "createdAt": 1797818366967,
+        "contentHash": "11a4ee741f2a16e4306b4df835c650a943ac60e08d6de481b66e3cab8e010cba",
+        "revision": null,
+        "inputFingerprint": "b37f9750c010d0b9d6e3fb772f3681f479226b0e9401f9b3851bf36bf90d6698",
+        "inputScope": "local-project-files",
+        "attribution": "unversioned"
+      }
+    ]
+  },
+  "snapshots": {
+    "latest": null,
+    "revisions": {},
+    "unversioned": []
+  },
+  "renders": {
+    "latest": {
+      "id": "fd28789e-0b6c-4bd7-aec9-8420ca074de9",
+      "completedAt": 1797819379934,
+      "output": "C:\\Users\\Larry Mosh\\hackathon-projects\\change-proof\\pitch_deck\\demo-final.mp4",
+      "status": "completed",
+      "revision": "bffebf73-9fa3-402d-9949-5a1ac3784969"
+    },
+    "retainedRevisions": [
+      "bffebf73-9fa3-402d-9949-5a1ac3784969"
+    ]
+  }
+}
