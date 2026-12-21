@@ -1137,7 +1137,7 @@ button.cp-change-part-chip:hover {
 .cp-start-assessment-input:focus-visible,
 .cp-start-assessment-textarea:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);
-  outline-offset: 1px;
+  outline-offset: var(--focus-ring-offset);
 }
 
 .cp-start-assessment-input--error,
@@ -1165,7 +1165,7 @@ button.cp-change-part-chip:hover {
   padding-top: var(--space-xs);
 }
 
-@media (max-width: 720px) {
+@media (max-width: 45em) {
   .cp-start-assessment-form {
     grid-template-columns: minmax(0, 1fr);
   }
