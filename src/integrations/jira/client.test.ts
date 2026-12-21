@@ -134,4 +134,39 @@ describe('Jira Cloud REST v3 adapter (FEAT-002, FEAT-008)', () => {
       code: INTEGRATION_ERROR_CODES.SCHEMA_VALIDATION_ERROR,
     });
   });
+
+  it('extracts plain text from Jira Cloud ADF description payloads', async () => {
+    const adfIssue = {
+      ...JIRA_CHANGE_ISSUE_FIXTURE,
+      fields: {
+        ...JIRA_CHANGE_ISSUE_FIXTURE.fields,
+        description: {
+          type: 'doc',
+          version: 1,
+          content: [
+            {
+              type: 'paragraph',
+              content: [{ type: 'text', text: 'Upgrade sensor (CHG-904).' }],
+            },
+            {
+              type: 'paragraph',
+              content: [
+                { type: 'text', text: 'Target Implementation Date: 2027-01-20' },
+                { type: 'hardBreak' },
+                { type: 'text', text: 'Risk Level: High' },
+              ],
+            },
+          ],
+        },
+      },
+    };
+    const { api } = createMockForgeApi(() => ({ status: 200, body: adfIssue }));
+
+    const jira = createJiraClient(createTransportClient({ api }));
+    const issue = await jira.getIssue({ correlationId: 'corr-adf' }, 'ENG-42');
+
+    expect(issue.description).toBe(
+      'Upgrade sensor (CHG-904).\nTarget Implementation Date: 2027-01-20\nRisk Level: High',
+    );
+  });
 });

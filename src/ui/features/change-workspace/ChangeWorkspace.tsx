@@ -28,12 +28,15 @@ import { ConfirmationDialog } from '../../components/dialogs/ConfirmationDialog'
 import { resolveArtifactHref } from '../../lib/artifact-href';
 import { formatLabel } from '../../lib/format';
 import { DraftAssessmentDrawer, type AgentChatMessage } from './DraftAssessmentDrawer';
+import { StartAssessmentCard } from './StartAssessmentCard';
 import { startChangedScan as defaultChangedScan } from './drift-scan-client';
 import { useDialogFocus } from './useDialogFocus';
 import {
   createBridgeChangeWorkspaceClient,
+  createBridgeImpactWorkspaceClient,
   createBridgeRegistryClient,
   type ChangeWorkspaceApiClient,
+  type ImpactWorkspaceApiClient,
 } from '../../api/client';
 import {
   agentEnabledQueryKey,
@@ -156,8 +159,16 @@ function handleArtifactLinkClick(event: MouseEvent<HTMLAnchorElement>, href: str
   }
 }
 
+function isNotFoundError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = (err as { code?: string }).code;
+  if (code === 'NOT_FOUND') return true;
+  return /\bnot found\b/i.test(err.message);
+}
+
 export interface ChangeWorkspaceProps {
   apiClient?: ChangeWorkspaceApiClient;
+  intakeClient?: Pick<ImpactWorkspaceApiClient, 'lookupJiraIssue' | 'createChange' | 'searchUsers'>;
   issueKeyOverride?: string;
   /** Injectable selective re-scan for tests; defaults to the bridge implementation. */
   changedScan?: (changeId: string) => Promise<StartScanResponse>;
@@ -274,6 +285,7 @@ function renderScanStepList(steps: ScanStepProgress[]) {
 
 export function ChangeWorkspace({
   apiClient,
+  intakeClient,
   issueKeyOverride,
   changedScan = defaultChangedScan,
 }: ChangeWorkspaceProps) {
@@ -282,6 +294,10 @@ export function ChangeWorkspace({
   const params = useParams<{ issueKey: string }>();
   const issueKey = issueKeyOverride ?? params.issueKey ?? '';
   const client = useMemo(() => apiClient ?? createBridgeChangeWorkspaceClient(), [apiClient]);
+  const resolvedIntakeClient = useMemo(
+    () => intakeClient ?? createBridgeImpactWorkspaceClient(),
+    [intakeClient],
+  );
   const registryClient = useMemo(
     () => (apiClient ? null : createBridgeRegistryClient()),
     [apiClient],
@@ -462,7 +478,9 @@ export function ChangeWorkspace({
   const registryPartsQuery = useQuery({
     queryKey: registryPartsQueryKey({ limit: 100 }),
     queryFn: () => registryClient!.listParts({ limit: 100 }),
-    enabled: Boolean(registryClient && change),
+    enabled: Boolean(
+      registryClient && (change || (changeQuery.isError && isNotFoundError(changeQuery.error))),
+    ),
   });
 
   const registrySuppliersQuery = useQuery({
@@ -1460,23 +1478,43 @@ export function ChangeWorkspace({
         ) : null}
 
         {changeQuery.isError ? (
-          <div className="cp-change-banner cp-change-banner--error" role="alert">
-            <div className="cp-change-banner-body">
-              <p className="cp-change-banner-title">Unable to load change</p>
-              <p className="cp-change-banner-text">
-                {changeQuery.error instanceof Error
-                  ? changeQuery.error.message
-                  : 'An unexpected error occurred while loading the change record.'}
-              </p>
+          isNotFoundError(changeQuery.error) ? (
+            <StartAssessmentCard
+              key={issueKey}
+              issueKey={issueKey}
+              isOffline={isOffline}
+              parts={registryPartsQuery.data?.items ?? []}
+              intakeClient={resolvedIntakeClient}
+              onCreated={async (created) => {
+                try {
+                  const started = await client.startScan(created.id);
+                  setActiveRunId(started.run.id);
+                } catch {
+                  // Change is created; user can trigger scan from the workspace banner if needed.
+                }
+                await queryClient.invalidateQueries({ queryKey: changeQueryKey(issueKey) });
+                await invalidateChangesList(queryClient);
+              }}
+            />
+          ) : (
+            <div className="cp-change-banner cp-change-banner--error" role="alert">
+              <div className="cp-change-banner-body">
+                <p className="cp-change-banner-title">Unable to load change</p>
+                <p className="cp-change-banner-text">
+                  {changeQuery.error instanceof Error
+                    ? changeQuery.error.message
+                    : 'An unexpected error occurred while loading the change record.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="cp-btn cp-btn-secondary"
+                onClick={() => changeQuery.refetch()}
+              >
+                Retry
+              </button>
             </div>
-            <button
-              type="button"
-              className="cp-btn cp-btn-secondary"
-              onClick={() => changeQuery.refetch()}
-            >
-              Retry
-            </button>
-          </div>
+          )
         ) : null}
 
         {change ? (
