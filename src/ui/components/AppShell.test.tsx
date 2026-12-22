@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as useAppContextModule from '../hooks/useAppContext';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { AppShell } from './AppShell';
 import { FULL_NAV_ITEMS } from './app-shell-nav';
@@ -115,5 +116,30 @@ describe('AppShell', () => {
     expect(shell).toHaveClass('cp-shell--collapsed');
     expect(sidebar).toBeInTheDocument();
     expect(main).toBeInTheDocument();
+  });
+
+  it('applies cp-shell--embedded when running inside an embedded Jira issue panel', () => {
+    vi.spyOn(useAppContextModule, 'useAppContext').mockReturnValueOnce({
+      siteUrl: 'https://example.atlassian.net',
+      accountId: 'acc-1',
+      projectId: '10001',
+      projectKey: 'ENGS',
+      spaceId: null,
+      spaceKey: null,
+      issueKey: 'ENGS-72',
+    });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/changes/ENGS-72']}>
+        <ThemeProvider initialTheme="light">
+          <AppShell title="ENGS-72" navItems={FULL_NAV_ITEMS} notificationCenter={null}>
+            <p>Embedded panel content</p>
+          </AppShell>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    const shell = container.querySelector('.cp-shell');
+    expect(shell).toHaveClass('cp-shell--embedded');
   });
 });
