@@ -346,6 +346,13 @@ describe('CcbPacket (FEAT-004, FEAT-005, 03-ccb-packet.md, NFR-031, NFR-034)', (
     await waitFor(() => {
       expect(exportPacketPdf).toHaveBeenCalledTimes(1);
     });
+    expect(exportPacketPdf).toHaveBeenCalledWith(
+      expect.objectContaining({
+        changeId: 'ECO-104',
+        version: 1,
+      }),
+    );
+    expect(exportPacketPdf.mock.calls[0]?.[0]).not.toHaveProperty('packetVersion');
     expect(await screen.findByText('Exported ECO-104-packet-v1.pdf.')).toBeInTheDocument();
   });
 

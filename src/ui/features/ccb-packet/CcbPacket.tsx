@@ -400,7 +400,7 @@ export function CcbPacket({
       client.exportPacketPdf({
         changeId: issueKey,
         ...(packetId ? { packetId } : {}),
-        ...(packetVersion ? { packetVersion } : {}),
+        ...(packetVersion ? { version: packetVersion } : {}),
       }),
     onSuccess: (result) => {
       setActionError(null);
