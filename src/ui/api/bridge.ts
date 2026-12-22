@@ -822,6 +822,22 @@ export function getStandaloneMockResponse<T>(functionKey: string, payload?: unkn
       return { ...cert } as unknown as T;
     }
 
+    case 'verifyCertification': {
+      const cert =
+        mockCertifications.find((item) => item.id === p.certificationId) ?? mockCertifications[0];
+      if (cert) {
+        Object.assign(cert, {
+          status: 'valid',
+          effectiveStatus: 'valid',
+          verifiedBy: 'acc-maya',
+          verifiedAt: now,
+          updatedAt: now,
+          canClearGap: cert.documentStatus === 'accepted',
+        });
+      }
+      return { ...cert } as unknown as T;
+    }
+
     case 'getCertificationWatchlist':
       return { items: mockWatchlist, total: mockWatchlist.length } as unknown as T;
 

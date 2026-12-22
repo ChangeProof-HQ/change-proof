@@ -963,16 +963,17 @@
 
 .cp-registry-applies-cell {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-xs);
 }
 
 .cp-registry-scope-tag {
   display: inline-flex;
   align-items: center;
-  padding: 0 var(--space-xs);
-  border-radius: var(--radius-sm);
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-full);
   border: var(--border-width) solid var(--border);
   font-size: var(--text-caption-size);
   font-weight: var(--text-body-strong-weight);
@@ -996,6 +997,34 @@
   background-color: var(--warning-100);
   border-color: var(--warning-300);
   color: var(--warning-900);
+}
+
+.cp-registry-checkbox-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding: var(--space-sm);
+  border: var(--border-width) solid var(--border);
+  border-radius: var(--radius-md);
+  background-color: var(--surface-secondary);
+}
+
+.cp-registry-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: var(--text-body-size);
+  font-weight: var(--text-body-strong-weight);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.cp-registry-checkbox {
+  width: var(--space-md);
+  height: var(--space-md);
+  margin: 0;
+  accent-color: var(--primary-600);
+  cursor: pointer;
 }
 
 .cp-registry-target-name {
