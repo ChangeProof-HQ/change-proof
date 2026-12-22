@@ -1,9 +1,0 @@
-{
-  "name": "changeproof-pitch-demo",
-  "private": true,
-  "type": "module",
-  "scripts": {
-    "check": "hyperframes check",
-    "render": "hyperframes render --output ../demo-final.mp4"
-  }
-}

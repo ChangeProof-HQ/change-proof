@@ -1,0 +1,316 @@
+{
+  "scene": "scene-4",
+  "video": null,
+  "voice": {
+    "name": "George",
+    "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+    "model": "eleven_v4"
+  },
+  "sourceStart": 107.68,
+  "sourceEnd": 222.64,
+  "holds": [
+    {
+      "source": 110.0,
+      "outputStart": 2.32,
+      "duration": 1.36,
+      "note": "Hold idle Ask AI drawer before clicking Analyze impact with AI"
+    },
+    {
+      "source": 124.4,
+      "outputStart": 18.08,
+      "duration": 0.88,
+      "note": "Hold findings list before selecting findings"
+    },
+    {
+      "source": 141.12,
+      "outputStart": 35.68,
+      "duration": 5.04,
+      "note": "Hold Certifications list before opening the expiring certificate"
+    },
+    {
+      "source": 148.16,
+      "outputStart": 47.76,
+      "duration": 2.08,
+      "note": "Hold filled Renew certificate dialog before Record renewal"
+    },
+    {
+      "source": 193.52,
+      "outputStart": 95.2,
+      "duration": 2.36,
+      "note": "Hold filled resolution note before Resolve gap"
+    },
+    {
+      "source": 222.6,
+      "outputStart": 126.64,
+      "duration": 4.36,
+      "note": "Hold empty Open Gaps state before Generate packet click"
+    }
+  ],
+  "preview": {
+    "file": "preview.mp4",
+    "duration": 131.04
+  },
+  "cues": [
+    {
+      "id": "cue-01",
+      "file": "audio/cue-01.mp3",
+      "start": 0.05,
+      "fullDuration": 2.96,
+      "fullEnd": 3.01,
+      "speechEnd": 2.801,
+      "text": "Ask AI opens the analysis panel."
+    },
+    {
+      "id": "cue-02",
+      "file": "audio/cue-02.mp3",
+      "start": 3.3,
+      "fullDuration": 2.96,
+      "fullEnd": 6.26,
+      "speechEnd": 5.945,
+      "text": "Click Analyze impact with AI."
+    },
+    {
+      "id": "cue-03",
+      "file": "audio/cue-03.mp3",
+      "start": 6.6,
+      "fullDuration": 4.08,
+      "fullEnd": 10.68,
+      "speechEnd": 10.556,
+      "text": "It reads the register and checks each artifact against the change."
+    },
+    {
+      "id": "cue-04",
+      "file": "audio/cue-04.mp3",
+      "start": 10.95,
+      "fullDuration": 3.36,
+      "fullEnd": 14.31,
+      "speechEnd": 14.187,
+      "text": "Nothing changes until findings come back for review."
+    },
+    {
+      "id": "cue-05",
+      "file": "audio/cue-05.mp3",
+      "start": 14.62,
+      "fullDuration": 4.0,
+      "fullEnd": 18.62,
+      "speechEnd": 18.454,
+      "text": "Cited findings appear, grounded in readable sources."
+    },
+    {
+      "id": "cue-06",
+      "file": "audio/cue-06.mp3",
+      "start": 18.92,
+      "fullDuration": 2.56,
+      "fullEnd": 21.48,
+      "speechEnd": 21.316,
+      "text": "Select only the findings you accept."
+    },
+    {
+      "id": "cue-07",
+      "file": "audio/cue-07.mp3",
+      "start": 21.8,
+      "fullDuration": 3.04,
+      "fullEnd": 24.84,
+      "speechEnd": 24.728,
+      "text": "Confirm dispositions, then apply them."
+    },
+    {
+      "id": "cue-08",
+      "file": "audio/cue-08.mp3",
+      "start": 25.12,
+      "fullDuration": 3.36,
+      "fullEnd": 28.48,
+      "speechEnd": 28.316,
+      "text": "Only then do those dispositions enter the register."
+    },
+    {
+      "id": "cue-09",
+      "file": "audio/cue-09.mp3",
+      "start": 28.9,
+      "fullDuration": 2.08,
+      "fullEnd": 30.98,
+      "speechEnd": 30.795,
+      "text": "Next, the supply chain."
+    },
+    {
+      "id": "cue-10",
+      "file": "audio/cue-10.mp3",
+      "start": 34.6,
+      "fullDuration": 3.04,
+      "fullEnd": 37.64,
+      "speechEnd": 37.386,
+      "text": "In Registry, under Certifications —"
+    },
+    {
+      "id": "cue-11",
+      "file": "audio/cue-11.mp3",
+      "start": 37.92,
+      "fullDuration": 3.52,
+      "fullEnd": 41.44,
+      "speechEnd": 41.309,
+      "text": "we spot the expiring supplier certificate and open it."
+    },
+    {
+      "id": "cue-12",
+      "file": "audio/cue-12.mp3",
+      "start": 43.6,
+      "fullDuration": 2.96,
+      "fullEnd": 46.56,
+      "speechEnd": 46.244,
+      "text": "Renew it: a new certificate number —"
+    },
+    {
+      "id": "cue-13",
+      "file": "audio/cue-13.mp3",
+      "start": 46.86,
+      "fullDuration": 2.72,
+      "fullEnd": 49.58,
+      "speechEnd": 49.439,
+      "text": "new dates, and the evidence link."
+    },
+    {
+      "id": "cue-14",
+      "file": "audio/cue-14.mp3",
+      "start": 49.86,
+      "fullDuration": 1.36,
+      "fullEnd": 51.22,
+      "speechEnd": 51.039,
+      "text": "Record renewal."
+    },
+    {
+      "id": "cue-15",
+      "file": "audio/cue-15.mp3",
+      "start": 51.52,
+      "fullDuration": 2.0,
+      "fullEnd": 53.52,
+      "speechEnd": 53.201,
+      "text": "The certificate is renewed —"
+    },
+    {
+      "id": "cue-16",
+      "file": "audio/cue-16.mp3",
+      "start": 56.4,
+      "fullDuration": 4.72,
+      "fullEnd": 61.12,
+      "speechEnd": 60.932,
+      "text": "Back on the change, the register reloads with coverage still incomplete."
+    },
+    {
+      "id": "cue-17",
+      "file": "audio/cue-17.mp3",
+      "start": 61.4,
+      "fullDuration": 2.64,
+      "fullEnd": 64.04,
+      "speechEnd": 63.87,
+      "text": "Retry the unreadable checks first."
+    },
+    {
+      "id": "cue-18",
+      "file": "audio/cue-18.mp3",
+      "start": 71.2,
+      "fullDuration": 4.08,
+      "fullEnd": 75.28,
+      "speechEnd": 75.18,
+      "text": "Now set every remaining Unknown disposition to Affected."
+    },
+    {
+      "id": "cue-19",
+      "file": "audio/cue-19.mp3",
+      "start": 76.4,
+      "fullDuration": 4.24,
+      "fullEnd": 80.64,
+      "speechEnd": 80.472,
+      "text": "One by one, each row moves from Unknown to Affected."
+    },
+    {
+      "id": "cue-20",
+      "file": "audio/cue-20.mp3",
+      "start": 82.9,
+      "fullDuration": 3.92,
+      "fullEnd": 86.82,
+      "speechEnd": 86.648,
+      "text": "Recalculate coverage — and the bar clears the threshold."
+    },
+    {
+      "id": "cue-21",
+      "file": "audio/cue-21.mp3",
+      "start": 87.1,
+      "fullDuration": 3.04,
+      "fullEnd": 90.14,
+      "speechEnd": 89.96,
+      "text": "Open Gaps shows what's left to resolve."
+    },
+    {
+      "id": "cue-22",
+      "file": "audio/cue-22.mp3",
+      "start": 90.4,
+      "fullDuration": 6.96,
+      "fullEnd": 97.36,
+      "speechEnd": 97.193,
+      "text": "Resolve the expiring-certificate gap: add a note tying it to the work instruction and the renewed certificate."
+    },
+    {
+      "id": "cue-23",
+      "file": "audio/cue-23.mp3",
+      "start": 98.56,
+      "fullDuration": 2.56,
+      "fullEnd": 101.12,
+      "speechEnd": 100.984,
+      "text": "Each remaining gap works the same way."
+    },
+    {
+      "id": "cue-24",
+      "file": "audio/cue-24.mp3",
+      "start": 102.05,
+      "fullDuration": 1.76,
+      "fullEnd": 103.81,
+      "speechEnd": 103.55,
+      "text": "Add the resolution note,"
+    },
+    {
+      "id": "cue-25",
+      "file": "audio/cue-25.mp3",
+      "start": 104.42,
+      "fullDuration": 1.6,
+      "fullEnd": 106.02,
+      "speechEnd": 105.764,
+      "text": "then resolve it."
+    },
+    {
+      "id": "cue-26",
+      "file": "audio/cue-26.mp3",
+      "start": 108.5,
+      "fullDuration": 3.28,
+      "fullEnd": 111.78,
+      "speechEnd": 111.618,
+      "text": "The next gap, the same note and confirm."
+    },
+    {
+      "id": "cue-27",
+      "file": "audio/cue-27.mp3",
+      "start": 117.1,
+      "fullDuration": 5.68,
+      "fullEnd": 122.78,
+      "speechEnd": 122.598,
+      "text": "Last gap: the unreadable external artifact — resolved explicitly."
+    },
+    {
+      "id": "cue-28",
+      "file": "audio/cue-28.mp3",
+      "start": 124.05,
+      "fullDuration": 2.08,
+      "fullEnd": 126.13,
+      "speechEnd": 125.993,
+      "text": "Open Gaps is now empty."
+    },
+    {
+      "id": "cue-29",
+      "file": "audio/cue-29.mp3",
+      "start": 126.45,
+      "fullDuration": 4.32,
+      "fullEnd": 130.77,
+      "speechEnd": 130.647,
+      "text": "Coverage holds above threshold, and Generate packet is unlocked."
+    }
+  ]
+}
