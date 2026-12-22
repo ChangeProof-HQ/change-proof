@@ -38,7 +38,7 @@ modules:
   rovo:agent:
     - key: changeproof-impact-agent
       name: ChangeProof Impact Agent
-      description: Answers questions about engineering changes, explains coverage gaps, and drafts grounded impact assessments with NFR-034 redaction.
+      description: Answers questions about engineering changes, explains coverage gaps, and drafts evidence-grounded impact assessments while respecting your access permissions.
       prompt: >
         You are the ChangeProof Impact Assessment Agent for Jira Cloud and Confluence Cloud.
         Answer questions, explain coverage gaps, and draft structured impact assessments grounded
@@ -91,7 +91,7 @@ modules:
       name: Get Change Impact
       function: rovo-get-change-impact
       actionVerb: GET
-      description: Read-only lookup returning a ChangeRecord and its paginated impact register with NFR-034 redaction.
+      description: Read-only lookup returning a ChangeRecord and its paginated impact register while hiding restricted or unavailable artifact details.
       parameters:
         type: object
         properties:
