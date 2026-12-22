@@ -234,3 +234,26 @@
   overflow-y: auto;
   padding: var(--space-lg);
 }
+
+/* Embedded Jira issuePanel iframes start at 0px and rely on scrollHeight to auto-resize. */
+.cp-shell--embedded {
+  grid-template-rows: auto;
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+.cp-shell--embedded .cp-shell-sidebar {
+  position: static;
+  height: auto;
+  overflow-y: visible;
+}
+
+.cp-shell--embedded .cp-shell-nav {
+  overflow-y: visible;
+}
+
+.cp-shell--embedded .cp-shell-content,
+.cp-shell--embedded .cp-shell-main {
+  overflow: visible;
+}

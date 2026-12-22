@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
+import { useAppContext } from '../hooks/useAppContext';
 import { PHASE_1_NAV_ITEMS, type NavItem } from './app-shell-nav';
 import { SemanticIcon } from './icons';
 import { NotificationBell } from './notifications/NotificationBell';
@@ -54,6 +55,8 @@ export function AppShell({
   onSettingsClick,
   children,
 }: AppShellProps) {
+  const { issueKey } = useAppContext();
+  const isEmbeddedPanel = Boolean(issueKey);
   const [isCollapsed, setIsCollapsed] = useState<boolean>(readInitialCollapsed);
 
   function toggleSidebar() {
@@ -68,8 +71,16 @@ export function AppShell({
     });
   }
 
+  const shellClassName = [
+    'cp-shell',
+    isCollapsed ? 'cp-shell--collapsed' : '',
+    isEmbeddedPanel ? 'cp-shell--embedded' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
   return (
-    <div className={isCollapsed ? 'cp-shell cp-shell--collapsed' : 'cp-shell'}>
+    <div className={shellClassName}>
       <a href="#main-content" className="cp-skip-link">
         Skip to main content
       </a>
