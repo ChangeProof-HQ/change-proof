@@ -1,0 +1,271 @@
+{
+  "scene": "scene-3",
+  "video": null,
+  "voice": {
+    "name": "George",
+    "voiceId": "JBFqnCBsd6RMkjVDRZzb",
+    "model": "eleven_v4"
+  },
+  "sourceStart": 30.04,
+  "sourceEnd": 107.68,
+  "holds": [
+    {
+      "source": 39.48,
+      "outputStart": 9.44,
+      "duration": 0.52,
+      "note": "Hold Impact Workspace with Create change hovered, before the click"
+    },
+    {
+      "source": 66.4,
+      "outputStart": 36.88,
+      "duration": 1.76,
+      "note": "Hold toast 'ENGS-68 created in Draft status'"
+    },
+    {
+      "source": 84.4,
+      "outputStart": 56.64,
+      "duration": 1.9,
+      "note": "Hold auto-parsed intake form before the owner is typed"
+    },
+    {
+      "source": 98.2,
+      "outputStart": 72.34,
+      "duration": 2.04,
+      "note": "Hold 'Pruning artifact readability and access permissions' banner"
+    },
+    {
+      "source": 103.8,
+      "outputStart": 79.98,
+      "duration": 0.28,
+      "note": "Hold Register list before Open Gaps click"
+    },
+    {
+      "source": 107.6,
+      "outputStart": 84.06,
+      "duration": 1.04,
+      "note": "Hold Open Gaps list before Ask AI click"
+    }
+  ],
+  "preview": {
+    "file": "preview.mp4",
+    "duration": 85.2
+  },
+  "cues": [
+    {
+      "id": "cue-01",
+      "file": "audio/cue-01.mp3",
+      "start": 1.75,
+      "fullDuration": 3.2,
+      "fullEnd": 4.95,
+      "speechEnd": 4.785,
+      "text": "Impact Workspace — total ECOs."
+    },
+    {
+      "id": "cue-02",
+      "file": "audio/cue-02.mp3",
+      "start": 5.5,
+      "fullDuration": 3.92,
+      "fullEnd": 9.42,
+      "speechEnd": 9.289,
+      "text": "average coverage, open gaps — right at the top."
+    },
+    {
+      "id": "cue-03",
+      "file": "audio/cue-03.mp3",
+      "start": 9.72,
+      "fullDuration": 1.84,
+      "fullEnd": 11.56,
+      "speechEnd": 11.384,
+      "text": "Click Create change."
+    },
+    {
+      "id": "cue-04",
+      "file": "audio/cue-04.mp3",
+      "start": 13.45,
+      "fullDuration": 1.2,
+      "fullEnd": 14.65,
+      "speechEnd": 14.387,
+      "text": "Pick the ticket,"
+    },
+    {
+      "id": "cue-05",
+      "file": "audio/cue-05.mp3",
+      "start": 15.0,
+      "fullDuration": 3.76,
+      "fullEnd": 18.76,
+      "speechEnd": 18.577,
+      "text": "and Autofill from Jira pulls the ticket's details in."
+    },
+    {
+      "id": "cue-06",
+      "file": "audio/cue-06.mp3",
+      "start": 21.45,
+      "fullDuration": 2.16,
+      "fullEnd": 23.61,
+      "speechEnd": 23.445,
+      "text": "Change type: Material."
+    },
+    {
+      "id": "cue-07",
+      "file": "audio/cue-07.mp3",
+      "start": 24.85,
+      "fullDuration": 1.76,
+      "fullEnd": 26.61,
+      "speechEnd": 26.416,
+      "text": "Risk: Medium."
+    },
+    {
+      "id": "cue-08",
+      "file": "audio/cue-08.mp3",
+      "start": 27.0,
+      "fullDuration": 1.36,
+      "fullEnd": 28.36,
+      "speechEnd": 28.084,
+      "text": "Link the part,"
+    },
+    {
+      "id": "cue-09",
+      "file": "audio/cue-09.mp3",
+      "start": 28.7,
+      "fullDuration": 1.52,
+      "fullEnd": 30.22,
+      "speechEnd": 29.914,
+      "text": "assign the owner,"
+    },
+    {
+      "id": "cue-10",
+      "file": "audio/cue-10.mp3",
+      "start": 31.95,
+      "fullDuration": 1.92,
+      "fullEnd": 33.87,
+      "speechEnd": 33.754,
+      "text": "set the implementation date,"
+    },
+    {
+      "id": "cue-11",
+      "file": "audio/cue-11.mp3",
+      "start": 34.45,
+      "fullDuration": 1.52,
+      "fullEnd": 35.97,
+      "speechEnd": 35.767,
+      "text": "and Save change."
+    },
+    {
+      "id": "cue-12",
+      "file": "audio/cue-12.mp3",
+      "start": 36.25,
+      "fullDuration": 2.4,
+      "fullEnd": 38.65,
+      "speechEnd": 38.443,
+      "text": "Draft, saved in seconds."
+    },
+    {
+      "id": "cue-13",
+      "file": "audio/cue-13.mp3",
+      "start": 39.15,
+      "fullDuration": 3.28,
+      "fullEnd": 42.43,
+      "speechEnd": 42.262,
+      "text": "Now watch the same intake start inside Jira."
+    },
+    {
+      "id": "cue-14",
+      "file": "audio/cue-14.mp3",
+      "start": 46.4,
+      "fullDuration": 2.4,
+      "fullEnd": 48.8,
+      "speechEnd": 48.621,
+      "text": "Here's the ticket, straight from Jira."
+    },
+    {
+      "id": "cue-15",
+      "file": "audio/cue-15.mp3",
+      "start": 49.6,
+      "fullDuration": 2.16,
+      "fullEnd": 51.76,
+      "speechEnd": 51.555,
+      "text": "Open ChangeProof in the panel."
+    },
+    {
+      "id": "cue-16",
+      "file": "audio/cue-16.mp3",
+      "start": 52.75,
+      "fullDuration": 2.32,
+      "fullEnd": 55.07,
+      "speechEnd": 54.888,
+      "text": "Click Start impact assessment."
+    },
+    {
+      "id": "cue-17",
+      "file": "audio/cue-17.mp3",
+      "start": 55.35,
+      "fullDuration": 2.96,
+      "fullEnd": 58.31,
+      "speechEnd": 57.96,
+      "text": "The description parses straight into the form —"
+    },
+    {
+      "id": "cue-18",
+      "file": "audio/cue-18.mp3",
+      "start": 58.6,
+      "fullDuration": 1.36,
+      "fullEnd": 59.96,
+      "speechEnd": 59.65,
+      "text": "add the owner,"
+    },
+    {
+      "id": "cue-19",
+      "file": "audio/cue-19.mp3",
+      "start": 62.25,
+      "fullDuration": 2.64,
+      "fullEnd": 64.89,
+      "speechEnd": 64.89,
+      "text": "and click Start assessment and scan."
+    },
+    {
+      "id": "cue-20",
+      "file": "audio/cue-20.mp3",
+      "start": 65.2,
+      "fullDuration": 2.16,
+      "fullEnd": 67.36,
+      "speechEnd": 67.19,
+      "text": "The scan starts automatically."
+    },
+    {
+      "id": "cue-21",
+      "file": "audio/cue-21.mp3",
+      "start": 67.65,
+      "fullDuration": 3.28,
+      "fullEnd": 70.93,
+      "speechEnd": 70.766,
+      "text": "It discovers links across Jira and Confluence,"
+    },
+    {
+      "id": "cue-22",
+      "file": "audio/cue-22.mp3",
+      "start": 71.22,
+      "fullDuration": 3.28,
+      "fullEnd": 74.5,
+      "speechEnd": 74.289,
+      "text": "then Teamwork Graph, pruning access."
+    },
+    {
+      "id": "cue-23",
+      "file": "audio/cue-23.mp3",
+      "start": 75.2,
+      "fullDuration": 4.96,
+      "fullEnd": 80.16,
+      "speechEnd": 79.935,
+      "text": "The Register lists every linked artifact — unverified ones redacted."
+    },
+    {
+      "id": "cue-24",
+      "file": "audio/cue-24.mp3",
+      "start": 80.48,
+      "fullDuration": 4.4,
+      "fullEnd": 84.88,
+      "speechEnd": 84.712,
+      "text": "Open Gaps flags missing dispositions and expiring certificates."
+    }
+  ]
+}

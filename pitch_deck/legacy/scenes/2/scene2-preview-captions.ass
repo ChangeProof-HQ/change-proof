@@ -1,0 +1,17 @@
+[Script Info]
+ScriptType: v4.00+
+PlayResX: 1600
+PlayResY: 900
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Cap,Segoe UI,24,&H00FFFFFF,&H00FFFFFF,&H24341909,&H00000000,0,0,0,0,100,100,0,0,4,10,0,2,60,60,28,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.35,0:00:06.08,Cap,,0,0,0,,In Projects and Data Scopes, admins choose\Nwhich Jira projects are in scope for ChangeProof.
+Dialogue: 0,0:00:06.59,0:00:16.27,Cap,,0,0,0,,Issue Type Mapping connects your existing Jira issue types to ChangeProof changes,\Nparts, suppliers, and certificates — so teams keep their normal workflow.
+Dialogue: 0,0:00:16.83,0:00:25.51,Cap,,0,0,0,,And under CCB Approval Policy, you set board voting deadlines\Nand choose which roles must sign off based on change category and risk level.
+Dialogue: 0,0:00:26.11,0:00:32.00,Cap,,0,0,0,,Right below that, admins can turn on Rovo AI drafting\Nand read-only MCP tools.
