@@ -86,6 +86,7 @@ export function AddRecordModal({
   const [certificationDraft, setCertificationDraft] = useState<CertificationDraft>(() =>
     createCertificationDraft(initialCertTarget),
   );
+  const [verifyNow, setVerifyNow] = useState(false);
   const [pickedNames, setPickedNames] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -160,7 +161,7 @@ export function AddRecordModal({
           idempotencyKey: newRegistryIdempotencyKey('create-supplier'),
         });
       }
-      return client.createCertification({
+      const created = await client.createCertification({
         certificationType: certificationDraft.certificationType,
         certificateNumber: certificationDraft.certificateNumber,
         scope: certificationDraft.scope,
@@ -177,6 +178,13 @@ export function AddRecordModal({
           : {}),
         idempotencyKey: newRegistryIdempotencyKey('create-certification'),
       });
+      if (verifyNow && certificationDraft.evidenceUrl.trim() && client.verifyCertification) {
+        return client.verifyCertification({
+          certificationId: created.id,
+          idempotencyKey: newRegistryIdempotencyKey('verify-certification'),
+        });
+      }
+      return created;
     },
     onSuccess: async () => {
       await invalidateRegistryWrites(queryClient);
@@ -594,11 +602,33 @@ export function AddRecordModal({
               className="cp-registry-input"
               value={certificationDraft.evidenceUrl}
               aria-invalid={Boolean(errors.evidenceUrl)}
-              onChange={(event) =>
-                setCertificationDraft((draft) => ({ ...draft, evidenceUrl: event.target.value }))
-              }
+              onChange={(event) => {
+                const nextUrl = event.target.value;
+                setCertificationDraft((draft) => ({ ...draft, evidenceUrl: nextUrl }));
+                if (!nextUrl.trim()) {
+                  setVerifyNow(false);
+                }
+              }}
             />
           </Field>
+          {certificationDraft.evidenceUrl.trim() ? (
+            <div className="cp-registry-checkbox-field">
+              <label className="cp-registry-checkbox-label" htmlFor="registry-cert-verify-now">
+                <input
+                  id="registry-cert-verify-now"
+                  type="checkbox"
+                  className="cp-registry-checkbox"
+                  checked={verifyNow}
+                  onChange={(event) => setVerifyNow(event.target.checked)}
+                />
+                <span>Verify this certificate now</span>
+              </label>
+              <span className="cp-registry-hint">
+                Confirm you reviewed the attached evidence so the certificate is marked verified
+                immediately.
+              </span>
+            </div>
+          ) : null}
         </div>
       ) : null}
     </RegistryModal>

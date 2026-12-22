@@ -1143,6 +1143,65 @@ describe('Registry (FEAT-009, FEAT-010, 04-registry.md)', () => {
     expect(await screen.findByText('Certificate verified.')).toBeInTheDocument();
   });
 
+  it('offers Verify this certificate now in Add certificate modal only when an evidence URL is entered', async () => {
+    const user = userEvent.setup();
+    const createCertification = vi.fn().mockResolvedValue(
+      certification({
+        id: 'cert-new-1',
+        certificateNumber: 'ISO-NEW-1',
+        status: 'unverified',
+        effectiveStatus: 'unverified',
+      }),
+    );
+    const verifyCertification = vi.fn().mockResolvedValue(
+      certification({
+        id: 'cert-new-1',
+        certificateNumber: 'ISO-NEW-1',
+        status: 'valid',
+        effectiveStatus: 'valid',
+      }),
+    );
+
+    const apiClient = baseClient({
+      listSuppliers: vi.fn().mockResolvedValue({ items: [SUPPLIER], total: 1 }),
+      createCertification,
+      verifyCertification,
+    });
+
+    renderRegistry(apiClient, '/registry?tab=certifications');
+
+    await user.click(await screen.findByRole('button', { name: 'Add certificate' }));
+    const modal = await screen.findByRole('dialog', { name: 'Add certificate' });
+
+    expect(
+      within(modal).queryByRole('checkbox', { name: 'Verify this certificate now' }),
+    ).not.toBeInTheDocument();
+
+    await user.type(within(modal).getByLabelText('Certificate number'), 'ISO-NEW-1');
+    await user.type(within(modal).getByLabelText('Issued on'), '2026-01-01');
+    await user.type(within(modal).getByLabelText('Expires on'), '2028-01-01');
+    await user.click(within(modal).getByRole('button', { name: 'Supplier' }));
+    await user.click(screen.getByRole('option', { name: /Acme Precision/ }));
+    await user.type(within(modal).getByLabelText('Evidence URL'), 'https://docs.example/new.pdf');
+
+    const verifyCheckbox = within(modal).getByRole('checkbox', {
+      name: 'Verify this certificate now',
+    });
+    expect(verifyCheckbox).not.toBeChecked();
+    await user.click(verifyCheckbox);
+    expect(verifyCheckbox).toBeChecked();
+
+    await user.click(within(modal).getByRole('button', { name: 'Add certificate' }));
+
+    await waitFor(() => {
+      expect(createCertification).toHaveBeenCalledTimes(1);
+      expect(verifyCertification).toHaveBeenCalledWith(
+        expect.objectContaining({ certificationId: 'cert-new-1' }),
+      );
+    });
+    expect(await screen.findByText('Certificate added.')).toBeInTheDocument();
+  });
+
   it('displays linked Suppliers in the Parts table and Linked parts in the Suppliers table', async () => {
     const user = userEvent.setup();
     const partUnlinked: PartRecord = {
