@@ -32,7 +32,7 @@ export const ROVO_AGENT_DEFINITION: RovoAgentDefinition = Object.freeze({
   key: 'changeproof-impact-agent',
   name: 'ChangeProof Impact Agent',
   description:
-    'Answers questions about engineering changes, explains coverage gaps, and drafts grounded impact assessments with NFR-034 redaction.',
+    'Answers questions about engineering changes, explains coverage gaps, and drafts evidence-grounded impact assessments while respecting your access permissions.',
   modelId: MODEL_CONFIG.modelId,
   instructionVersion: AGENT_INSTRUCTION_VERSION,
   compatibleApps: ['jira', 'confluence'] as const,
