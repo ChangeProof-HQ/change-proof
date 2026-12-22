@@ -1,12 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ThemeProvider } from '../theme/ThemeProvider';
 import { AppShell } from './AppShell';
 import { FULL_NAV_ITEMS } from './app-shell-nav';
 
 describe('AppShell', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
   it('renders product lockup, full declared navigation, title, context line, and settings action', async () => {
     const user = userEvent.setup();
     const onSettingsClick = vi.fn();
@@ -82,5 +85,35 @@ describe('AppShell', () => {
     const expandBtn = screen.getByRole('button', { name: 'Expand sidebar' });
     expect(expandBtn).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('title', 'Workspace');
+  });
+
+  it('maintains separate sidebar and scrollable main landmarks in expanded and collapsed modes', async () => {
+    const user = userEvent.setup();
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/']}>
+        <ThemeProvider initialTheme="light">
+          <AppShell title="Impact Workspace" navItems={FULL_NAV_ITEMS} notificationCenter={null}>
+            <div style={{ height: '3000px' }}>Tall content</div>
+          </AppShell>
+        </ThemeProvider>
+      </MemoryRouter>,
+    );
+
+    const shell = container.querySelector('.cp-shell');
+    const sidebar = container.querySelector('.cp-shell-sidebar');
+    const content = container.querySelector('.cp-shell-content');
+    const main = container.querySelector('main#main-content.cp-shell-main');
+
+    expect(shell).toBeInTheDocument();
+    expect(sidebar).toBeInTheDocument();
+    expect(content).toBeInTheDocument();
+    expect(main).toBeInTheDocument();
+    expect(main).toHaveAttribute('tabindex', '-1');
+
+    await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+    expect(shell).toHaveClass('cp-shell--collapsed');
+    expect(sidebar).toBeInTheDocument();
+    expect(main).toBeInTheDocument();
   });
 });
