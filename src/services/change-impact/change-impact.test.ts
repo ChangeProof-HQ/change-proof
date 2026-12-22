@@ -1572,4 +1572,122 @@ describe('ChangeImpactService', () => {
     expect(savedPr?.title).toBe('PR: Adjust EV-HSG-550 mount clearance');
     expect(savedPr?.ownerId).toBe('acc-pr-author');
   });
+
+  it('preserves prefetchedProbes across flushLiveDiscovery and probing transitions in async scan batches', async () => {
+    const { db, raw } = createMigrationTestDb();
+    seedConfigAndPart(raw, '3a78153d-927a-4d2a-8826-5bf3de0dc467');
+    const scanProgress = createInMemoryProgressStore();
+    const enqueued: ScanBatchEventPayload[] = [];
+    let asyncPhase = false;
+
+    const changeService = createChangeImpactService({
+      db,
+      discovery: {
+        async discoverDirectLinks() {
+          return [
+            {
+              artifactType: 'confluence_page',
+              artifactRef: '13533185',
+              relationships: ['references'],
+              source: 'link_scan',
+            },
+          ];
+        },
+        async discoverGraphLinks() {
+          return {
+            candidates: [
+              {
+                artifactType: 'confluence_page',
+                artifactRef: '13697025',
+                relationships: ['documents'],
+                source: 'graph_scan',
+              },
+            ],
+            partial: false,
+            missingScopes: [],
+          };
+        },
+      },
+      readability: {
+        async probe(input) {
+          if (asyncPhase) {
+            return {
+              accessStatus: 'unavailable',
+              accessStatusCheckedAt: '2026-12-22T05:00:00Z',
+              accessStatusSource: 'scan',
+              accessStatusContext: 'user',
+            };
+          }
+          return {
+            accessStatus: 'available',
+            accessStatusCheckedAt: '2026-12-22T05:00:00Z',
+            accessStatusSource: 'scan',
+            accessStatusContext: 'user',
+            title:
+              input.artifactRef === '13533185'
+                ? 'ECN-2026-044 Spec'
+                : 'Material Qualification Matrix',
+          };
+        },
+      },
+      scanProgress,
+      rateLimiter: createInMemoryRateLimiter(),
+      asyncDispatcher: {
+        async enqueueScanBatch(payload) {
+          enqueued.push(payload);
+        },
+      },
+      configRules: createSqlConfigRulePort(db),
+      now: () => '2026-12-22T05:00:00Z',
+    });
+
+    const change = await changeService.createChange({
+      cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467',
+      accountId: 'acc-maya',
+      correlationId: 'c-prefetch-1',
+      jiraIssueKey: 'ENGS-72',
+      projectId: '10001',
+      issueTypeId: '10010',
+      title: 'Qualify TIM2 pad',
+      description: 'Updating TIM2 pad',
+      changeType: 'material',
+      partId: 'part-1',
+      reason: 'Eliminate thermal throttling',
+      ownerId: 'acc-maya',
+      riskLevel: 'high',
+    });
+    expect(change.ok).toBe(true);
+    if (!change.ok) return;
+
+    const started = await changeService.startScan({
+      cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467',
+      accountId: 'acc-maya',
+      correlationId: 'c-prefetch-2',
+      changeId: change.value.id,
+    });
+    expect(started.ok).toBe(true);
+
+    // Simulate async Forge event worker lacking user auth context.
+    asyncPhase = true;
+    while (enqueued.length > 0) {
+      const batch = enqueued.shift()!;
+      await changeService.processScanBatch(batch);
+    }
+
+    const saved = await changeService.listImpactArtifacts({
+      cloudId: '3a78153d-927a-4d2a-8826-5bf3de0dc467',
+      correlationId: 'c-prefetch-3',
+      changeId: change.value.id,
+      limit: 50,
+    });
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+
+    const directPage = saved.value.items.find((a) => a.artifactRef === '13533185');
+    const graphPage = saved.value.items.find((a) => a.artifactRef === '13697025');
+    expect(directPage?.accessStatus).toBe('available');
+    expect(directPage?.title).toBe('ECN-2026-044 Spec');
+    expect(graphPage?.accessStatus).toBe('available');
+    expect(graphPage?.title).toBe('Material Qualification Matrix');
+  });
 });

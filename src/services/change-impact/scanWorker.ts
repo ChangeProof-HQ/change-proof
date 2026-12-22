@@ -193,6 +193,9 @@ export async function executeScanBatch(
       let liveSteps = progress?.steps
         ? [...progress.steps]
         : createInitialScanSteps(Boolean(change.partId));
+      const prefetchedDirectCandidates = progress?.prefetchedDirectCandidates;
+      const prefetchedGraphResult = progress?.prefetchedGraphResult;
+      const prefetchedProbes = progress?.prefetchedProbes;
       let liveDiscovered = 0;
       const startedAt = progress?.startedAt ?? nowIso;
       let progressWriteChain = Promise.resolve();
@@ -216,6 +219,9 @@ export async function executeScanBatch(
               partialReasons: [],
               candidates: [],
               steps: snapshotSteps,
+              ...(prefetchedDirectCandidates ? { prefetchedDirectCandidates } : {}),
+              ...(prefetchedGraphResult ? { prefetchedGraphResult } : {}),
+              ...(prefetchedProbes ? { prefetchedProbes } : {}),
               leaseOwner: payload.correlationId,
               leaseExpiresAt: new Date(Date.parse(nowIso) + DEFAULT_LEASE_MS).toISOString(),
               updatedAt: deps.now(),
@@ -392,6 +398,7 @@ export async function executeScanBatch(
           missingCertification: registryResult.missingCertification,
         },
         steps: probingInitialSteps,
+        ...(prefetchedProbes ? { prefetchedProbes } : {}),
         leaseOwner: payload.correlationId,
         leaseExpiresAt: new Date(Date.parse(nowIso) + DEFAULT_LEASE_MS).toISOString(),
         updatedAt: nowIso,
