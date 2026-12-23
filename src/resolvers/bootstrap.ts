@@ -523,7 +523,22 @@ export function createProductionSqlDatabase(): SqlDatabase {
 
   // Bump whenever DDL_STATEMENTS or MIGRATION_STATEMENTS changes so an existing
   // installation re-runs the idempotent initializer once and receives new tables/columns.
-  const SCHEMA_KVS_KEY = 'schema_initialized_v4_5';
+  const SCHEMA_KVS_KEY = 'schema_initialized_v4_6';
+
+  function isMissingTableError(err: unknown): boolean {
+    if (!err || typeof err !== 'object') return false;
+    const e = err as {
+      message?: unknown;
+      context?: { debug?: { code?: unknown; message?: unknown; sqlMessage?: unknown } };
+    };
+    const debug = e.context?.debug;
+    if (debug?.code === 'ER_NO_SUCH_TABLE') return true;
+    const text = [e.message, debug?.message, debug?.sqlMessage]
+      .filter((v): v is string => typeof v === 'string')
+      .join(' ')
+      .toLowerCase();
+    return text.includes("doesn't exist") || text.includes('unknown table');
+  }
 
   async function executeDdlWithRetry(
     statement: string,
@@ -549,7 +564,7 @@ export function createProductionSqlDatabase(): SqlDatabase {
           );
           logger.warn('Table DDL statement warning', { err: msg });
         }
-        return !isRateLimit;
+        return false;
       }
     }
     return false;
@@ -605,11 +620,7 @@ export function createProductionSqlDatabase(): SqlDatabase {
         return { rows };
       } catch (err) {
         console.error('[ForgeSqlDatabase] Query execution error:', queryStr, params, err);
-        const errMsg = err instanceof Error ? err.message : String(err);
-        if (
-          errMsg.toLowerCase().includes("doesn't exist") ||
-          errMsg.toLowerCase().includes('unknown table')
-        ) {
+        if (isMissingTableError(err)) {
           initialized = false;
           initPromise = null;
           await ensureTables();
@@ -643,6 +654,21 @@ export function createProductionSqlDatabase(): SqlDatabase {
         return { changes };
       } catch (err) {
         console.error('[ForgeSqlDatabase] Statement execute error:', queryStr, params, err);
+        if (isMissingTableError(err)) {
+          initialized = false;
+          initPromise = null;
+          await ensureTables();
+          const retryStmt = sql.prepare(queryStr);
+          if (params && params.length > 0) {
+            retryStmt.bindParams(...params);
+          }
+          const retryRes = await retryStmt.execute();
+          const changes =
+            retryRes?.rows && typeof retryRes.rows === 'object' && 'affectedRows' in retryRes.rows
+              ? Number((retryRes.rows as { affectedRows: number }).affectedRows) || 1
+              : 1;
+          return { changes };
+        }
         throw err;
       }
     },
