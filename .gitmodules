@@ -1,3 +1,6 @@
 [submodule "docs"]
 	path = docs
 	url = https://github.com/ChangeProof-HQ/change-proof-docs.git
+[submodule "pitch_deck"]
+	path = pitch_deck
+	url = https://github.com/ChangeProof-HQ/change-proof-pitch-deck.git
